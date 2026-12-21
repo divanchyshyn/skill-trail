@@ -1,6 +1,6 @@
 # Skill Trail — operator runbook
 
-> **Version 4.6 · 2026-12-21.** This file is the procedure to follow. The reasoning, DSH working habits and optional Rust-familiarity approach are in [`docs/WORKING-AGREEMENT.md`](docs/WORKING-AGREEMENT.md). The binding delivery workflow is in [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md). The already-completed hosting spike and its raw evidence are in [`spikes/cloud-run-neon/RESULTS.md`](spikes/cloud-run-neon/RESULTS.md).
+> **Version 4.7 · 2026-12-21.** This file is the procedure to follow. The reasoning, DSH working habits and optional Rust-familiarity approach are in [`docs/WORKING-AGREEMENT.md`](docs/WORKING-AGREEMENT.md). The binding delivery workflow is in [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md). The already-completed hosting spike and its raw evidence are in [`spikes/cloud-run-neon/RESULTS.md`](spikes/cloud-run-neon/RESULTS.md).
 >
 > **Production Google account:** production must use a **different Google account** from the disposable spike. The spike's resources are gone, its CLI login was revoked, and nothing from its account, project, billing account or credentials should be reused. Enter the new account and billing ID only in your local terminal — never in this file or Git.
 >
@@ -8,14 +8,14 @@
 >
 > **Git and GitHub:** every change after the workflow setup commit goes through a short-lived feature branch, pull request, independent fresh-context subagent review and automatic finding resolution. DSH handles the mechanics and squash-merges once required checks and the latest review are clean; you are notified and can ask to hold a change. You still decide product/scope changes and deployment. The repository is public, and a GitHub ruleset plus local hooks protect `main`. Never force-push; see §3.4 and [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 >
-> **Where we are:** the public GitHub repository `divanchyshyn/skill-trail` is cloned at `D:\Repositories\skill-trail`. The bootstrap documentation and agent-first delivery workflow are committed and pushed to `main`; §2 is complete, with the `main` ruleset and local hooks in place. The hosting spike is done and cleaned up. `docs/PRODUCT.md` is written and accepted as the first-version product definition. §3 is in progress: the local first reading loop is implemented and its checks are being verified. The user's visual review and §3 sign-off are still required. No production Google Cloud project, production Neon project or production DNS record exists yet. Work through §§3–7 in order; §3 and §§4–6 each have a finish check.
+> **Where we are:** the public GitHub repository `divanchyshyn/skill-trail` is cloned at `D:\Repositories\skill-trail`. The bootstrap documentation and agent-first delivery workflow are committed and pushed to `main`; §2 is complete, with the `main` ruleset and local hooks in place. The hosting spike is done and cleaned up. `docs/PRODUCT.md` is written and accepted as the first-version product definition. §3 is complete and accepted: the local first reading loop is merged, all required checks were green, and the user accepted its visual character on 2026-12-21. No production Google Cloud project, production Neon project or production DNS record exists yet. The next action is §4, with the production account owner present; work through §§4–7 in order. Deployment needs its own explicit request.
 
 This runbook is written for Windows PowerShell and assumes the working folder is the current checkout, `D:\Repositories\skill-trail`.
 
 ## 0. Before a DSH session
 
 - Start a **new** session for a new bounded task. Do not continue the long setup chat.
-- The next action is §3; use the build-session prompt in §8. The completed bootstrap prompt is retained in §2 as a record.
+- The next action is §4, which needs the production account owner present; use the production setup prompt in §8. The earlier bootstrap and build prompts remain as records.
 - The repository is durable memory; chat is not. Once the repo exists, DSH loads `AGENTS.md` automatically. Read it, `docs/DEVELOPMENT.md`, `docs/PRODUCT.md` and this runbook at the start of build work.
 - Tools that need a human input (Google sign-in, Neon login, a browser authorization step) belong to you. Never paste passwords, tokens, connection strings or authorization codes into chat. If a credential is printed by accident, rotate it.
 - DSH handles routine Git and GitHub mechanics end to end — branch, commit, push, PR, fresh-context review, finding fixes and gated squash merge (§3.4). You are notified; you still decide product/scope/risk and deployment.
@@ -85,7 +85,7 @@ DSH confirmed `gh` was authenticated as the intended account, inspected the file
 
 **Done when:** `origin/main` contains the bootstrap files, local `main` tracks it, the working tree is clean, and `main` protection is active and verified. Met on 2026-12-21. No app code or cloud resource exists yet.
 
-## 3. Build the first vertical slice locally — in progress
+## 3. Build the first vertical slice locally — completed 2026-12-21
 
 **Do this first.** The product agreement is [`docs/PRODUCT.md`](docs/PRODUCT.md); the delivery rules are [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) and [`AGENTS.md`](AGENTS.md). Complete this section before touching any cloud resource.
 
@@ -101,13 +101,13 @@ DSH confirmed `gh` was authenticated as the intended account, inspected the file
 
 ### 3.2 Local completion checks
 
-Do not continue to §4 until every item is true after the slice is merged into `main`:
+**Completed 2026-12-21.** The foundation PR [#2](https://github.com/divanchyshyn/skill-trail/pull/2) landed as `8bdbb5d`; the private reading-loop PR [#3](https://github.com/divanchyshyn/skill-trail/pull/3) landed as `9597c55`. Its exact head was clean after the review rounds required by the delivery contract, including the user-approved extra round for one remaining date edge. The final exact-head run passed all four required checks; a fresh checkout followed the README startup path and passed the browser suite; the local suite had 20 Rust tests, 20 frontend tests and 7 Playwright scenarios. The user accepted the rendered adult and child screens at 360, 768 and 1280 CSS px on 2026-12-21. No production resource was created.
 
-- [ ] All eight acceptance criteria in [`docs/PRODUCT.md`](docs/PRODUCT.md) §5 are met.
-- [ ] A fresh checkout can follow the single startup path documented in [`README.md`](README.md): frontend dev server, API and local Postgres.
-- [ ] The real local commands are recorded in [`README.md`](README.md) and [`AGENTS.md`](AGENTS.md) and cover Rust formatting, tests, Clippy with warnings denied and a release/Docker build; frontend typecheck, lint, tests and production build; and at least one real database test against a **local** Postgres container.
-- [ ] A CI workflow runs those real checks on pull requests. Its check names are required in the `main` ruleset and the latest runs are green.
-- [ ] [`RUNBOOK.md`](RUNBOOK.md), [`README.md`](README.md) and [`AGENTS.md`](AGENTS.md) contain the real commands and any changed facts. No production credentials are used locally.
+- [x] All eight acceptance criteria in [`docs/PRODUCT.md`](docs/PRODUCT.md) §5 are met.
+- [x] A fresh checkout can follow the single startup path documented in [`README.md`](README.md): frontend dev server, API and local Postgres.
+- [x] The real local commands are recorded in [`README.md`](README.md) and [`AGENTS.md`](AGENTS.md) and cover Rust formatting, tests, Clippy with warnings denied and a release/Docker build; frontend typecheck, lint, tests and production build; and at least one real database test against a **local** Postgres container.
+- [x] A CI workflow runs those real checks on pull requests. Its check names are required in the `main` ruleset and the latest runs are green.
+- [x] [`RUNBOOK.md`](RUNBOOK.md), [`README.md`](README.md) and [`AGENTS.md`](AGENTS.md) contain the real commands and any changed facts. No production credentials are used locally.
 
 ### 3.3 Run Cargo checks inside Linux on this PC
 
@@ -415,9 +415,9 @@ The completed spike removal is recorded in [`spikes/cloud-run-neon/RESULTS.md`](
 
 ## 8. Copy-paste prompts
 
-### Next session — build locally
+### Next session — prepare production (§4)
 
-§1 (product definition) and §2 (bootstrap) are complete, and the agent-first delivery workflow is active. Start with **§3** using the build-session prompt below.
+§1–§3 are complete and the agent-first delivery workflow is active. The next action is **§4**, with the production account owner present, using the production setup prompt below. Do not begin deployment until §4's finish check is met and the user explicitly requests §5.
 
 ### Start a build session
 

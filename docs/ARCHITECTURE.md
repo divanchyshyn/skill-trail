@@ -1,6 +1,6 @@
 # Architecture — first reading loop
 
-> Local slice · 2026-12-21. This records the implementation choices behind the first vertical slice in [`PRODUCT.md`](PRODUCT.md) §5. It is not a production deployment plan.
+> Local slice · 2026-12-21. This records the implementation choices behind the first vertical slice in [`PRODUCT.md`](PRODUCT.md) §5. The user accepted its visual character for RUNBOOK §3 on 2026-12-21. It is not a production deployment plan.
 
 ## Shape
 
