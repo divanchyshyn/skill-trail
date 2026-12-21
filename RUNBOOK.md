@@ -8,14 +8,14 @@
 >
 > **Git and GitHub:** every change after the workflow setup commit goes through a short-lived feature branch, pull request and self-review. A PR whose complete diff contains any non-Markdown file also gets independent fresh-context subagent review and automatic finding resolution; a Markdown-only documentation PR skips that review and may be finalized directly once required checks pass. DSH handles the mechanics and squash-merges at the applicable gate; you are notified and can ask to hold a change. You still decide product/scope changes and deployment. The repository is public, and a GitHub ruleset plus local hooks protect `main`. Never force-push; see §3.4 and [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 >
-> **Where we are:** the public GitHub repository `divanchyshyn/skill-trail` is cloned at `D:\Repositories\skill-trail`. The bootstrap documentation and agent-first delivery workflow are committed and pushed to `main`; §2 is complete, with the `main` ruleset and local hooks in place. The hosting spike is done and cleaned up. `docs/PRODUCT.md` is written and accepted as the first-version product definition. §3 is complete and accepted: the local first reading loop is merged, all required checks were green, and the user accepted its visual character on 2026-12-21. §4 is complete: the dedicated Google Cloud and Neon production foundation exists in the approved European regions. §5 is complete and its deployment record is in [docs/OPERATIONS.md](docs/OPERATIONS.md): the service is reachable at its temporary `run.app` URL, with no custom domain, DNS record, account or real child data. The next action is §6, only after an explicit request; work through §§6–7 in order.
+> **Where we are:** the public GitHub repository `divanchyshyn/skill-trail` is cloned at `D:\Repositories\skill-trail`. The bootstrap documentation and agent-first delivery workflow are committed and pushed to `main`; §2 is complete, with the `main` ruleset and local hooks in place. The hosting spike is done and cleaned up. `docs/PRODUCT.md` is written and accepted as the first-version product definition. §3 is complete and accepted: the local first reading loop is merged, all required checks were green, and the user accepted its visual character on 2026-12-21. §4 is complete: the dedicated Google Cloud and Neon production foundation exists in the approved European regions. §§5–6 are complete and their record is in [docs/OPERATIONS.md](docs/OPERATIONS.md): the service is reachable at <https://skilltrail.divanchyshyn.com/> with a valid certificate and the database up, and every mapping record is DNS-only. There are no family accounts or real child data, and export/deletion safeguards are missing, so it is not ready for family history. Future service changes, rollback and cleanup use §7.
 
 This runbook is written for Windows PowerShell and assumes the working folder is the current checkout, `D:\Repositories\skill-trail`.
 
 ## 0. Before a DSH session
 
 - Start a **new** session for a new bounded task. Do not continue the long setup chat.
-- §§4–5 are complete. The next action is §6, which needs the production account owner present and an explicit request; use the production setup prompt in §8. The service is not ready for real child data. The earlier bootstrap and build prompts remain as records.
+- §§4–6 are complete. The custom domain is attached with a valid certificate, but the service is still not ready for real child data: family accounts have not been initialized and export and deletion safeguards are missing. Use §7 for routine changes, rollback and cleanup. The earlier setup prompts remain as records.
 - The repository is durable memory; chat is not. Once the repo exists, DSH loads `AGENTS.md` automatically. Read it, `docs/DEVELOPMENT.md`, `docs/PRODUCT.md` and this runbook at the start of build work.
 - Tools that need a human input (Google sign-in, Neon login, a browser authorization step) belong to you. Never paste passwords, tokens, connection strings or authorization codes into chat. If a credential is printed by accident, rotate it.
 - DSH handles routine Git and GitHub mechanics end to end — branch, commit, push, PR, review where the diff requires it, finding fixes and gated squash merge (§3.4). Markdown-only PRs are finalized directly without reviewer dispatch. You are notified; you still decide product/scope/risk and deployment.
@@ -273,7 +273,7 @@ After the secret exists, grant access with the following. It uses metadata only 
 
 ## 5. Deploy the app manually — completed 2026-12-21
 
-**Completed 2026-12-21.** The migration gate passed before the first deploy, and the service is live at its temporary `run.app` URL with the database up. The deployed commit, image, migration execution, revision, limits and checks are in [docs/OPERATIONS.md](docs/OPERATIONS.md). No custom domain, DNS record, account or real child data exists; §6 has not started.
+**Completed 2026-12-21.** The migration gate passed before the first deploy, and the service is live at its temporary `run.app` URL with the database up. The deployed commit, image, migration execution, revision, limits and checks are in [docs/OPERATIONS.md](docs/OPERATIONS.md). No custom domain, DNS record, account or real child data existed at that checkpoint; §6 had not started.
 
 The rest of this section records the procedure used.
 
@@ -374,7 +374,11 @@ Before creating or updating any resource, show the active gcloud account and `$e
 
 **Done when:** the service runs in `europe-north1`, `run.app` loads, health reports the database is up, logs show no errors, the deployed limits match, the revision is recorded, and no real child data is loaded.
 
-## 6. Attach `skilltrail.divanchyshyn.com` — not started
+## 6. Attach `skilltrail.divanchyshyn.com` — completed 2026-12-21
+
+**Completed 2026-12-21.** Domain ownership is verified under the production account, the Cloud Run domain mapping reports `Ready=True` and `CertificateProvisioned=True`, and <https://skilltrail.divanchyshyn.com/> loads over valid HTTPS in a fresh browser with the database up. All four A and four AAAA records are DNS-only, the verification TXT remains, and the release revision and settings are unchanged. The deployment record and the authorized override used for a pre-existing mapping are in [docs/OPERATIONS.md](docs/OPERATIONS.md). There are no family accounts or real child data.
+
+The rest of this section records the procedure used.
 
 **Do this only after §5 passes.** Use the production Google account and the same PowerShell window. Verify domain ownership again under that account; do not reuse the spike account's Search Console property or verification. Do not edit the existing `play2learn`, portfolio or other DNS records.
 
@@ -483,9 +487,9 @@ The completed spike removal is recorded in [`spikes/cloud-run-neon/RESULTS.md`](
 
 ## 8. Copy-paste prompts
 
-### Next session — attach the domain (§6)
+### Completed — attach the domain (§6)
 
-§1–§5 are complete and the agent-first delivery workflow is active. The next action is **§6**, only after the user explicitly requests it and with the production account owner present, using the production setup prompt below. Do not repeat the §5 deployment or create accounts.
+§1–§6 are complete. The production setup prompt below was used on 2026-12-21 and is retained only as the record of that work. Do not repeat the §5 deployment or §6 domain attachment. The service has no family accounts and no real child data.
 
 ### Start a build session
 
@@ -545,6 +549,7 @@ Use the new production Google account, not the account from the spike. Before cr
 | `gcloud beta run domain-mappings create` rejects `--region` | You invoked the non-beta command (Cloud Run for Anthos). Use `gcloud beta run domain-mappings`. |
 | Domain verification fails or says "could not find your domain" | The Cloudflare.com Domain Connect flow wrote TXT at the zone root in the spike. Choose **Any DNS provider** and add the manual TXT at `skilltrail`. Check DNS via a public resolver; wait a few minutes. |
 | Domain mapping still says `CertificatePending` | Make sure every address returned in `status.resourceRecords` has its own A or AAAA record with the correct value, **DNS only**. Wait; do not flip records or enable proxy. Check `gcloud beta run domain-mappings describe`. |
+| `gcloud beta run domain-mappings create` says the domain “is already in use elsewhere” | A mapping may already exist in another project or region, and the failed attempt can leave a non-ready mapping in this project. Inspect all accessible projects and regions and get the user's explicit decision before changing anything. If the old mapping is obsolete, delete only the failed mapping you created and recreate it with `--force-override`; record the conflict and decision. Never override a live mapping. |
 | Browser shows HTTPS error after switching Cloudflare proxy | Proxying is outside the first-launch procedure, which requires DNS-only records. Revert every mapping record to DNS-only, wait for the certificate/records, and investigate. Consider proxying only later as a separate deliberate, tested change (§6 step 6). |
 | `docker push` says `docker-credential-gcloud` not found | Add the Cloud SDK `bin` directory to `$env:Path` before `gcloud auth configure-docker` and `docker push`. |
 | `gcloud` is using the wrong Google account | Stop. `gcloud auth list`, sign in as the new production account, remove/avoid the old one, update the local `ST_GOOGLE_ACCOUNT` guard; do not create/modify resources under the wrong identity. |
