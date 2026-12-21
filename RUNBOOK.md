@@ -354,11 +354,11 @@ Remove-Variable dbUrl
 
    The page must load over valid HTTPS and health must confirm the production database is up. If your browser or terminal has a stale DNS result, wait for the TTL or use `curl.exe --resolve` to test a known address. Do not change to proxied mode to "fix" a pending certificate.
 
-6. **Leave every mapping record DNS-only for the first launch.** Never switch to Proxied while the certificate is pending. Proxied mode is optional later, certificate renewal behind it has not been tested, and Cloudflare's “Always use HTTPS” setting can interfere with validation. Enable it only after a deliberate decision and test.
+6. **Leave every mapping record DNS-only for the first launch.** Never switch to Proxied while the certificate is pending. Proxied mode is optional and not part of this launch procedure: certificate renewal behind it has not been tested, and Cloudflare's “Always use HTTPS” setting can interfere with validation. If you consider proxying later, make it a separate deliberate change with a test.
 
 7. After the smoke test, write a dated deployment record in the repository (start `docs/OPERATIONS.md` with the first real deployment). Record the project ID, budget alert, resource limits, deployed commit and revision, deploy timestamp, certificate state, domain mode and any deviation from this runbook. Do not record the Google account address or billing ID. Check billing and usage. There is no automated backup yet: take a Neon manual snapshot before risky schema changes and never edit an applied migration.
 
-**Done when:** `Ready` and `CertificateProvisioned` are both `True`, `https://skilltrail.divanchyshyn.com/` loads in a fresh browser with a valid certificate, `/api/health` reports the database is up, the verification TXT record remains, the deployment record is written, and the records are DNS-only for launch unless proxying was deliberately tested and accepted. Then complete the Production readiness checklist in §9.
+**Done when:** `Ready` and `CertificateProvisioned` are both `True`, `https://skilltrail.divanchyshyn.com/` loads in a fresh browser with a valid certificate, `/api/health` reports the database is up, the verification TXT record remains, the deployment record is written, and every mapping record is DNS-only. Then complete the Production readiness checklist in §9.
 
 ## 7. Routine changes, rollback and cleanup
 
