@@ -35,9 +35,10 @@ Unverified / not run: …
 
 ## Independent review
 
-<!-- Required on every PR. Reviewers are fresh-context read-only subagents; record findings and verdicts tied to the reviewed head. A new push requires a new review. -->
+<!-- Required unless the complete diff is Markdown-only (*.md). Reviewers are fresh-context read-only subagents; record findings and verdicts tied to the reviewed head. A new push invalidates the verdict. For a Markdown-only PR write "Not required — Markdown documentation only" and delete or leave blank the fields below. -->
 
-- Reviewed head: `<full SHA>`
+- Review requirement: required (non-Markdown change) / not required — Markdown documentation only
+- Reviewed head: `<full SHA>` <!-- for reviewed PRs -->
 - Reviewer(s) / verdict(s): …
 - Findings and dispositions: … <!-- Every finding ID: fixed with commit/evidence, false positive with evidence, or follow-up. -->
 - Re-review: … <!-- Head SHA, reviewer and verdict after any push. -->

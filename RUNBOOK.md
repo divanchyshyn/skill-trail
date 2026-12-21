@@ -1,12 +1,12 @@
 # Skill Trail — operator runbook
 
-> **Version 4.7 · 2026-12-21.** This file is the procedure to follow. The reasoning, DSH working habits and optional Rust-familiarity approach are in [`docs/WORKING-AGREEMENT.md`](docs/WORKING-AGREEMENT.md). The binding delivery workflow is in [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md). The already-completed hosting spike and its raw evidence are in [`spikes/cloud-run-neon/RESULTS.md`](spikes/cloud-run-neon/RESULTS.md).
+> **Version 4.8 · 2026-12-21.** This file is the procedure to follow. The reasoning, DSH working habits and optional Rust-familiarity approach are in [`docs/WORKING-AGREEMENT.md`](docs/WORKING-AGREEMENT.md). The binding delivery workflow is in [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md). The already-completed hosting spike and its raw evidence are in [`spikes/cloud-run-neon/RESULTS.md`](spikes/cloud-run-neon/RESULTS.md).
 >
 > **Production Google account:** production must use a **different Google account** from the disposable spike. The spike's resources are gone, its CLI login was revoked, and nothing from its account, project, billing account or credentials should be reused. Enter the new account and billing ID only in your local terminal — never in this file or Git.
 >
 > **Code ownership:** DSH writes essentially all application code (working assumption: 99%+). You own product decisions, constraints, review and verification. Rust familiarity is a supporting goal — **you do not plan to write code at least in the beginning**. Expect brief explanations of tools, ecosystem and syntax as they appear, not coding assignments.
 >
-> **Git and GitHub:** every change after the workflow setup commit goes through a short-lived feature branch, pull request, independent fresh-context subagent review and automatic finding resolution. DSH handles the mechanics and squash-merges once required checks and the latest review are clean; you are notified and can ask to hold a change. You still decide product/scope changes and deployment. The repository is public, and a GitHub ruleset plus local hooks protect `main`. Never force-push; see §3.4 and [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
+> **Git and GitHub:** every change after the workflow setup commit goes through a short-lived feature branch, pull request and self-review. A PR whose complete diff contains any non-Markdown file also gets independent fresh-context subagent review and automatic finding resolution; a Markdown-only documentation PR skips that review and may be finalized directly once required checks pass. DSH handles the mechanics and squash-merges at the applicable gate; you are notified and can ask to hold a change. You still decide product/scope changes and deployment. The repository is public, and a GitHub ruleset plus local hooks protect `main`. Never force-push; see §3.4 and [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 >
 > **Where we are:** the public GitHub repository `divanchyshyn/skill-trail` is cloned at `D:\Repositories\skill-trail`. The bootstrap documentation and agent-first delivery workflow are committed and pushed to `main`; §2 is complete, with the `main` ruleset and local hooks in place. The hosting spike is done and cleaned up. `docs/PRODUCT.md` is written and accepted as the first-version product definition. §3 is complete and accepted: the local first reading loop is merged, all required checks were green, and the user accepted its visual character on 2026-12-21. No production Google Cloud project, production Neon project or production DNS record exists yet. The next action is §4, with the production account owner present; work through §§4–7 in order. Deployment needs its own explicit request.
 
@@ -18,7 +18,7 @@ This runbook is written for Windows PowerShell and assumes the working folder is
 - The next action is §4, which needs the production account owner present; use the production setup prompt in §8. The earlier bootstrap and build prompts remain as records.
 - The repository is durable memory; chat is not. Once the repo exists, DSH loads `AGENTS.md` automatically. Read it, `docs/DEVELOPMENT.md`, `docs/PRODUCT.md` and this runbook at the start of build work.
 - Tools that need a human input (Google sign-in, Neon login, a browser authorization step) belong to you. Never paste passwords, tokens, connection strings or authorization codes into chat. If a credential is printed by accident, rotate it.
-- DSH handles routine Git and GitHub mechanics end to end — branch, commit, push, PR, fresh-context review, finding fixes and gated squash merge (§3.4). You are notified; you still decide product/scope/risk and deployment.
+- DSH handles routine Git and GitHub mechanics end to end — branch, commit, push, PR, review where the diff requires it, finding fixes and gated squash merge (§3.4). Markdown-only PRs are finalized directly without reviewer dispatch. You are notified; you still decide product/scope/risk and deployment.
 - Check the current state before a step that creates or deletes something. Do not rerun a partly completed step blindly.
 - On this PC, **never add a Windows Application Control exception for Cargo**. Run Rust checks/builds in Linux Docker as described in §3 and the spike README. The local `cargo`/`rustc` executables work for formatting; fresh build scripts are blocked.
 
@@ -121,15 +121,17 @@ docker compose --profile test run --rm api-test cargo test --locked
 
 Do not weaken host security or substitute host Cargo builds.
 
+**Local disk check:** Docker Desktop stores these images, the build cache and test volumes on C:, even though the checkout is on D:. Before a build-heavy verification, record C: free space and `docker system df`. With less than 10 GB free, tell the user and clean or stop before building; never start with less than 5 GB free. Treat cleanup as part of handoff and follow [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#local-disk-and-resource-hygiene): stop only stacks this session started, remove only session-owned Docker and browser-cache artifacts explicitly, preserve shared learn-and-play resources, and report free space, Docker state and any unfinished VHDX compaction. Do not leave a multi-GB build footprint for the user to discover.
+
 ### 3.4 Working on a change after bootstrap
 
 [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) is the binding delivery contract; [`AGENTS.md`](AGENTS.md) is the short agent entry point and `.agents/skills/deliver-change/SKILL.md` is the operational checklist. The normal flow is:
 
 1. DSH checks the working tree, branch and hooks, updates `main` by fast-forward, creates a short-lived branch and implements the smallest coherent change. For architecture, auth, data shape or multi-file work, DSH gives a short plan before editing and waits for approval. DSH owns Git mechanics; the user does not type Git commands.
 2. DSH runs the relevant checks, self-reviews the diff, stages only intended files, commits, pushes and opens a PR using `.github/PULL_REQUEST_TEMPLATE.md` with the outcome, acceptance criteria, changes, exact verification results, gaps and risks.
-3. Every PR gets independent fresh-context review: DSH launches `subagent` reviewer(s), never `subagent_fork`, following `.agents/skills/review-change/SKILL.md` and tied to the exact pushed head. Sensitive changes get a second independent reviewer, launched in parallel; see [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
-4. DSH resolves findings automatically: it verifies every finding, fixes valid blockers and should-fix findings with tests, records every disposition in the PR, reruns checks, pushes and gets a new fresh-context review of the new head. A push invalidates the old verdict. Stop for product/scope/risk decisions; after three review rounds escalate remaining blockers to the user. If fresh review is unavailable, do not merge.
-5. With required checks green and the latest review of the current head clean, and with the branch including current `main`, DSH squash-merges without a separate per-PR approval, deletes the branch, updates local `main`, verifies the merge and reports the PR, review, checks and merge commit. The user can ask to hold any change. Roll back through a revert PR. Deployment needs its own explicit request and the production gate.
+3. A PR whose complete diff contains any non-Markdown file gets independent fresh-context review: DSH launches `subagent` reviewer(s), never `subagent_fork`, following `.agents/skills/review-change/SKILL.md` and tied to the exact pushed head. Sensitive changes get a second independent reviewer, launched in parallel; see [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md). A Markdown-only (`*.md`) documentation PR skips that review and may be finalized directly after self-review and green required checks; DSH records `Independent review: not required — Markdown documentation only` in it. Never split code from its docs to use this exception.
+4. For reviewed PRs, DSH resolves findings automatically: it verifies every finding, fixes valid blockers and should-fix findings with tests, records every disposition in the PR, reruns checks, pushes and gets a new fresh-context review of the new head. A push invalidates the old verdict. Stop for product/scope/risk decisions; after three review rounds escalate remaining blockers to the user. If a required fresh review is unavailable, do not merge.
+5. With required checks green, the branch including current `main`, and — for a non-Markdown PR — the latest review of the current head clean (a Markdown-only PR records the direct-finalization exception), DSH squash-merges without a separate per-PR approval, deletes the branch, updates local `main`, verifies the merge and reports the PR, review status, checks and merge commit. The user can ask to hold any change. Roll back through a revert PR. Deployment needs its own explicit request and the production gate.
 
 The repository is public. GitHub's active `main` ruleset has no bypass actors and requires a PR with squash-only merges and linear history, requires review-thread resolution, and blocks force pushes and deletions. It requires the real checks `api`, `web`, `image` and `browser`. Local `pre-commit` and `pre-push` hooks block commits and pushes to `main` and non-fast-forward pushes from this checkout (`core.hooksPath=.githooks`). Never bypass hooks or the ruleset. Full detail, including review rounds and security settings, is in [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 
@@ -366,7 +368,7 @@ Commands in this section use `$gcloud`, `$env:ST_*`, `$runtimeSa` and `$serviceU
 
 ### Change loop
 
-1. Start a fresh DSH session and describe one bounded outcome, acceptance criteria and non-goals (use the prompts in §8). DSH follows [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) and §3.4: branch, PR, fresh-context independent review, automatic finding fixes and re-review, then squash merge when the gates are clean. You may review the PR; say so if you want it held.
+1. Start a fresh DSH session and describe one bounded outcome, acceptance criteria and non-goals (use the prompts in §8). DSH follows [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) and §3.4: branch, PR, fresh-context independent review when the diff contains any non-Markdown file, automatic finding fixes and re-review, then squash merge when the gates are clean. A Markdown-only documentation PR skips reviewer dispatch and is finalized directly after required checks. You may review the PR; say so if you want it held.
 2. Keep `main` deployable by the §5 procedure. CI is in place and the active `main` ruleset requires `api`, `web`, `image` and `browser`; keep these names and the exact recorded commands in step with the real jobs.
 3. To release a merged change, explicitly request deployment and work through §5. Record the deployed commit and revision. Merging never deploys automatically.
 4. Revert a bad change through a revert PR; never push directly to `main` or force-push. Keep migrations backward-compatible with the previous running revision; restore a bad migration from a Neon snapshot, branch or manual dump, never by editing applied migration history.
@@ -429,7 +431,7 @@ Acceptance: <observable checks>.
 Non-goals: <what not to touch>.
 Constraints: stay within the free tier; explain any new dependency before adding it.
 Code ownership: you implement; I review and may ask for explanations. Do not assign me coding exercises or wait for me to write Rust.
-Git and review: after I approve the plan, follow docs/DEVELOPMENT.md end to end — branch, commit, push, PR, fresh-context subagent review, fix findings and re-review, then squash-merge after the gates. Deploy only if I explicitly ask.
+Git and review: after I approve the plan, follow docs/DEVELOPMENT.md end to end — branch, commit, push, PR, fresh-context subagent review when the complete diff contains any non-Markdown file, fix findings and re-review, then squash-merge after the gates. A Markdown-only docs PR skips reviewer dispatch and records that exception. Deploy only if I explicitly ask.
 
 Inspect the relevant files and give a short plan: files, behaviour, tests, unfamiliar tools or syntax, risks. Do not edit yet.
 ```
@@ -441,7 +443,7 @@ Implement the approved plan for <outcome> only.
 
 You own the implementation; I review and am not writing Rust at this stage. Do not assign me coding exercises. Mention unfamiliar tools or syntax briefly as they come up.
 
-Make the smallest coherent change on a short-lived branch. Run <the exact project checks>. Report the exact commands and actual results, including anything you could not verify. Follow docs/DEVELOPMENT.md end to end: commit only intended files, push and open a PR, run the fresh-context independent review, resolve findings and re-review, then squash-merge after the gates. Report the PR, review outcome, checks and merge commit. Do not deploy unless I explicitly ask. If the plan is wrong, stop and explain before widening scope.
+Make the smallest coherent change on a short-lived branch. Run <the exact project checks>. Report the exact commands and actual results, including anything you could not verify. Follow docs/DEVELOPMENT.md end to end: commit only intended files, push and open a PR; if its complete diff contains any non-Markdown file, run the fresh-context independent review, resolve findings and re-review; if every changed file is Markdown, skip reviewer dispatch and record the docs-only exception. Then squash-merge after the gates. Report the PR, review status, checks and merge commit. Do not deploy unless I explicitly ask. If the plan is wrong, stop and explain before widening scope.
 ```
 
 ### Optional Rust orientation (read-only, no exercises)
@@ -495,7 +497,7 @@ $env:CLOUDSDK_PYTHON = ($py | Select-Object -Last 1).Trim()
 ### Production readiness checklist
 
 - [ ] Product definition accepted in `docs/PRODUCT.md`; the built app still matches its first-version scope and privacy rules.
-- [ ] Repository visibility and the active `main` ruleset are as intended; local hooks are active; changes since the workflow setup went through a PR with fresh-context independent review, resolved findings, green checks and a squash merge.
+- [ ] Repository visibility and the active `main` ruleset are as intended; local hooks are active; changes since the workflow setup went through a PR with green checks and a squash merge; every PR containing any non-Markdown file had fresh-context independent review with resolved findings, and Markdown-only docs PRs recorded the no-review exception.
 - [ ] Production Google account active for `gcloud` (not the spike account); billing account confirmed from the new account.
 - [ ] Dedicated project created, APIs enabled, small budget alert visible in the billing console.
 - [ ] Artifact Registry repo and runtime service account created; no service-account JSON key exists.
@@ -513,7 +515,7 @@ $env:CLOUDSDK_PYTHON = ($py | Select-Object -Last 1).Trim()
 ## 10. Source material
 
 - [Working agreement](docs/WORKING-AGREEMENT.md) — why the choices, how to use DSH, optional Rust familiarity, definition of done.
-- [Development workflow](docs/DEVELOPMENT.md) — branches, PRs, independent fresh-context review, automatic finding resolution, merge gates and CI expectations.
+- [Development workflow](docs/DEVELOPMENT.md) — branches, PRs, independent fresh-context review for non-Markdown changes, the Markdown-only docs exception, automatic finding resolution, merge gates and CI expectations.
 - [Spike results and evidence](spikes/cloud-run-neon/RESULTS.md) — measured timings, what was and was not proven, pitfalls, cleanup record.
 - [Spike source and README](spikes/cloud-run-neon/README.md) — minimal Rust code and Windows Docker test command.
 - Provider checks for the EU region choices (2026-12-21): [Cloud Run locations](https://docs.cloud.google.com/run/docs/locations), [Cloud Run pricing](https://cloud.google.com/run/pricing), [Neon regions](https://neon.com/docs/introduction/regions), [Neon plans](https://neon.com/docs/introduction/plans).

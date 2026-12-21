@@ -75,7 +75,7 @@ The passwords in that block are disposable test values, not secrets. The browser
 
 ## How changes are delivered
 
-Every change goes through a short-lived feature branch, a pull request, independent fresh-context review by separate subagents, and automatic resolution of review findings. DSH handles the Git/GitHub mechanics and squash-merges after required checks and review are clean; the user owns product decisions, scope changes and deployment. The repository is public, so no secrets, real child data or unnecessary personal data belong in commits, pull requests, issues or logs.
+Every change goes through a short-lived feature branch, a pull request and self-review. A PR whose complete diff contains any non-Markdown file gets independent fresh-context review by separate subagents and automatic resolution of findings. A Markdown-only documentation PR skips that review and may be finalized directly after required checks pass; its PR records the docs-only exception. DSH handles the Git/GitHub mechanics and squash-merges at the applicable gate; the user owns product decisions, scope changes and deployment. The repository is public, so no secrets, real child data or unnecessary personal data belong in commits, pull requests, issues or logs.
 
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) is the full binding workflow. [AGENTS.md](AGENTS.md) is the short entry point for agents; the workflow is also recorded in [RUNBOOK.md](RUNBOOK.md) §3.4.
 
@@ -85,7 +85,7 @@ Every change goes through a short-lived feature branch, a pull request, independ
 - [docs/PRODUCT.md](docs/PRODUCT.md) — the accepted first-version product definition: behaviour, rules, scope, non-goals, first slice and open decisions.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — the local slice's data model, access rules, API, calculation rules and stopwatch decisions.
 - [docs/WORKING-AGREEMENT.md](docs/WORKING-AGREEMENT.md) — working constraints, code ownership, how DSH is used and the optional Rust-familiarity approach.
-- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — the delivery contract: branches, PRs, independent fresh-context review, automatic finding resolution, merge gates and CI.
+- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — the delivery contract: branches, PRs, independent fresh-context review for non-Markdown changes, the docs-only exception, automatic finding resolution, merge gates and CI.
 - [spikes/cloud-run-neon/RESULTS.md](spikes/cloud-run-neon/RESULTS.md) — what the disposable hosting spike proved, its raw evidence, limitations and cleanup. It used US regions and a different Google account; those are historical and must not be reused for production. Real child data must be hosted in Europe.
 - [docs/LEARNING.md](docs/LEARNING.md) — optional running notes for tools, crates and syntax encountered in the project.
 - [AGENTS.md](AGENTS.md) — the project rules that guide DSH in this repository.

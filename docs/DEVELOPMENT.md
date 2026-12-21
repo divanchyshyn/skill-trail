@@ -9,14 +9,14 @@
 - `main` is the working line. It changes only through a reviewed pull request, never by a direct commit or push.
 - One branch and PR per outcome. Keep changes small enough to review and verify coherently.
 - Evidence beats claims: report exact commands and actual results, including what was not verified.
-- The author's self-review is required but never counts as the independent review. Every PR gets a fresh-context reviewer subagent.
+- The author's self-review is required but never counts as the independent review. Every PR whose complete diff contains any non-Markdown file gets a fresh-context reviewer subagent; a Markdown-only PR may be finalized directly without one.
 - Fix valid review findings automatically. Stop for the user only when a product, scope, risk or cost decision is needed, or when a review round limit or blocker requires it.
 
 ## Roles
 
 - **User:** product owner. Sets outcomes, acceptance criteria, non-goals and constraints; makes product, risk, cost and deployment decisions; reviews the PR record when they want to and may ask to hold any change.
-- **Implementing DSH agent:** owns the branch, implementation, tests, docs, self-review, PR, reviewer dispatch, finding resolution, merge and cleanup.
-- **Reviewer DSH subagent:** an independent reviewer with fresh context, not a fork of the implementing conversation. It is read-only: no edits, commits, pushes, merges, or changes to the PR. The implementing agent records its structured findings in the PR.
+- **Implementing DSH agent:** owns the branch, implementation, tests, docs, self-review, PR, reviewer dispatch when required, finding resolution, merge and cleanup.
+- **Reviewer DSH subagent:** an independent reviewer with fresh context, not a fork of the implementing conversation. It is read-only: no edits, commits, pushes, merges, or changes to the PR. The implementing agent records its structured findings in the PR. Required for non-Markdown PRs; optional for Markdown-only PRs.
 
 ## 1. Preflight and branch
 
@@ -38,26 +38,28 @@ For architecture, authentication, data-shape or multi-file work, inspect and giv
 - Add or update tests with the behaviour. Add regression tests for bug fixes.
 - Use only commands that actually exist in [AGENTS.md](../AGENTS.md) or [README.md](../README.md); do not invent project commands. Report the exact command and actual result. If a check cannot run, say so and why.
 - Update docs for user-visible or structural changes and record consequential choices.
-- Self-review the full diff before requesting review: look for unintended files, secrets, generated output, missing tests, acceptance gaps and unclear changes. Fix what you find. This is preparation, not the independent review.
+- Self-review the full diff before requesting review or directly finalizing a Markdown-only PR: look for unintended files, secrets, generated output, missing tests, acceptance gaps and unclear changes. Fix what you find. This is preparation, not independent review.
 - Stage only intended files and confirm the staged diff. Never commit `.env`, credentials, real child data, personal data or build output.
 
 New behaviour arrives with its tests and, where applicable, database integration tests. The foundation already added the real project commands, CI workflow and required check names; update README, AGENTS and RUNBOOK whenever a command or check changes. Do not claim a command exists unless its exact form is recorded there and has run.
 
 ## 3. Pull request
 
-Push the branch and open a PR for every change, however small. Use `.github/PULL_REQUEST_TEMPLATE.md` and fill every relevant section. A draft PR is fine while work is in progress; independent review and merge gates apply only once it is ready.
+Push the branch and open a PR for every change, however small. Use `.github/PULL_REQUEST_TEMPLATE.md` and fill every relevant section. A draft PR is fine while work is in progress; independent review (when required) and merge gates apply only once it is ready. A PR whose complete diff is Markdown-only still follows the branch, PR, self-review, required-check and merge gates, but skips independent review under the exception in §4.
 
 - Title: conventional style, for example `feat: add reading entry`, `fix: correct time-per-page total`, `docs: clarify privacy rules`. The PR title becomes the squash commit title.
-- Body: outcome and linked task (an issue is optional), acceptance criteria, non-goals, changes, verification with exact commands/results and gaps, risk notes, independent-review record, and open follow-ups. Do not claim checks that did not run.
+- Body: outcome and linked task (an issue is optional), acceptance criteria, non-goals, changes, verification with exact commands/results and gaps, risk notes, the independent-review record or docs-only exception, and open follow-ups. Do not claim checks that did not run.
 - Keep unrelated cleanup out. If a change cannot be reviewed coherently, split it into smaller PRs.
 
-## 4. Independent review — required on every PR
+## 4. Independent review — required for non-Markdown changes
 
-After local checks pass and the PR is ready, the implementing agent launches the reviewer(s):
+A PR is **documentation-only** when its complete diff against the base contains only Markdown files (`*.md`) — no source, tests, scripts, configuration, lockfiles, workflows, hooks, migrations, binaries or other non-Markdown files. Documentation-only PRs skip independent review and may be finalized directly once self-review is complete, required checks are green on the exact head, the branch includes current `main`, and the PR records `Independent review: not required — Markdown documentation only`. A reviewer is optional for such a PR, not required. Any diff containing a non-Markdown file is a code PR and keeps the review gate below; never split a code change from its docs to use this exception. If unsure whether a file is documentation, treat the PR as non-documentation and review it.
+
+For every other PR, after local checks pass and the PR is ready, the implementing agent launches the reviewer(s):
 
 - Use the normal `subagent` tool with fresh context. Never use `subagent_fork`, the implementing conversation, or a reviewer that has seen the author's private reasoning as the independent review.
 - Give the reviewer the PR number or URL, the full base and head SHAs, the user's outcome and acceptance criteria, the relevant docs, and `.agents/skills/review-change/SKILL.md`. Tell it to review the pushed commit, not the working tree.
-- Every PR gets **at least one** independent reviewer. Launch a **second** independent reviewer when the diff touches authentication or authorisation, child or personal data, schema/migrations/deletion/export, secrets/cloud/IAM, dependencies or lockfiles, or CI workflows. Launch the two in parallel and do not show one the other's findings.
+- Every PR that is not documentation-only gets **at least one** independent reviewer. Launch a **second** independent reviewer when the diff touches authentication or authorisation, child or personal data, schema/migrations/deletion/export, secrets/cloud/IAM, dependencies or lockfiles, or CI workflows. Launch the two in parallel and do not show one the other's findings.
 - The reviewer reads the PR diff from its merge base to the exact head, plus surrounding code, tests and docs. It may run safe, non-destructive checks, but must not edit files, commit, push, merge, approve, comment on GitHub or otherwise change the PR. If the requested head cannot be confirmed, it reports that as a blocker rather than reviewing something else.
 - The reviewer returns a structured verdict tied to the head SHA. The implementing agent posts that record in the PR (for example as a PR comment) and keeps it with the head it reviewed. Because the project has one GitHub account, this is an independent-agent review recorded in the PR, not a second GitHub approving account. Do not present it as a native GitHub approval.
 
@@ -85,16 +87,16 @@ The implementing agent verifies and addresses **every** finding; nothing is sile
 2. Nit: fix it when small and in scope, or record it explicitly as a follow-up.
 3. False positive or unsuitable fix: reply with concrete evidence. A fresh reviewer decides whether the finding stands; if disagreement remains, escalate to the user rather than dismissing it.
 
-Any new commit after a review invalidates that verdict for merge. A **new** fresh-context reviewer subagent must review the new head and verify that prior blockers/should-fix findings are actually resolved. Review rounds are capped at **three** per PR; if blockers remain after round three, stop and report the unresolved findings and choices to the user. If fresh subagent review is unavailable, do not merge.
+For a reviewed PR, any new commit after a review invalidates that verdict for merge. A **new** fresh-context reviewer subagent must review the new head and verify that prior blockers/should-fix findings are actually resolved. Review rounds are capped at **three** per reviewed PR; if blockers remain after round three, stop and report the unresolved findings and choices to the user. When review is required and a fresh subagent reviewer is unavailable, do not merge.
 
 ## 6. Merge and close
 
 DSH squash-merges **without a separate per-PR approval** only when all of these are true:
 
-- required checks are green on the exact reviewed head;
-- the latest independent review of that exact head is `clean`, with no unresolved blocker or should-fix;
-- the branch includes the latest `main`, and any conflict resolution has been verified and reviewed;
-- the diff contains only intended changes, the PR description is accurate, and there are no secrets or real child data;
+- required checks are green on the exact head (the reviewed head, when review was required);
+- for a PR that is not documentation-only, the latest independent review of that exact head is `clean`, with no unresolved blocker or should-fix; a Markdown-only PR records in its body that independent review is not required because the diff is Markdown-only;
+- the branch includes the latest `main`, and any conflict resolution has been verified (and reviewed when review was required);
+- the diff contains only intended changes, the PR description is accurate, and there are no secrets or real child data; for a docs-only exception, confirm with `git diff --name-only <base>...<head>` that every changed path is a Markdown file;
 - the user has not asked to hold the change.
 
 Then DSH squash-merges (squash is the only allowed merge method), deletes the branch, updates local `main` without rewriting history, cleans up the local branch after confirming the merge, and reports the PR, review summary, exact checks, merge commit and anything unverified. The user is notified and can review the PR record; no wait for permission is required. Deployment still requires its own explicit request and the production gate in RUNBOOK; merging is not deploying.
@@ -118,3 +120,21 @@ GitHub cannot verify that a review came from a fresh subagent. That gate is enfo
 - Prefer one documented set of real project checks locally and in CI. Update RUNBOOK and README with what actually works, and add a real job's name to the ruleset once that job exists. No fake placeholder workflow or check is added.
 - CI runs on pull requests and should run on `main` after merge. Give `GITHUB_TOKEN` read-only default permissions and request only what a job needs. Pin third-party Actions to immutable commit SHAs; never expose secrets to untrusted pull-request code.
 - The repository is public: never put secrets, real child data, production credentials or unnecessary personal data in commits, PRs, issues or logs. Production data lives in the configured services, never in Git. New dependencies need a stated reason and free-tier/cost check, and their lockfiles are reviewed like code. Dependabot alerts and security updates, secret scanning and push protection are enabled. Secret-scanning non-provider patterns and validity checks remained disabled on the current plan on 2026-12-21; do not rely on them.
+
+## Local disk and resource hygiene
+
+This checkout is on D:, but Docker Desktop's Linux data disk, Playwright browser downloads and several build caches use C:. One verification session can create many GB of image layers, volumes, build cache and browser downloads. Leaving them behind once nearly filled C:, so cleanup is part of delivery, not optional housekeeping.
+
+### Before build or verification work
+
+- Run `Get-PSDrive C` and `docker system df`; record the starting free space. If C: has less than 10 GB free, tell the user and clean or stop before building. Never start a heavy build with less than 5 GB free.
+- Reuse a running stack where safe and rebuild only what the changes and required checks need. Prefer temporary clones and generated output on D:. If a tool supports relocating its browser or cache path (for example Playwright's `PLAYWRIGHT_BROWSERS_PATH`), use a D: location and note what was installed.
+- Give every test stack an explicit Compose project name (for example `docker compose -p skill-trail-e2e ...`) so its containers, volumes and network are identifiable. Use disposable synthetic data only.
+
+### At completion or handoff
+
+- Stop stacks this session started with their explicit project name, including their volumes when the data is disposable. Remove only images, volumes, browser downloads and temporary clones this session created. Check `docker ps -a`, `docker images`, `docker volume ls` and `docker system df` to confirm what remains.
+- Never run a blanket `docker system prune -a --volumes` or remove a resource merely because it is present. Preserve pre-existing learn-and-play images/volumes (`learn-and-play*`, `lap-*`, its database data) and other shared files. Docker's builder cache is global: prune it only when you can attribute it to this session or the user has approved; otherwise report the reclaimable amount and ask.
+- Remove untracked generated output created for verification (`node_modules`, `dist`, `test-results`, and similar). Keep requested deliverables such as review screenshots, the user's `.env`, and anything you did not create. Never commit generated output.
+- If this session started Docker Desktop, stop it after the stacks are down and, if no other work needs WSL, run `wsl --shutdown`. If it was already running or another project uses it, leave it alone and report that.
+- Measure and report C: free space and Docker usage after cleanup. On this PC, the Docker data VHDX is under `C:\Users\Dima\AppData\Local\Docker\wsl\disk\` and Playwright's default browser cache is `C:\Users\Dima\AppData\Local\ms-playwright`. Removing images and volumes does not necessarily shrink the VHDX: reclaiming that internal free space requires an administrator to attach it read-only, compact it and detach it. Request that operation only with the user's explicit go-ahead, do not retry a cancelled UAC prompt, and report if it remains undone.
