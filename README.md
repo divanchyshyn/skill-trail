@@ -6,7 +6,7 @@ The first version is for one adult and one child, used in a browser on a phone, 
 
 ## Status
 
-**First reading loop implemented; awaiting visual acceptance.** The local slice now has the private family gate, separate adult and child passwords, books, manual readings, the stopwatch and confirmation step, shared progress with the aggregate time-per-page calculation and reading streak, and the child's saved Bokmål/English choice. The implementation and its local and browser checks are in review; the slice still needs the user's visual review and §3 sign-off. The status is not production-ready.
+**First reading loop complete — RUNBOOK §3 accepted 2026-12-21.** The local slice now has the private family gate, separate adult and child passwords, books, manual readings, the stopwatch and confirmation step, shared progress with the aggregate time-per-page calculation and reading streak, and the child's saved Bokmål/English choice. It was independently reviewed and merged after the required checks passed; the user accepted the rendered adult and child screens. The status is not production-ready.
 
 Writing records, finished books, milestone recognition, export and deletion are not in this slice. Use only synthetic local data: export and deletion safeguards do not exist yet. No production cloud resources have been created.
 
