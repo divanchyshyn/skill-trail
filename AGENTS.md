@@ -22,7 +22,7 @@ Read [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) before changing anything; it is 
 
 ## Current layout and stack
 
-The first reading loop is implemented, independently reviewed and merged; RUNBOOK §3 is complete after the user accepted the rendered screens on 2026-12-21. It is not production-ready. Current layout:
+The first reading loop is implemented, independently reviewed and merged; RUNBOOK §3 is complete after the user accepted the rendered screens on 2026-12-21. RUNBOOK §4's production foundation is prepared in the approved European regions, but no application is deployed and it is not production-ready. Current layout:
 
 ```text
 .agents/skills/          delivery and independent-review skills

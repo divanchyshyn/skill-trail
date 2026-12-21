@@ -6,9 +6,9 @@ The first version is for one adult and one child, used in a browser on a phone, 
 
 ## Status
 
-**First reading loop complete — RUNBOOK §3 accepted 2026-12-21.** The local slice now has the private family gate, separate adult and child passwords, books, manual readings, the stopwatch and confirmation step, shared progress with the aggregate time-per-page calculation and reading streak, and the child's saved Bokmål/English choice. It was independently reviewed and merged after the required checks passed; the user accepted the rendered adult and child screens. The status is not production-ready.
+**First reading loop complete; production foundation prepared — RUNBOOK §3 accepted and §4 completed 2026-12-21.** The local slice now has the private family gate, separate adult and child passwords, books, manual readings, the stopwatch and confirmation step, shared progress with the aggregate time-per-page calculation and reading streak, and the child's saved Bokmål/English choice. It was independently reviewed and merged after the required checks passed; the user accepted the rendered adult and child screens. It is not production-ready: no application has been deployed.
 
-Writing records, finished books, milestone recognition, export and deletion are not in this slice. Use only synthetic local data: export and deletion safeguards do not exist yet. No production cloud resources have been created.
+Writing records, finished books, milestone recognition, export and deletion are not in this slice. Use only synthetic local data: export and deletion safeguards do not exist yet. The production foundation from RUNBOOK §4 exists in European regions, but no application has been deployed, no DNS record has been added and no real child data is stored.
 
 ## Run it locally
 
