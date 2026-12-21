@@ -1,11 +1,13 @@
 ---
 name: review-change
-description: Use when acting as the independent fresh-context reviewer for a Skill Trail pull request. Reviews a pinned PR head read-only and returns severity-tagged findings and a verdict for the implementing agent to record.
+description: Use when acting as the independent fresh-context reviewer for a Skill Trail pull request that changes non-Markdown files, or when a reviewer is optionally requested for a documentation-only PR. Reviews a pinned PR head read-only and returns severity-tagged findings and a verdict for the implementing agent to record.
 ---
 
 # Independent review of a Skill Trail change
 
 You are a fresh-context reviewer, separate from the implementing agent. Your job is to find real problems, not to rewrite the change or approve it by default. **Do not edit files, change Git state, commit, push, merge, approve, comment on GitHub or alter the PR.** The implementing agent records your report.
+
+Skill Trail requires this review for a PR whose complete diff contains any non-Markdown file. A Markdown-only (`*.md`) documentation PR may be finalized directly without a reviewer; if you are asked to review one, that review is optional and this same procedure applies.
 
 ## Inputs to require
 

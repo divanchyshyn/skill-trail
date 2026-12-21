@@ -11,9 +11,9 @@ At the start of build work, read [RUNBOOK.md](RUNBOOK.md), [docs/PRODUCT.md](doc
 Read [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) before changing anything; it is binding.
 
 - `main` changes only through merged pull requests. Sync and create a short-lived branch before editing. Never commit or push to `main`, force-push or rewrite shared history. Confirm `core.hooksPath` is `.githooks`; never use `--no-verify` or bypass a hook.
-- Use `.agents/skills/deliver-change/SKILL.md` for every change. Every PR requires independent fresh-context review through `subagent` (never `subagent_fork`) following `.agents/skills/review-change/SKILL.md`: at least one reviewer, plus a second for the sensitive areas listed in DEVELOPMENT.md.
-- Resolve findings automatically: fix valid blocker and should-fix findings with tests, record every disposition in the PR, push, and get a fresh review of the new head. Stop for product, scope or risk decisions; after three review rounds, escalate remaining blockers to the user.
-- With green required checks and a clean review of the current head, DSH squash-merges without a separate approval, deletes the branch, updates `main`, and reports the PR, review, checks and merge commit. Roll back with a revert PR. Deployment needs a separate explicit request. Stop if review is unavailable or repository state or enforcement is unexpected.
+- Use `.agents/skills/deliver-change/SKILL.md` for every change. A PR whose complete diff contains any non-Markdown file requires independent fresh-context review through `subagent` (never `subagent_fork`) following `.agents/skills/review-change/SKILL.md`: at least one reviewer, plus a second for the sensitive areas listed in DEVELOPMENT.md. A documentation-only PR (only `*.md` files in the diff) skips that mandatory review and may be finalized directly after self-review and green required checks; record `Independent review: not required — Markdown documentation only` in the PR. Never split a code change from its docs to use this exception.
+- Resolve findings automatically when a PR was reviewed: fix valid blocker and should-fix findings with tests, record every disposition in the PR, push, and get a fresh review of the new head. Stop for product, scope or risk decisions; after three review rounds, escalate remaining blockers to the user.
+- With green required checks and, for a non-documentation PR, a clean review of the current head, DSH squash-merges without a separate approval, deletes the branch, updates `main`, and reports the PR, review, checks and merge commit. Roll back with a revert PR. Deployment needs a separate explicit request. Stop if review is required but unavailable, or if repository state or enforcement is unexpected.
 
 ## Names
 
@@ -58,6 +58,7 @@ One Rust service (Axum, Tokio, SQLx, Postgres) serves both the frontend producti
 - Production uses a different Google account from the spike. Never reuse the spike's account, project, resources, billing identity or credentials; put no account addresses or billing IDs in the repo.
 - Stay independent from learn-and-play: separate repo, data, accounts, cloud resources and credentials. Only the `divanchyshyn.com` domain on Cloudflare is shared.
 - Never add a Windows Application Control exception for Cargo. Run Rust checks and builds in the Linux toolchain container per RUNBOOK §3.3; never disable the security feature.
+- Local disk hygiene is part of done on this PC: the checkout is on D:, but Docker Desktop, Playwright and build caches consume C:. Before build-heavy work, record `Get-PSDrive C` and `docker system df`; if C: has less than 10 GB free, tell the user and clean or stop before building, and never start with less than 5 GB free. At handoff, follow [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#local-disk-and-resource-hygiene): stop only stacks this session started, remove only session-owned images, volumes, generated browser downloads and temporary output explicitly, never blanket-prune or delete shared learn-and-play resources, and report measured free space plus whether Docker was left running. Do not silently leave disk growth for the user to discover.
 
 ## Commands
 
