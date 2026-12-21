@@ -8,7 +8,7 @@
 >
 > **Git and GitHub:** every change after the workflow setup commit goes through a short-lived feature branch, pull request, independent fresh-context subagent review and automatic finding resolution. DSH handles the mechanics and squash-merges once required checks and the latest review are clean; you are notified and can ask to hold a change. You still decide product/scope changes and deployment. The repository is public, and a GitHub ruleset plus local hooks protect `main`. Never force-push; see §3.4 and [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 >
-> **Where we are:** the public GitHub repository `divanchyshyn/skill-trail` is cloned at `D:\Repositories\skill-trail`. The bootstrap documentation and agent-first delivery workflow are committed and pushed to `main`; §2 is complete, with the `main` ruleset and local hooks in place. The hosting spike is done and cleaned up. `docs/PRODUCT.md` is written and accepted as the first-version product definition. No app code, production Google Cloud project, production Neon project or production DNS record exists yet. **The next action is §3, in a fresh DSH session opened in this repository.** Work through §§3–7 in order; §3 and §§4–6 each have a finish check.
+> **Where we are:** the public GitHub repository `divanchyshyn/skill-trail` is cloned at `D:\Repositories\skill-trail`. The bootstrap documentation and agent-first delivery workflow are committed and pushed to `main`; §2 is complete, with the `main` ruleset and local hooks in place. The hosting spike is done and cleaned up. `docs/PRODUCT.md` is written and accepted as the first-version product definition. §3 is in progress: the local foundation is in place (frontend dev server, API, local Postgres, check commands and CI), while the private reading loop and its acceptance checks are still to be delivered. No production Google Cloud project, production Neon project or production DNS record exists yet. Work through §§3–7 in order; §3 and §§4–6 each have a finish check.
 
 This runbook is written for Windows PowerShell and assumes the working folder is the current checkout, `D:\Repositories\skill-trail`.
 
@@ -85,7 +85,7 @@ DSH confirmed `gh` was authenticated as the intended account, inspected the file
 
 **Done when:** `origin/main` contains the bootstrap files, local `main` tracks it, the working tree is clean, and `main` protection is active and verified. Met on 2026-12-21. No app code or cloud resource exists yet.
 
-## 3. Build the first vertical slice locally — not started
+## 3. Build the first vertical slice locally — in progress
 
 **Do this first.** The product agreement is [`docs/PRODUCT.md`](docs/PRODUCT.md); the delivery rules are [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) and [`AGENTS.md`](AGENTS.md). Complete this section before touching any cloud resource.
 
@@ -111,15 +111,15 @@ Do not continue to §4 until every item is true after the slice is merged into `
 
 ### 3.3 Run Cargo checks inside Linux on this PC
 
-Never add a Windows Application Control exception for Cargo. Run Rust checks and builds in a Linux container. Replace `<absolute-path-to-api>` with the absolute path to this project's `api` folder; this is the known pattern from the spike:
+Never add a Windows Application Control exception for Cargo. The project's Compose services use a Linux Rust image with rustfmt and Clippy and carry the real commands in [README.md](README.md) and [AGENTS.md](AGENTS.md). Run them from the repository root, for example:
 
 ```powershell
-docker run --rm -v "<absolute-path-to-api>:/work" -w /work `
-  -e CARGO_TARGET_DIR=/cargo-target -v skill-trail-cargo-target:/cargo-target `
-  rust:1-bookworm sh -c "cargo test --locked"
+docker compose run --rm --no-deps api cargo fmt --all --check
+docker compose run --rm --no-deps api cargo clippy --all-targets --all-features --locked -- -D warnings
+docker compose --profile test run --rm api-test cargo test --locked
 ```
 
-The base `rust:1-bookworm` image did not include `rustfmt` or Clippy. Use the project's dev command/image once recorded; until then, add the needed components inside the container or use a project dev container. Record the working command in the docs. Do not weaken host security.
+Do not weaken host security or substitute host Cargo builds.
 
 ### 3.4 Working on a change after bootstrap
 
@@ -255,7 +255,7 @@ Remove-Variable dbUrl
 
 ## 5. Deploy the app manually — not started
 
-**Do this only after §3 and §4 are complete**, using the same PowerShell window and variables as §4. The commands assume the merged app has `api/Dockerfile` and `/api/health`; if its real Dockerfile, migration command, health route or environment-variable names differ, update this section and the app docs before continuing. The limits below are the ones validated in the spike.
+**Do this only after §3 and §4 are complete**, using the same PowerShell window and variables as §4. The commands assume the merged app has a root `Dockerfile` with a `runtime` target and `/api/health`; if its real Dockerfile, migration command, health route or environment-variable names differ, update this section and the app docs before continuing. The limits below are the ones validated in the spike.
 
 1. Build and push the image from the repository root:
 
@@ -263,7 +263,7 @@ Remove-Variable dbUrl
    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
    $image = "$env:ST_GCP_REGION-docker.pkg.dev/$env:ST_GCP_PROJECT/$env:ST_ARTIFACT_REPO/app:$stamp"
    & $gcloud auth configure-docker "$env:ST_GCP_REGION-docker.pkg.dev" --quiet
-   docker build -t $image api
+   docker build --target runtime -t $image .
    docker push $image
    Write-Output $image
    ```

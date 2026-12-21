@@ -1,0 +1,77 @@
+name: skill-trail
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-skill_trail}
+      POSTGRES_USER: ${POSTGRES_USER:-skill_trail}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-skill_trail_local}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-skill_trail} -d ${POSTGRES_DB:-skill_trail}",
+        ]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      target: api-dev
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-skill_trail}:${POSTGRES_PASSWORD:-skill_trail_local}@db:5432/${POSTGRES_DB:-skill_trail}
+      BIND_ADDR: 0.0.0.0:8080
+      RUST_LOG: ${RUST_LOG:-skill_trail=info}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  web:
+    build:
+      context: .
+      target: web-dev
+    environment:
+      VITE_API_PROXY_TARGET: http://api:8080
+    depends_on:
+      - api
+    ports:
+      - "127.0.0.1:5173:5173"
+
+  db-test:
+    image: postgres:17
+    profiles: ["test"]
+    environment:
+      POSTGRES_DB: skill_trail_test
+      POSTGRES_USER: skill_trail_test
+      POSTGRES_PASSWORD: skill_trail_test
+    volumes:
+      - pgtestdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U skill_trail_test -d skill_trail_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  api-test:
+    profiles: ["test"]
+    build:
+      context: .
+      target: api-dev
+    environment:
+      DATABASE_URL: postgres://skill_trail_test:skill_trail_test@db-test:5432/skill_trail_test
+      RUST_LOG: skill_trail=debug
+    depends_on:
+      db-test:
+        condition: service_healthy
+    command: ["cargo", "test", "--locked"]
+
+volumes:
+  pgdata:
+  pgtestdata:
