@@ -1,0 +1,179 @@
+# Skill Trail — product definition
+
+> First version · 2026-12-21. This document defines behaviour and boundaries, not implementation. Open points are listed in §6.
+
+## 1. Problem and users
+
+Skill Trail makes progress in reading and writing visible. The learning itself happens in ordinary books and notebooks, away from the screen. That progress is slow and easy to miss from one day to the next. Skill Trail is where the adult records what happened, so both can see that effort accumulates and skills change over time.
+
+It is a **record-and-visualize** tool, not a practice app. It does not supply exercises, reading texts, lessons or marking. Its value is remembering, showing and celebrating what happened outside it.
+
+**Users in the first version**
+
+- **One adult — owner and administrator.** Uses their own credentials. Adds and corrects records, marks books finished, exports data and administers access. The adult interface is English only. The adult observes the work and supplies any judgement in a count.
+- **One child — the learner.** A beginning reader who reads slowly, often letter by letter, and can get through roughly two pages of a beginner's book. Uses separate credentials. Sees his progress but cannot add or change records in the first version. He uses it with the adult now; the experience should not prevent him from using it more independently later.
+- No other roles and no public registration.
+
+Both use the same responsive web application in a browser on a **smartphone, tablet or desktop**. There is no native app. Because the child is still learning to read, child-facing text must be short, concrete and legible. That is not a reason to make the product childish; see §3.8. There is no spoken support.
+
+## 2. Real scenarios
+
+1. **A timed reading at the table.** The child reads a physical book. The adult opens the book in Skill Trail on a phone or tablet, starts the stopwatch, pauses if they are interrupted, resumes and stops at the end. The adult confirms the active time and enters the whole pages read. Saving updates the time-per-page history and reading streak.
+2. **Entering an earlier reading.** The adult records a reading from yesterday or months ago: date, book, whole pages and elapsed time. This has the same standing as a timed record. It shows up in the history and can contribute to the current streak.
+3. **A finished book.** On the day the child finishes a book, the adult marks it finished and records that date. No timed session is needed. The book joins the count of books read and its completion is acknowledged. If the child rereads it later, it is not counted again.
+4. **Writing in a notebook.** The child writes in his notebook; the app is not open for the writing. The adult later enters the date, the number of words and the number of sentences. The writing totals increase. No time, correctness mark or text is recorded.
+5. **Looking at progress together.** The child opens his own view and sees his reading streak, growing totals and how time per page has changed. He switches the whole interface to the language he wants. The view has no editing controls and no comparison with anyone else.
+
+## 3. Agreed rules and definitions
+
+### 3.1 Dates and scope
+
+- A record is dated with the calendar date on which the activity happened. Past dates are allowed, and several records may share a date. Date only; time of day is not recorded.
+- The first-version skills are **reading** and **writing**. Arithmetic is for a later version.
+- There are no difficulty ratings, levels or grades for books or tasks. Results are descriptions of recorded activity, not standardised tests.
+- Every progress comparison is against the child's own records. There is no leaderboard, rank or comparison with other children.
+
+### 3.2 Reading and books
+
+**The activity** is reading a physical book. Skill Trail supplies no reading text.
+
+**A book** is identified by a title only. Author, difficulty, reading level and page length are not part of the record.
+
+**A reading record** contains:
+
+- the activity date;
+- the book it belongs to;
+- the number of **whole pages** read;
+- the **active reading time** in seconds.
+
+Pages must be a positive whole number; partial pages are not supported. Each reading record belongs to one book.
+
+**The stopwatch** is used only for reading. It starts, pauses, resumes and stops. Paused time does not count. After stopping, a confirmation step shows the active elapsed time and asks for the pages (and book and date) before saving. The adult can correct the time and amount at this point. Only a confirmed reading becomes a record.
+
+**Manual readings** use the same fields for historical readings or readings that were not timed. A manual record is not a different kind of record: it has the same meaning in totals and streaks.
+
+**Time per page** is:
+
+> active reading seconds ÷ whole pages read.
+
+The minutes-and-seconds display is rounded for presentation; calculations use the recorded seconds and pages. A total or period average is **total active seconds ÷ total pages**, not the average of the individual session ratios.
+
+> Example: 10 minutes for 1 page is 10:00 per page (minutes:seconds). Eight minutes for 2 pages is 4:00 per page. Together they are 18 minutes for 3 pages, or 6:00 per page—not the average of 10:00 and 4:00.
+
+Because no book difficulty is recorded, a lower time per page is evidence of a faster recorded reading, not proof that reading ability has improved on an equal-difficulty test. The product must not present it as a standardised score.
+
+**Finished books** are marked explicitly with a finish date. A timed reading record is not required. A book can be marked finished once and is then counted once. Rereading is not tracked and does not create another completed book. “Books read” means the number of books with a finish date. Completion is independent of reading records.
+
+Reading records do not measure accuracy, comprehension, fluency or mistakes. Skill Trail never listens, records audio or marks a reading.
+
+### 3.3 Writing
+
+Writing also happens outside the app, in a notebook. A writing record contains only the date, a word count and a sentence count, entered by the adult.
+
+The counts include everything the child wrote, whether or not spelling or punctuation is correct. The adult judges what to count as a word or a sentence; the app applies no linguistic test and gives no correctness mark. No writing time, speed, sample, photograph or written text is stored.
+
+Writing is followed through growing totals of words and sentences, not through speed.
+
+### 3.4 Arithmetic — deferred
+
+Arithmetic is not tracked in the first version. No operation set, number range, unit or timing rule is agreed yet. It remains a possible later skill, to be defined before implementation.
+
+### 3.5 Progress, streaks and recognition
+
+The real measurements and accumulated totals are the progress display; the product does not invent one overall skill score, level or currency. Progress is always shown against the child's own history.
+
+Four kinds of progress deserve recognition:
+
+- **Reading regularly** — the current reading streak and milestones at **7, 14 and 30 consecutive days**.
+- **Personal improvement** — a truthful trend of time per page over the child's own history, with a new lowest recorded time per page highlighted.
+- **Finished books** — each completion is counted and visibly celebrated.
+- **Growing writing** — cumulative word and sentence totals.
+
+**A reading streak** counts consecutive calendar days for which at least one reading record exists. It is a daily goal, not a minutes or pages target. Several records on one day count as one day. A missed day breaks the streak; there are no freezes or repairs. Readings entered from history count exactly like new records and can create or extend the current streak. Writing does not count toward a reading streak. At present, a book marked finished without a reading record does not by itself make a reading day; this is an open point in §6.
+
+Streaks are recognized at 7, 14 and 30 days. The exact reward treatment is not yet chosen. The product has no reminders or notifications in its first version.
+
+### 3.6 Language and access
+
+- The child-facing interface exists completely in **Norwegian Bokmål** and **American English**.
+- **Norwegian Bokmål is the default.** The preference is stored in the child's profile and remains after signing out and back in. An obvious switch changes the entire child-facing interface at once. Interface copy is never mixed and labels are never repeated in both languages.
+- English is only a second interface language. The child is not meant to practise English in Skill Trail. There is no spoken support in either language.
+- The adult interface is English only in the first version.
+- There is one adult account and one child account, with separate credentials. The adult is the only role that can add, correct or delete data. The child can view progress but not change records. No public registration exists.
+
+### 3.7 Privacy, retention, export and deletion
+
+- The child's profile stores only a display name, together with the records and book titles needed for the tracker. No birth date, photograph, child email address, location or free-text notes are collected.
+- There are no public profiles, sharing features, third-party analytics or advertising trackers. Personal data is used only to provide Skill Trail to this family.
+- **Retention:** all records are kept indefinitely. There is no automatic deletion for age or inactivity. Removal happens only by deliberate action.
+- **Correction and deletion:** the adult can correct records, and derived totals and streaks reflect the correction. Deletion is a soft delete so that a mistaken deletion can be reversed by direct database access. Not every administrative action needs a UI. Soft-deleted records are hidden from the app and excluded from totals and streaks; they remain recoverable through direct database access.
+- **Export:** the adult can export all reading records, writing records, books and finish dates as spreadsheet-friendly CSV together with a complete JSON copy. Export is adult-only; import is not part of the first version.
+- **Hosting:** hosting must be within Europe, since the family is in Norway. The current choices, recorded with their provider-documentation check in [`RUNBOOK.md`](../RUNBOOK.md) §4, are Cloud Run `europe-north1` (Finland) and Neon `aws-eu-central-1` (Frankfurt). The US locations used for the disposable spike are not approved for real child data. Confirm region and free-tier usage during setup; if these choices cannot meet the project's constraints, decide explicitly before storing real data.
+- No real child data is stored until the family access gate exists and is tested. Export and a tested deletion path must exist before the family relies on a deployed service for real history.
+
+### 3.8 Visual character
+
+Skill Trail should look modern, considered and pleasant to use. It is a tool for a learner who does not like very childish things, so the child view must not be infantile: clarity for a beginning reader is not a reason for baby talk, cartoon mascots or toy-like decoration. Take the visual identity from the domain—books, reading, writing, time and visible progress—and make progress feel worth looking at. The child view can be simpler than the adult view, but it should feel like a real product for the child, not a preschool game. This applies to wording, illustration, colour, typography and reward treatments.
+
+## 4. Scope and explicit non-goals
+
+**First-version scope**
+
+- one adult and one child account, separate credentials, no public signup;
+- browser use on smartphone, tablet and desktop;
+- reading records with book title, whole pages and active time; stopwatch with pause/resume and manual historical entry; finished-book marking and count;
+- writing records with date, words and sentences;
+- progress for the child and adult from their own history: time-per-page trend, totals, current reading streak with 7/14/30-day milestones, personal-best highlight, finished-book acknowledgement and growing writing totals;
+- child interface in Bokmål or American English, with the saved choice;
+- modern, domain-focused visual design, readable for a beginning reader without being childish;
+- corrections, soft deletion and the adult export described above;
+- the privacy and hosting requirements above.
+
+**Explicit non-goals**
+
+- **Practice and teaching:** no reading passages, exercises, prompts, lessons, generated text or curriculum.
+- **Automatic assessment:** no microphone or voice input, no listening, error marking, comprehension tests, fluency judgement, automatic scoring or diagnosis.
+- **Arithmetic in the first version.** It is a later skill to consider, not part of this scope.
+- **Book difficulty and reading levels.** No difficulty metadata or difficulty-adjusted score for now.
+- **English practice.** English is only an interface translation.
+- **Capture:** no photographs, OCR, uploaded writing or text samples.
+- **Competition and social features:** no leaderboards, rankings, public profiles, sharing or comparison with other children.
+- **Native apps.** A browser application only.
+- **Advertising, third-party analytics or tracking.**
+- **Reminders and notifications in the first version.**
+- **Import.** Export exists; importing a backup is not part of the first version.
+
+## 5. First vertical slice
+
+The first coding slice proves **one complete reading loop**. It is a small checkpoint, not the whole first-version scope.
+
+- An operator can establish one adult account and one child account, and each can sign in separately. There is no public signup and no full account-management screen is required yet.
+- The adult can add a book by title, then save a reading record linked to it in either of two ways: a manual date/pages/time entry for a past reading, or the stopwatch with start, pause, resume, stop, and a confirmation step for active time and pages.
+- The saved record appears in a shared progress view with a time-per-page trend, overall time per page, total reading time, total pages and current reading streak.
+- The child can sign in to a read-only version of that progress view, in Norwegian Bokmål by default or American English by an obvious saved switch.
+- The reading loop works in a phone, tablet and desktop browser.
+
+Writing records, marking books finished and counting them, streak milestones, recognition animations, export and deletion are **not** in this first slice. They remain in first-version scope and follow after the reading loop works. The slice may be tested locally with dummy data. Real family history must wait for the access gate and the export/deletion safeguards in §3.7.
+
+### Observable acceptance criteria
+
+1. **Private access.** A signed-out visitor sees a sign-in gate, not progress. No public account creation is available. The adult and child sign in separately; the adult has data-entry controls and the child does not. A child session cannot add, edit or delete records.
+2. **Book and manual record.** As the adult, create a book with a title only. Save a past-dated reading record linked to it with whole pages and an elapsed time. After a reload and sign-in, the date, title, pages, time and time per page are still present. Fractional pages cannot be saved.
+3. **Stopwatch.** Start it. Pause, wait, then resume; the displayed active time does not advance during the pause. Stop it. The confirmation step displays active elapsed time and lets the adult change the time, pages, book and date before confirming. Cancelling leaves no saved record; confirming saves exactly the confirmed values.
+4. **Correct arithmetic.** With recorded sessions of 10:00 for 1 page and 8:00 for 2 pages, the trend shows both results and the summary shows 18:00 total, 3 pages and 6:00 per page—not 7:00. Time is shown in minutes and seconds and persists after reload. No invented score or comparison with others appears.
+5. **Streak.** Records dated today and yesterday show a streak of 2. A second record today still shows 2. A record dated the day before yesterday shows 3. A missing calendar day breaks the run. Adding a historical record can rebuild the current streak.
+6. **Language.** A new child profile starts in Norwegian Bokmål. Switching language changes all child-facing labels to American English with no bilingual labels. The choice is still English after reload and a later sign-in. The adult area remains English only. No audio is present.
+7. **Devices.** The complete path—sign in, add a book, enter a reading, see progress—is usable at phone width (360 CSS px), tablet width (768 CSS px) and a desktop width. There is no horizontal page scroll in this flow and the controls are usable by touch.
+8. **Visual character.** The child and adult screens have a coherent modern look and feel built around reading, writing and visible progress rather than a children's-game theme. Child-facing wording and visuals are clear without baby talk, cartoon-mascot-led styling or toy-like decoration. The adult reviews the slice against §3.8 before accepting it.
+
+## 6. Unresolved decisions
+
+These do not change the agreed direction. Unless noted, the first slice can use the draft position.
+
+1. **Finished books and the streak.** Does marking a book finished, with no reading record on that date, count as a reading day? The draft does not count it; only a reading record does.
+2. **Writing count fields.** Must every writing record fill both the word and sentence count? The draft assumes both are required whole numbers and that zero is allowed; the app will not infer one from the other.
+3. **Reward design.** The visual metaphor (for example chart, growing tree or stars), the look of a milestone and the animation for a completed book are not chosen. The required outcomes are in §3.5, and the visual character must follow §3.8.
+4. **Sign-in details.** Separate credentials are agreed, but the credential type, how the first credentials are established, and how a forgotten credential is recovered are not. Operator setup is enough for the first slice.
+5. **An unfinished stopwatch.** Behaviour when the page is reloaded, the tab is closed or the device sleeps while the stopwatch is running is not settled: persist the timer or discard it after a warning.
+6. **Calendar day boundary.** Calendar dates are date-only, but the timezone that determines “today” for the streak needs one explicit choice. Europe/Oslo is the likely default.
+7. **Deletion and export edges.** Whether soft-deleted records appear in an export, how long any backup copies remain after a deletion, and whether deleting the child's entire history has a UI or only an operator procedure are not settled. The draft exports active records and permits a documented database procedure for full removal.
