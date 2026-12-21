@@ -1084,7 +1084,6 @@ dependencies = [
  "anyhow",
  "axum",
  "http-body-util",
- "serde",
  "serde_json",
  "sqlx",
  "tokio",

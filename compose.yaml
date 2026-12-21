@@ -25,7 +25,7 @@ services:
       target: api-dev
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-skill_trail}:${POSTGRES_PASSWORD:-skill_trail_local}@db:5432/${POSTGRES_DB:-skill_trail}
-      BIND_ADDR: 0.0.0.0:8080
+      BIND_ADDR: ${BIND_ADDR:-0.0.0.0:8080}
       RUST_LOG: ${RUST_LOG:-skill_trail=info}
     depends_on:
       db:

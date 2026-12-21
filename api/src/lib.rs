@@ -7,7 +7,7 @@ use axum::{
     extract::State,
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{any, get},
 };
 use serde_json::json;
 use sqlx::PgPool;
@@ -19,18 +19,17 @@ pub struct AppState {
 }
 
 pub fn app(pool: PgPool, static_dir: Option<PathBuf>) -> Router {
-    let api = Router::new()
-        .route("/health", get(health))
-        .fallback(api_not_found);
     let router = Router::new()
-        .nest("/api", api)
+        .route("/api/health", get(health))
+        .route("/api", any(api_not_found))
+        .route("/api/", any(api_not_found))
+        .route("/api/{*rest}", any(api_not_found))
         .with_state(AppState { pool });
 
     match static_dir {
-        Some(dir) => {
-            let index = dir.join("index.html");
-            router.fallback_service(ServeDir::new(dir).not_found_service(ServeFile::new(index)))
-        }
+        Some(dir) => router
+            .nest_service("/assets", ServeDir::new(dir.join("assets")))
+            .fallback_service(ServeFile::new(dir.join("index.html"))),
         None => router,
     }
 }

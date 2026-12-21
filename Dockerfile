@@ -21,7 +21,7 @@ RUN cargo build --release --locked
 FROM node:24-bookworm-slim AS web-deps
 RUN npm install --global pnpm@11.28.5
 WORKDIR /app
-COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
+COPY web/package.json web/pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY web/ ./
 

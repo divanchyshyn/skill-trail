@@ -1,7 +1,7 @@
 use std::env;
 use std::path::PathBuf;
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Config {
     pub bind_addr: String,
     pub database_url: String,
