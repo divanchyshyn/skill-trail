@@ -26,6 +26,8 @@ describe('stopwatch panel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Start' }))
     expect(screen.getByRole('button', { name: 'Pause' })).toHaveFocus()
+    expect(screen.getByLabelText('Active time')).toHaveAttribute('role', 'timer')
+    expect(screen.getByLabelText('Active time')).toHaveAttribute('aria-live', 'off')
     act(() => {
       vi.advanceTimersByTime(1_200)
     })
@@ -76,6 +78,36 @@ describe('stopwatch panel', () => {
     ).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Use the stopwatch' })).toHaveFocus()
     expect(screen.getByText('Reading saved.')).toBeInTheDocument()
+  })
+
+  it('keeps the confirmation date captured when the stopwatch stopped', () => {
+    const { rerender } = render(
+      <StopwatchPanel
+        copy={copyFor('en')}
+        books={[{ id: 7, title: 'Månebok' }]}
+        today="2026-12-21"
+        onSubmit={vi.fn(async () => undefined)}
+        onUnauthorized={vi.fn()}
+        onActiveChange={vi.fn()}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
+    expect(screen.getByLabelText('Date')).toHaveValue('2026-12-21')
+
+    rerender(
+      <StopwatchPanel
+        copy={copyFor('en')}
+        books={[{ id: 7, title: 'Månebok' }]}
+        today="2026-12-22"
+        onSubmit={vi.fn(async () => undefined)}
+        onUnauthorized={vi.fn()}
+        onActiveChange={vi.fn()}
+      />,
+    )
+    expect(screen.getByLabelText('Date')).toHaveValue('2026-12-21')
+    expect(screen.getByLabelText('Date')).toHaveAttribute('max', '2026-12-22')
   })
 
   it('locks confirmation controls while a save is in flight', async () => {

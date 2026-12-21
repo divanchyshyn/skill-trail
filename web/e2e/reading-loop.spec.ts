@@ -265,6 +265,21 @@ test('the stopwatch excludes pause time and saves exactly the confirmed edits', 
   await expect(stat(page, 'Time spent reading')).toHaveText('24:05')
   await expect(stat(page, 'Pages read')).toHaveText('6')
   await expect(page.locator('.reading-row')).toHaveCount(5)
+
+  await stopwatch.getByRole('button', { name: 'Start' }).click()
+  await page.waitForTimeout(300)
+  const acceptedDialog = page.waitForEvent('dialog').then(async (dialog) => {
+    const type = dialog.type()
+    await dialog.accept()
+    return type
+  })
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  expect(await acceptedDialog).toBe('confirm')
+  await expect(page.getByRole('heading', { name: 'Hvem vil inn?' })).toBeVisible()
+
+  await signInAdult(page)
+  await expect(page.locator('.reading-row')).toHaveCount(5)
+  await expect(stat(page, 'Time spent reading')).toHaveText('24:05')
 })
 
 test('the child reads shared progress only and the language choice persists', async ({

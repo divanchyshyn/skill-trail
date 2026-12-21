@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import App from './App'
@@ -46,6 +46,7 @@ const books = [{ id: 1, title: 'Månebok' }]
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 describe('Skill Trail application', () => {
@@ -142,5 +143,55 @@ describe('Skill Trail application', () => {
     expect(screen.getByRole('button', { name: 'Add book' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'English' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled()
+  })
+
+  it('keeps the active stopwatch on screen when the midnight refresh fails', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-21T22:59:45Z'))
+    let failRefresh = false
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url === '/api/auth/me') return jsonResponse(adult)
+        if (url === '/api/progress') {
+          if (failRefresh) throw new Error('offline')
+          return jsonResponse({
+            today: '2026-12-21',
+            summary: {
+              totalSeconds: 0,
+              totalPages: 0,
+              secondsPerPage: null,
+              currentStreakDays: 0,
+            },
+            readings: [],
+          })
+        }
+        if (url === '/api/books') {
+          if (failRefresh) throw new Error('offline')
+          return jsonResponse([{ id: 1, title: 'Månebok' }])
+        }
+        throw new Error(`Unexpected request ${url}`)
+      }),
+    )
+
+    render(<App />)
+    await act(async () => {
+      for (let turn = 0; turn < 8; turn += 1) await Promise.resolve()
+    })
+    expect(screen.getByRole('heading', { name: 'Reading log' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }))
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
+    failRefresh = true
+    vi.setSystemTime(new Date('2026-12-22T00:00:20Z'))
+    await act(async () => {
+      vi.advanceTimersByTime(30_000)
+      for (let turn = 0; turn < 8; turn += 1) await Promise.resolve()
+    })
+
+    expect(screen.getByRole('heading', { name: 'Reading log' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load Skill Trail')
   })
 })

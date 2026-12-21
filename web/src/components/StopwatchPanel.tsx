@@ -36,6 +36,7 @@ export function StopwatchPanel({
   const [stopwatch, setStopwatch] = useState<StopwatchState>(IDLE_STOPWATCH)
   const [now, setNow] = useState(() => Date.now())
   const [notice, setNotice] = useState<string | null>(null)
+  const [confirmationDate, setConfirmationDate] = useState(today)
   const previousPhase = useRef<StopwatchState['phase']>('idle')
   const stopwatchHeadingRef = useRef<HTMLHeadingElement>(null)
   const confirmationHeadingRef = useRef<HTMLHeadingElement>(null)
@@ -109,6 +110,7 @@ export function StopwatchPanel({
   function stop() {
     const at = Date.now()
     setNow(at)
+    setConfirmationDate(today)
     setStopwatch((current) => stopStopwatch(current, at))
   }
 
@@ -129,6 +131,7 @@ export function StopwatchPanel({
           copy={copy}
           books={books}
           today={today}
+          fixedDefaultDate={confirmationDate}
           initialSeconds={elapsedWholeSeconds(stopwatch.accumulatedMs)}
           submitLabel={copy.adult.confirmReading}
           onSubmit={async (reading) => {

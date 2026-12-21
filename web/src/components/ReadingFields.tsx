@@ -9,6 +9,7 @@ interface ReadingFieldsProps {
   copy: Copy
   books: Book[]
   today: string
+  fixedDefaultDate?: string
   initialSeconds: number
   submitLabel: string
   onSubmit: (reading: NewReading) => Promise<void>
@@ -30,6 +31,7 @@ export function ReadingFields({
   copy,
   books,
   today,
+  fixedDefaultDate,
   initialSeconds,
   submitLabel,
   onSubmit,
@@ -39,7 +41,7 @@ export function ReadingFields({
 }: ReadingFieldsProps) {
   const initialTime = initialTimeParts(initialSeconds)
   const [chosenBookId, setChosenBookId] = useState('')
-  const [date, setDate] = useState('')
+  const [date, setDate] = useState(fixedDefaultDate ?? '')
   const [pages, setPages] = useState('')
   const [minutes, setMinutes] = useState(initialTime.minutes)
   const [seconds, setSeconds] = useState(initialTime.seconds)
@@ -49,7 +51,7 @@ export function ReadingFields({
 
   const chosenStillExists = books.some((book) => String(book.id) === chosenBookId)
   const selectedBookId = chosenStillExists ? chosenBookId : books[0] ? String(books[0].id) : ''
-  const effectiveDate = date || today
+  const effectiveDate = fixedDefaultDate === undefined ? date || today : date
   const errorId = `${uid}-error`
   const noticeId = `${uid}-notice`
 
@@ -97,7 +99,7 @@ export function ReadingFields({
     setNotice(null)
     try {
       await onSubmit(result)
-      setDate('')
+      setDate(fixedDefaultDate ?? '')
       setPages('')
       setMinutes('0')
       setSeconds('0')
@@ -154,7 +156,11 @@ export function ReadingFields({
             max={today}
             disabled={saving}
             onChange={(event) => {
-              setDate(event.target.value === today ? '' : event.target.value)
+              setDate(
+                fixedDefaultDate === undefined && event.target.value === today
+                  ? ''
+                  : event.target.value,
+              )
               setNotice(null)
             }}
           />

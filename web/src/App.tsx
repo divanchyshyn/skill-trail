@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { ApiError, api } from './api'
 import { AdultWorkspace } from './components/AdultWorkspace'
@@ -27,6 +27,7 @@ export default function App() {
   const [signingOut, setSigningOut] = useState(false)
   const [logoutError, setLogoutError] = useState(false)
   const [stopwatchActive, setStopwatchActive] = useState(false)
+  const hasWorkspaceData = useRef(false)
   const todayInOslo = useOsloDate()
 
   const role = account?.role
@@ -75,6 +76,7 @@ export default function App() {
     setRefreshError(false)
     setLanguageError(false)
     setLogoutError(false)
+    hasWorkspaceData.current = false
     setSessionExpired(true)
     setChecking(false)
   }, [])
@@ -87,6 +89,7 @@ export default function App() {
         if (!active) return
         setProgress(nextProgress)
         setBooks(nextBooks)
+        hasWorkspaceData.current = true
         setWorkspaceError(false)
         setRefreshError(false)
       })
@@ -94,6 +97,8 @@ export default function App() {
         if (!active) return
         if (error instanceof ApiError && error.status === 401) {
           expireSession()
+        } else if (hasWorkspaceData.current) {
+          setRefreshError(true)
         } else {
           setWorkspaceError(true)
         }
@@ -108,6 +113,7 @@ export default function App() {
       const [nextProgress, nextBooks] = await Promise.all([api.progress(), api.books()])
       setProgress(nextProgress)
       setBooks(nextBooks)
+      hasWorkspaceData.current = true
       setRefreshError(false)
     } catch (error: unknown) {
       if (error instanceof ApiError && error.status === 401) {
@@ -120,6 +126,7 @@ export default function App() {
 
   const handleAuthenticated = useCallback((nextAccount: Account) => {
     setAccount(nextAccount)
+    hasWorkspaceData.current = false
     setChecking(false)
     setBootError(false)
     setSessionExpired(false)
@@ -156,6 +163,7 @@ export default function App() {
     setAccount(null)
     setProgress(null)
     setBooks(null)
+    hasWorkspaceData.current = false
     setWorkspaceError(false)
     setRefreshError(false)
     setLanguageError(false)
