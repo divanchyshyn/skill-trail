@@ -20,23 +20,25 @@ Read [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) before changing anything; it is 
 - Product: **Skill Trail**. Repository: `divanchyshyn/skill-trail` (local checkout `D:\Repositories\skill-trail`). Web: `skilltrail.divanchyshyn.com`.
 - Code, identifiers and technical notes are English. The child UI is Norwegian Bokmål (default) or American English; the adult UI is English only. Do not reuse the old `skills…`/`skill-progress` names.
 
-## Intended layout and stack
+## Current layout and stack
 
-Status is **definition/scaffold**; no application code exists yet. Planned layout:
+The local foundation exists; the private reading loop is not implemented yet. Current layout:
 
 ```text
 .agents/skills/          delivery and independent-review skills
 .githooks/               local main-branch guards (configured per clone)
-.github/                 PR template; CI added with the code
-api/                     Rust service: Cargo.toml, src/, migrations/, tests/, Dockerfile
+.github/                 PR template and CI workflow
+api/                     Rust service: Cargo.toml, src/, tests/, later migrations/
 web/                     React + TypeScript + Vite frontend
+compose.yaml             local Postgres, API and frontend dev server
+Dockerfile               development/check stages and the single release image
 docs/                    product, working agreement, learning notes and later docs
 spikes/cloud-run-neon/   historical spike — evidence, not the app skeleton
 RUNBOOK.md               operator procedures
 AGENTS.md                these project rules
 ```
 
-One Rust service (Axum, Tokio, SQLx, Postgres) is meant to serve both the frontend production build and `/api/*`; there is no Worker proxy or separate frontend host by default. The hosting direction is Cloud Run + Neon. Production hosting must be in Europe and follow RUNBOOK §4; the spike's US regions are not approved for real child data.
+One Rust service (Axum, Tokio, SQLx, Postgres) serves both the frontend production build and `/api/*`; there is no Worker proxy or separate frontend host by default. During local development Vite serves the frontend on the host and proxies `/api` to the API container. The hosting direction is Cloud Run + Neon. Production hosting must be in Europe and follow RUNBOOK §4; the spike's US regions are not approved for real child data.
 
 ## Code ownership and explanations
 
@@ -57,6 +59,14 @@ One Rust service (Axum, Tokio, SQLx, Postgres) is meant to serve both the fronte
 - Stay independent from learn-and-play: separate repo, data, accounts, cloud resources and credentials. Only the `divanchyshyn.com` domain on Cloudflare is shared.
 - Never add a Windows Application Control exception for Cargo. Run Rust checks and builds in the Linux toolchain container per RUNBOOK §3.3; never disable the security feature.
 
-## Commands are not created yet — add them with the code
+## Commands
 
-No app scaffold or runnable project command exists yet. Do not invent commands or present expected gates as working. When code adds real commands, update this section, [README.md](README.md) and RUNBOOK in the same change with exact working commands, one startup path (frontend dev server + API + local database) and CI running those gates; add real CI check names to the `main` ruleset. Until then the expected gates — Rust formatting, tests, Clippy with warnings denied and a release/Docker build; frontend typecheck, lint, tests and production build; a real local Postgres database test — are expectations, not commands. Report only commands actually run and their real results.
+The local foundation exists, but the private reading loop is not built yet. These are the real commands, run from the repository root; [README.md](README.md) has the full startup and verification detail. Keep this section, the README and RUNBOOK in step when commands change.
+
+- Start the local stack once: copy `.env.example` to `.env`, then `docker compose up -d --build`. The frontend dev server is <http://127.0.0.1:5173/>; health is <http://127.0.0.1:8080/api/health>.
+- API: `docker compose run --rm --no-deps api cargo fmt --all --check`; `docker compose run --rm --no-deps api cargo clippy --all-targets --all-features --locked -- -D warnings`; `docker compose --profile test run --rm api-test cargo test --locked`.
+- Web: `docker compose run --rm --no-deps web pnpm typecheck`; `... web pnpm lint`; `... web pnpm test`; `... web pnpm build`.
+- Release image: `docker build --target runtime -t skill-trail:local .`.
+- CI runs the `api`, `web` and `image` jobs in `.github/workflows/ci.yml`; their names are required on `main` once those jobs exist.
+
+Run Rust checks and builds in the Linux container image; do not use host Cargo build/test. Do not claim a command exists unless it is recorded here and actually runs. Report exact commands and actual results, including gaps.
