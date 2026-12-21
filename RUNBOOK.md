@@ -273,7 +273,21 @@ After the secret exists, grant access with the following. It uses metadata only 
 
 ## 5. Deploy the app manually — not started
 
-**Do this only after §3 and §4 are complete**, using the same PowerShell window and variables as §4. The commands assume the merged app has a root `Dockerfile` with a `runtime` target and `/api/health`; if its real Dockerfile, migration command, health route or environment-variable names differ, update this section and the app docs before continuing. The limits below are the ones validated in the spike.
+**Do this only after §3 and §4 are complete**, and only after the user explicitly requests the deployment and confirms the active production Google account and project. The commands use the non-secret values from §4. A new shell can set them without re-entering account or billing details:
+
+```powershell
+$gcloud = Join-Path $env:LOCALAPPDATA 'Google\Cloud SDK\google-cloud-sdk\bin\gcloud.cmd'
+$env:Path = "$(Split-Path $gcloud);$env:Path"
+$env:ST_GCP_PROJECT = 'skill-trail-prod'
+$env:ST_GCP_REGION = 'europe-north1'
+$env:ST_SERVICE = 'skill-trail'
+$env:ST_ARTIFACT_REPO = 'skill-trail'
+$env:ST_DOMAIN = 'skilltrail.divanchyshyn.com'
+$runtimeSa = 'skill-trail-run@skill-trail-prod.iam.gserviceaccount.com'
+$migrationJob = "$env:ST_SERVICE-migrate"
+```
+
+Before creating or updating any resource, show the active gcloud account and `$env:ST_GCP_PROJECT` and wait for the user to confirm they are the intended production values. If sign-in is needed, the user does it in their own browser; never ask for a password or authorization code. The commands assume the merged app has a root `Dockerfile` with a `runtime` target and `/api/health`; if its real Dockerfile, migration command, health route or environment-variable names differ, update this section and the app docs before continuing. The limits below are the ones validated in the spike.
 
 1. Build and push the image from the repository root:
 
@@ -286,7 +300,37 @@ After the secret exists, grant access with the following. It uses metadata only 
    Write-Output $image
    ```
 
-2. Pass the migration gate before the first deploy. The app's schema command is `skill-trail migrate`, documented in [README.md](README.md); the server does not migrate on startup. The production execution path for that command has not yet been established. Establish and record that operator procedure before deploying schema-dependent code; **do not invent a migration command**. Migrations and backups are a release gate.
+2. Pass the migration gate before the first deploy. The app's schema command is `skill-trail migrate`, documented in [README.md](README.md); the server does not migrate on startup. Run that existing command in the runtime image as a Cloud Run Job, not from this PC and not inside the web service. The job has no URL and no idle instance; it is reused for later releases:
+
+   ```powershell
+   & $gcloud run jobs deploy $migrationJob `
+     --project=$env:ST_GCP_PROJECT --region=$env:ST_GCP_REGION `
+     --image=$image --command=/usr/local/bin/skill-trail --args=migrate `
+     --tasks=1 --parallelism=1 --max-retries=0 --task-timeout=300s `
+     --cpu=1 --memory=512Mi --service-account=$runtimeSa `
+     --set-secrets='DATABASE_URL=skill-trail-database-url:latest' --quiet
+   & $gcloud run jobs execute $migrationJob `
+     --project=$env:ST_GCP_PROJECT --region=$env:ST_GCP_REGION --wait
+   ```
+
+   The job uses the same runtime service account, which already has access to the database secret. The secret is available as `DATABASE_URL` only inside the job. Do not retrieve it, put its value in a shell variable or file, or add a new identity, public access, a schedule or a VPC connector.
+
+   Cloud Run Jobs retry failed tasks by default; `--max-retries=0` turns that off. SQLx's migrator records applied migrations and takes its own lock, so a deliberate rerun after understanding a failure is safe. If the execution fails, stop and read its status and logs before changing anything or rerunning. Do not edit an applied migration, retry automatically or deploy the service. Migrations and backups are a release gate.
+
+   Confirm that the latest execution succeeded with one succeeded task and no failed task, then read the job logs and require `Migrations applied.`:
+
+   ```powershell
+   $execution = (& $gcloud run jobs executions list --job=$migrationJob `
+     --region=$env:ST_GCP_REGION --project=$env:ST_GCP_PROJECT `
+     --limit=1 --format='value(metadata.name)' | Select-Object -First 1).Trim()
+   & $gcloud run jobs executions describe $execution `
+     --region=$env:ST_GCP_REGION --project=$env:ST_GCP_PROJECT `
+     --format='value(status.succeededCount,status.failedCount)'
+   & $gcloud run jobs logs read $migrationJob `
+     --region=$env:ST_GCP_REGION --project=$env:ST_GCP_PROJECT --limit=20
+   ```
+
+   The migration can run before the service exists. `accounts init` also applies migrations, but it prompts for account credentials and creates accounts; it is not this gate and is not run during §5.
 
 3. Deploy:
 
@@ -317,6 +361,8 @@ After the secret exists, grant access with the following. It uses metadata only 
    - The health response reports that the database is up.
    - Logs show no errors.
    - `gcloud run services describe` shows 1 vCPU / 512 MiB / concurrency 20 / max 1, with the minimum left at 0.
+
+   `PUBLIC_ORIGIN` is the not-yet-attached custom domain, so signed-in requests through the temporary `run.app` host will fail their origin check until §6. Do not change it to the `run.app` URL, and do not create accounts to test this step.
 
    If the deploy fails or a check fails, read the logs above, stop and report the error before trying an alternative. If the health route or env names differ, fix the deployment command and this section before continuing. Do not set a minimum instance or add keep-warm traffic. Do not expose the domain or load real child data until the checks pass.
 
