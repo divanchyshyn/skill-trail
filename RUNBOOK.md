@@ -94,7 +94,7 @@ DSH confirmed `gh` was authenticated as the intended account, inspected the file
 1. In a fresh DSH session opened at `D:\Repositories\skill-trail`, paste the **Start a build session** prompt from §8 and fill it in:
    - **Outcome:** the first vertical slice in [`docs/PRODUCT.md`](docs/PRODUCT.md) §5.
    - **Acceptance:** its eight observable acceptance criteria.
-   - **Non-goals:** writing records, finished-book marking and counting, streak milestones, recognition animations, export and deletion UI, and anything else outside that slice.
+   - **Non-goals:** writing records, finished-book marking and counting, streak milestones, recognition animations, export and deletion, and anything else outside that slice.
 2. Read DSH's short plan. Approve it or correct it before edits begin. Answer product questions as they arise; you do not write the code.
 3. After approval, DSH follows [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md): branch, implement, verify, open a PR, get independent fresh-context review, fix findings, get re-review and squash-merge when the gates are clean. You receive the PR, review, check and merge report.
 4. Ask for a brief in-context explanation when DSH introduces a tool, crate or syntax you do not recognise. Ask DSH to add useful notes to [`docs/LEARNING.md`](docs/LEARNING.md).
@@ -476,7 +476,7 @@ Use the new production Google account, not the account from the spike. Before cr
 | `gcloud beta run domain-mappings create` rejects `--region` | You invoked the non-beta command (Cloud Run for Anthos). Use `gcloud beta run domain-mappings`. |
 | Domain verification fails or says "could not find your domain" | The Cloudflare.com Domain Connect flow wrote TXT at the zone root in the spike. Choose **Any DNS provider** and add the manual TXT at `skilltrail`. Check DNS via a public resolver; wait a few minutes. |
 | Domain mapping still says `CertificatePending` | Make sure every address returned in `status.resourceRecords` has its own A or AAAA record with the correct value, **DNS only**. Wait; do not flip records or enable proxy. Check `gcloud beta run domain-mappings describe`. |
-| Browser shows HTTPS error after switching Cloudflare proxy | Revert the mapping records to DNS only, wait for the certificate/records, and investigate before choosing proxy again. Proxy mode at first launch is optional. |
+| Browser shows HTTPS error after switching Cloudflare proxy | Proxying is outside the first-launch procedure, which requires DNS-only records. Revert every mapping record to DNS-only, wait for the certificate/records, and investigate. Consider proxying only later as a separate deliberate, tested change (§6 step 6). |
 | `docker push` says `docker-credential-gcloud` not found | Add the Cloud SDK `bin` directory to `$env:Path` before `gcloud auth configure-docker` and `docker push`. |
 | `gcloud` is using the wrong Google account | Stop. `gcloud auth list`, sign in as the new production account, remove/avoid the old one, update the local `ST_GOOGLE_ACCOUNT` guard; do not create/modify resources under the wrong identity. |
 | SQLx logs “ignoring unrecognized connect parameter … channel_binding” | Seen in the spike with a Neon URL; harmless for that connection. Do not disable TLS. If the app later needs that parameter, handle it explicitly. |
