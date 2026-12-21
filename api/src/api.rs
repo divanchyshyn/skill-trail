@@ -193,7 +193,8 @@ async fn login(
     State(state): State<AppState>,
     ApiJson(body): ApiJson<LoginRequest>,
 ) -> Result<Response, ApiError> {
-    if let Some(retry_after) = state.login_throttle.retry_after(body.role) {
+    let mut throttle = state.login_throttle.attempt(body.role).await;
+    if let Some(retry_after) = throttle.retry_after() {
         return Err(ApiError::throttled(retry_after));
     }
 
@@ -206,28 +207,22 @@ async fn login(
     .map_err(database_error)?;
 
     let Some(account) = account else {
-        state.login_throttle.record_failure(body.role);
+        throttle.record_failure();
         return Err(ApiError::invalid_credentials());
     };
 
     let password_hash = account.password_hash.clone();
     let password = body.password.clone();
-    let _permit = state
-        .login_semaphore
-        .clone()
-        .acquire_owned()
-        .await
-        .map_err(|_| ApiError::internal())?;
     let verified = tokio::task::spawn_blocking(move || verify_password(&password_hash, &password))
         .await
         .unwrap_or(false);
-    drop(_permit);
 
     if !verified {
-        state.login_throttle.record_failure(body.role);
+        throttle.record_failure();
         return Err(ApiError::invalid_credentials());
     }
-    state.login_throttle.record_success(body.role);
+    throttle.record_success();
+    drop(throttle);
 
     let now = state.clock.now();
     let expires_at = now + chrono::Duration::days(SESSION_TTL_DAYS);

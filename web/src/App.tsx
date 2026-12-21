@@ -8,6 +8,7 @@ import { ChildWorkspace } from './components/ChildWorkspace'
 import { Gate } from './components/Gate'
 import { copyFor } from './i18n'
 import type { Account, Book, Language, Progress } from './types'
+import { useOsloDate } from './useOsloDate'
 
 export default function App() {
   const [checking, setChecking] = useState(true)
@@ -25,6 +26,8 @@ export default function App() {
   const [languageError, setLanguageError] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [logoutError, setLogoutError] = useState(false)
+  const [stopwatchActive, setStopwatchActive] = useState(false)
+  const todayInOslo = useOsloDate()
 
   const role = account?.role
   const uiLanguage: Language = account
@@ -67,6 +70,7 @@ export default function App() {
     setAccount(null)
     setProgress(null)
     setBooks(null)
+    setStopwatchActive(false)
     setWorkspaceError(false)
     setRefreshError(false)
     setLanguageError(false)
@@ -97,7 +101,7 @@ export default function App() {
     return () => {
       active = false
     }
-  }, [role, workspaceAttempt, expireSession])
+  }, [role, workspaceAttempt, todayInOslo, expireSession])
 
   const refreshWorkspace = useCallback(async () => {
     try {
@@ -123,6 +127,7 @@ export default function App() {
     setRefreshError(false)
     setLanguageError(false)
     setLogoutError(false)
+    setStopwatchActive(false)
     if (nextAccount.role === 'child' && nextAccount.language) {
       setGateLanguage(nextAccount.language)
     }
@@ -130,6 +135,9 @@ export default function App() {
   }, [])
 
   const handleSignOut = useCallback(async () => {
+    if (stopwatchActive && !window.confirm(copy.adult.stopwatchSignOutConfirm)) {
+      return
+    }
     setSigningOut(true)
     setLogoutError(false)
     try {
@@ -153,7 +161,12 @@ export default function App() {
     setLanguageError(false)
     setSessionExpired(false)
     setLogoutError(false)
-  }, [account])
+    setStopwatchActive(false)
+  }, [account, copy, stopwatchActive])
+
+  const handleStopwatchActiveChange = useCallback((active: boolean) => {
+    setStopwatchActive(active)
+  }, [])
 
   const handleLanguageChange = useCallback(
     async (language: Language) => {
@@ -270,6 +283,7 @@ export default function App() {
               books={books}
               onRefresh={refreshWorkspace}
               onUnauthorized={expireSession}
+              onStopwatchActiveChange={handleStopwatchActiveChange}
             />
           ) : (
             <ChildWorkspace

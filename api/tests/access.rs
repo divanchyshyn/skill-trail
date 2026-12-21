@@ -191,6 +191,40 @@ async fn repeated_failed_logins_are_throttled(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn concurrent_failed_logins_cannot_bypass_the_throttle(pool: PgPool) {
+    seed_accounts(&pool).await;
+    let app = test_app(pool, TestClock::default_test());
+    let mut tasks = tokio::task::JoinSet::new();
+
+    for _ in 0..20 {
+        let app = app.clone();
+        tasks.spawn(async move {
+            api(
+                &app,
+                Method::POST,
+                "/api/auth/login",
+                Some(json!({"role": "adult", "password": "wrong-password"})),
+                None,
+            )
+            .await
+            .status()
+        });
+    }
+
+    let mut unauthorized = 0;
+    let mut too_many = 0;
+    while let Some(result) = tasks.join_next().await {
+        match result.unwrap() {
+            StatusCode::UNAUTHORIZED => unauthorized += 1,
+            StatusCode::TOO_MANY_REQUESTS => too_many += 1,
+            other => panic!("unexpected status in a failed-login burst: {other}"),
+        }
+    }
+    assert_eq!(unauthorized, 5);
+    assert_eq!(too_many, 15);
+}
+
+#[sqlx::test]
 async fn password_and_session_secrets_are_stored_hashed_and_cookies_carry_flags(pool: PgPool) {
     seed_accounts(&pool).await;
     let app = test_app(pool.clone(), TestClock::default_test());

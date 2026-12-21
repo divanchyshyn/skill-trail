@@ -13,6 +13,7 @@ interface AdultWorkspaceProps {
   books: Book[]
   onRefresh: () => Promise<void>
   onUnauthorized: () => void
+  onStopwatchActiveChange: (active: boolean) => void
 }
 
 export function AdultWorkspace({
@@ -21,6 +22,7 @@ export function AdultWorkspace({
   books,
   onRefresh,
   onUnauthorized,
+  onStopwatchActiveChange,
 }: AdultWorkspaceProps) {
   const [title, setTitle] = useState('')
   const [bookError, setBookError] = useState<string | null>(null)
@@ -146,6 +148,7 @@ export function AdultWorkspace({
             today={progress.today}
             onSubmit={saveReading}
             onUnauthorized={onUnauthorized}
+            onActiveChange={onStopwatchActiveChange}
           />
         </div>
       </section>

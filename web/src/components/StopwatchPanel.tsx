@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { formatDuration } from '../format'
 import type { Copy } from '../i18n'
@@ -22,6 +22,7 @@ interface StopwatchPanelProps {
   today: string
   onSubmit: (reading: NewReading) => Promise<void>
   onUnauthorized: () => void
+  onActiveChange: (active: boolean) => void
 }
 
 export function StopwatchPanel({
@@ -30,10 +31,16 @@ export function StopwatchPanel({
   today,
   onSubmit,
   onUnauthorized,
+  onActiveChange,
 }: StopwatchPanelProps) {
   const [stopwatch, setStopwatch] = useState<StopwatchState>(IDLE_STOPWATCH)
   const [now, setNow] = useState(() => Date.now())
   const [notice, setNotice] = useState<string | null>(null)
+  const previousPhase = useRef<StopwatchState['phase']>('idle')
+  const stopwatchHeadingRef = useRef<HTMLHeadingElement>(null)
+  const confirmationHeadingRef = useRef<HTMLHeadingElement>(null)
+  const pauseButtonRef = useRef<HTMLButtonElement>(null)
+  const resumeButtonRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     if (stopwatch.phase !== 'running') return
@@ -49,6 +56,35 @@ export function StopwatchPanel({
     }
     window.addEventListener('beforeunload', warnBeforeLeaving)
     return () => window.removeEventListener('beforeunload', warnBeforeLeaving)
+  }, [stopwatch.phase])
+
+  useEffect(() => {
+    onActiveChange(stopwatch.phase !== 'idle')
+  }, [stopwatch.phase, onActiveChange])
+
+  useEffect(
+    () => () => {
+      onActiveChange(false)
+    },
+    [onActiveChange],
+  )
+
+  useEffect(() => {
+    const previous = previousPhase.current
+    previousPhase.current = stopwatch.phase
+    if (stopwatch.phase === 'confirming') {
+      confirmationHeadingRef.current?.focus()
+      return
+    }
+    if (previous === 'confirming') {
+      stopwatchHeadingRef.current?.focus()
+      return
+    }
+    if (stopwatch.phase === 'running' && previous !== 'running') {
+      pauseButtonRef.current?.focus()
+    } else if (stopwatch.phase === 'paused' && previous !== 'paused') {
+      resumeButtonRef.current?.focus()
+    }
   }, [stopwatch.phase])
 
   function begin() {
@@ -84,7 +120,9 @@ export function StopwatchPanel({
   if (stopwatch.phase === 'confirming') {
     return (
       <article className="entry-card entry-card-confirm" aria-labelledby="stopwatch-confirm-title">
-        <h3 id="stopwatch-confirm-title">{copy.adult.confirmationTitle}</h3>
+        <h3 id="stopwatch-confirm-title" ref={confirmationHeadingRef} tabIndex={-1}>
+          {copy.adult.confirmationTitle}
+        </h3>
         <p className="form-note">{copy.adult.confirmationIntro}</p>
         <ReadingFields
           uid="stopwatch-confirm"
@@ -110,12 +148,19 @@ export function StopwatchPanel({
 
   return (
     <article className="entry-card" aria-labelledby="stopwatch-title">
-      <h3 id="stopwatch-title">{copy.adult.stopwatchTitle}</h3>
+      <h3 id="stopwatch-title" ref={stopwatchHeadingRef} tabIndex={-1}>
+        {copy.adult.stopwatchTitle}
+      </h3>
       <p className="form-note">{copy.adult.stopwatchIntro}</p>
 
       <div className="stopwatch-clock">
         <span className="stopwatch-label">{copy.adult.activeTime}</span>
-        <output className="stopwatch-time" aria-label={copy.adult.activeTime}>
+        <output
+          className="stopwatch-time"
+          role="timer"
+          aria-live="off"
+          aria-label={copy.adult.activeTime}
+        >
           {formatDuration(activeSeconds)}
         </output>
       </div>
@@ -133,7 +178,12 @@ export function StopwatchPanel({
         )}
         {stopwatch.phase === 'running' && (
           <>
-            <button className="button button-secondary" type="button" onClick={pause}>
+            <button
+              ref={pauseButtonRef}
+              className="button button-secondary"
+              type="button"
+              onClick={pause}
+            >
               {copy.adult.pause}
             </button>
             <button className="button button-stop" type="button" onClick={stop}>
@@ -143,7 +193,12 @@ export function StopwatchPanel({
         )}
         {stopwatch.phase === 'paused' && (
           <>
-            <button className="button button-primary" type="button" onClick={resume}>
+            <button
+              ref={resumeButtonRef}
+              className="button button-primary"
+              type="button"
+              onClick={resume}
+            >
               {copy.adult.resume}
             </button>
             <button className="button button-stop" type="button" onClick={stop}>

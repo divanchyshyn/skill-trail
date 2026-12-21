@@ -20,10 +20,10 @@ function ProgressChart({
 }) {
   const width = 720
   const height = 250
-  const left = 78
-  const right = 24
-  const top = 24
-  const bottom = 44
+  const left = 18
+  const right = 18
+  const top = 22
+  const bottom = 22
   const plotWidth = width - left - right
   const plotHeight = height - top - bottom
   const values = readings.map((reading) => reading.secondsPerPage)
@@ -46,63 +46,61 @@ function ProgressChart({
   const lastReading = readings[readings.length - 1]
 
   return (
-    <svg
-      className="progress-chart"
-      viewBox={`0 0 ${width} ${height}`}
-      role="img"
-      aria-label={copy.progress.chartLabel}
-    >
-      <line
-        className="chart-guide"
-        x1={left}
-        x2={width - right}
-        y1={top}
-        y2={top}
-      />
-      <line
-        className="chart-guide"
-        x1={left}
-        x2={width - right}
-        y1={height - bottom}
-        y2={height - bottom}
-      />
-      <text className="chart-label" x={left - 12} y={top + 6} textAnchor="end">
-        {formatDuration(highest)}
-      </text>
-      <text className="chart-label" x={left - 12} y={height - bottom + 6} textAnchor="end">
-        {formatDuration(lowest)}
-      </text>
-      {readings.length > 1 && (
-        <polyline className="chart-line" points={points} vectorEffect="non-scaling-stroke" />
-      )}
-      {readings.map((reading, index) => (
-        <circle
-          className="chart-point"
-          key={reading.id}
-          cx={pointX(index)}
-          cy={pointY(reading.secondsPerPage)}
-          r="7"
-        >
-          <title>
-            {formatDate(reading.activityDate, language)}: {reading.bookTitle} —{' '}
-            {formatDuration(reading.secondsPerPage)} {copy.progress.perPage}
-          </title>
-        </circle>
-      ))}
-      <text
-        className="chart-label"
-        x={readings.length === 1 ? width / 2 : left}
-        y={height - 12}
-        textAnchor={readings.length === 1 ? 'middle' : 'start'}
+    <div className="chart-frame">
+      <div className="chart-scale" aria-hidden="true">
+        <span>{formatDuration(highest)}</span>
+        <span>{formatDuration(lowest)}</span>
+      </div>
+      <svg
+        className="progress-chart"
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label={copy.progress.chartLabel}
       >
-        {formatDate(firstReading.activityDate, language)}
-      </text>
-      {readings.length > 1 && (
-        <text className="chart-label" x={width - right} y={height - 12} textAnchor="end">
-          {formatDate(lastReading.activityDate, language)}
-        </text>
-      )}
-    </svg>
+        <line
+          className="chart-guide"
+          x1={left}
+          x2={width - right}
+          y1={top}
+          y2={top}
+        />
+        <line
+          className="chart-guide"
+          x1={left}
+          x2={width - right}
+          y1={height - bottom}
+          y2={height - bottom}
+        />
+        {readings.length > 1 && (
+          <polyline className="chart-line" points={points} vectorEffect="non-scaling-stroke" />
+        )}
+        {readings.map((reading, index) => (
+          <circle
+            className="chart-point"
+            key={reading.id}
+            cx={pointX(index)}
+            cy={pointY(reading.secondsPerPage)}
+            r="7"
+          >
+            <title>
+              {formatDate(reading.activityDate, language)}: {reading.bookTitle} —{' '}
+              {formatDuration(reading.secondsPerPage)} {copy.progress.perPage}
+            </title>
+          </circle>
+        ))}
+      </svg>
+      <div
+        className={
+          readings.length === 1 ? 'chart-dates chart-dates-single' : 'chart-dates'
+        }
+        aria-hidden="true"
+      >
+        <span>{formatDate(firstReading.activityDate, language)}</span>
+        {readings.length > 1 && (
+          <span>{formatDate(lastReading.activityDate, language)}</span>
+        )}
+      </div>
+    </div>
   )
 }
 

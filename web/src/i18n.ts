@@ -98,6 +98,8 @@ const en = {
     activeTime: 'Active time',
     stopwatchLeaveHint:
       'The stopwatch is kept only on this page. Leaving or reloading discards it.',
+    stopwatchSignOutConfirm:
+      'The stopwatch is still active. Sign out and discard it?',
     confirmationTitle: 'Check the reading before saving',
     confirmationIntro:
       'The active time and details can be changed here. Nothing is saved until you confirm.',
@@ -208,6 +210,8 @@ const nb: Copy = {
     activeTime: 'Aktiv tid',
     stopwatchLeaveHint:
       'Stoppeklokka finnes bare på denne sida. Forlater eller laster du sida på nytt, blir den borte.',
+    stopwatchSignOutConfirm:
+      'Stoppeklokka er fortsatt aktiv. Vil du logge ut og forkaste den?',
     confirmationTitle: 'Se over lesinga før du lagrer',
     confirmationIntro:
       'Aktiv tid og opplysningene kan endres her. Ingenting lagres før du bekrefter.',

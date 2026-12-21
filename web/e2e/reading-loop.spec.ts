@@ -71,7 +71,9 @@ async function expectNoHorizontalOverflow(page: Page) {
 
 async function expectTouchTargets(page: Page) {
   const tooSmall = await page
-    .locator('button:visible, input:visible, select:visible')
+    .locator(
+      'button:visible, input:not([type="radio"]):not([type="checkbox"]):visible, select:visible, .role-option:visible',
+    )
     .evaluateAll((elements) =>
       elements
         .map((element) => {
@@ -89,6 +91,7 @@ test('signed-out access is only a private gate; the adult can add a book', async
   await expect(page.locator('.stat-card')).toHaveCount(0)
   await expect(page.getByText('Månebok')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /create|sign up|opprett/i })).toHaveCount(0)
+  await expectTouchTargets(page)
 
   await page.getByRole('button', { name: 'English' }).click()
   await expect(page.getByRole('heading', { name: 'Who is signing in?' })).toBeVisible()
@@ -187,16 +190,31 @@ test('the stopwatch excludes pause time and saves exactly the confirmed edits', 
 }) => {
   await signInAdult(page)
   const today = await todayFromServer(page)
+  await addBook(page, 'Nattboken')
   const stopwatch = page.getByRole('article', { name: 'Use the stopwatch' })
 
   await stopwatch.getByRole('button', { name: 'Start' }).click()
-  await page.waitForTimeout(1_100)
+  await page.waitForTimeout(500)
+  const dialogPromise = page.waitForEvent('dialog').then(async (dialog) => {
+    const type = dialog.type()
+    const message = dialog.message()
+    await dialog.dismiss()
+    return { type, message }
+  })
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  const dialog = await dialogPromise
+  expect(dialog.type).toBe('confirm')
+  expect(dialog.message).toContain('stopwatch')
+  await expect(page.getByRole('heading', { name: 'Reading log' })).toBeVisible()
+  await expect(stopwatch.getByRole('button', { name: 'Stop' })).toBeVisible()
+  await page.waitForTimeout(600)
   await stopwatch.getByRole('button', { name: 'Stop' }).click()
   await expect(
     page.getByRole('heading', { name: 'Check the reading before saving' }),
   ).toBeVisible()
   await page.getByRole('button', { name: 'Cancel' }).click()
   await expect(page.getByRole('heading', { name: 'Use the stopwatch' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Use the stopwatch' })).toBeFocused()
   await expect(page.locator('.reading-row')).toHaveCount(4)
   await expect(stat(page, 'Time spent reading')).toHaveText('20:00')
 
@@ -215,19 +233,32 @@ test('the stopwatch excludes pause time and saves exactly the confirmed edits', 
     name: 'Check the reading before saving',
   })
   await expect(confirmation).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Check the reading before saving' }),
+  ).toBeFocused()
+  const prefilledMinutes = Number(await confirmation.getByLabel('Minutes').inputValue())
+  const prefilledSeconds = Number(await confirmation.getByLabel('Seconds').inputValue())
+  expect(prefilledMinutes * 60 + prefilledSeconds).toBeGreaterThan(0)
   await confirmation.getByLabel('Minutes').fill('4')
   await confirmation.getByLabel('Seconds').fill('5')
   await confirmation.getByLabel('Whole pages').fill('1')
-  await confirmation.getByLabel('Book').selectOption({ label: 'Månebok' })
-  await confirmation.getByLabel('Date').fill(today)
+  await confirmation.getByLabel('Book').selectOption({ label: 'Nattboken' })
+  await confirmation.getByLabel('Date').fill(shiftDate(today, -1))
   await confirmation.getByRole('button', { name: 'Confirm reading' }).click()
 
   await expect(page.getByText('Reading saved.', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Use the stopwatch' })).toBeFocused()
   await expect(stat(page, 'Time spent reading')).toHaveText('24:05')
   await expect(stat(page, 'Pages read')).toHaveText('6')
   await expect(stat(page, 'Time per page')).toHaveText('4:01')
   await expect(page.locator('.reading-row')).toHaveCount(5)
-  await expect(page.locator('.reading-row').filter({ hasText: '4:05 per page' })).toHaveCount(1)
+  const stopwatchReading = page.locator('.reading-row').filter({ hasText: '4:05 per page' })
+  await expect(stopwatchReading).toHaveCount(1)
+  await expect(stopwatchReading).toContainText('Nattboken')
+  await expect(stopwatchReading.locator('time')).toHaveAttribute(
+    'datetime',
+    shiftDate(today, -1),
+  )
 
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Reading log' })).toBeVisible()
@@ -252,6 +283,7 @@ test('the child reads shared progress only and the language choice persists', as
   await expect(page.getByLabel('Boktittel')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Legg til bok' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Start' })).toHaveCount(0)
+  await expectTouchTargets(page)
 
   await page.getByRole('button', { name: 'English' }).click()
   await expect(page.getByRole('heading', { name: 'Hi, Testleser' })).toBeVisible()
@@ -297,8 +329,45 @@ test('the complete path works at phone, tablet and desktop widths', async ({ pag
     await expect(page.locator('.reading-row').filter({ hasText: title })).toHaveCount(1)
     await expectNoHorizontalOverflow(page)
     await expectTouchTargets(page)
+    const chartLabelHeights = await page
+      .locator('.chart-scale span, .chart-dates span')
+      .evaluateAll((elements) =>
+        elements.map((element) => element.getBoundingClientRect().height),
+      )
+    expect(chartLabelHeights.length).toBeGreaterThan(0)
+    expect(Math.min(...chartLabelHeights)).toBeGreaterThanOrEqual(13)
 
     await page.getByRole('button', { name: 'Sign out' }).click()
     await expect(page.getByRole('heading', { name: 'Hvem vil inn?' })).toBeVisible()
   }
+})
+
+test('a long child name wraps without sideways scrolling at phone width', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 900 })
+  await page.goto('/')
+  await page.getByLabel('Barn').check()
+  await page.getByLabel('Passord').fill(CHILD_PASSWORD)
+  await page.getByRole('button', { name: 'Logg inn' }).click()
+  await page.locator('h1').filter({ hasText: 'Testleser' }).waitFor()
+
+  const longName = 'MaximilianAlexanderTheGreatTheThird'
+  await page.route('**/api/auth/me', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ role: 'child', displayName: longName, language: 'en' }),
+    })
+  })
+  await page.reload()
+  await expect(page.getByRole('heading', { name: `Hi, ${longName}` })).toBeVisible()
+  await expectNoHorizontalOverflow(page)
+  await expectTouchTargets(page)
+
+  const chartLabelHeights = await page
+    .locator('.chart-scale span, .chart-dates span')
+    .evaluateAll((elements) =>
+      elements.map((element) => element.getBoundingClientRect().height),
+    )
+  expect(chartLabelHeights.length).toBeGreaterThan(0)
+  expect(Math.min(...chartLabelHeights)).toBeGreaterThanOrEqual(13)
 })

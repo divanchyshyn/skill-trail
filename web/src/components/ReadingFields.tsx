@@ -39,7 +39,7 @@ export function ReadingFields({
 }: ReadingFieldsProps) {
   const initialTime = initialTimeParts(initialSeconds)
   const [chosenBookId, setChosenBookId] = useState('')
-  const [date, setDate] = useState(today)
+  const [date, setDate] = useState('')
   const [pages, setPages] = useState('')
   const [minutes, setMinutes] = useState(initialTime.minutes)
   const [seconds, setSeconds] = useState(initialTime.seconds)
@@ -49,14 +49,15 @@ export function ReadingFields({
 
   const chosenStillExists = books.some((book) => String(book.id) === chosenBookId)
   const selectedBookId = chosenStillExists ? chosenBookId : books[0] ? String(books[0].id) : ''
+  const effectiveDate = date || today
   const errorId = `${uid}-error`
   const noticeId = `${uid}-notice`
 
   function parseReading(): NewReading | string {
     const bookId = Number(selectedBookId)
     if (!Number.isInteger(bookId) || bookId <= 0) return copy.adult.bookRequired
-    if (!date) return copy.adult.dateRequired
-    if (date > today) return copy.adult.dateFuture
+    if (!effectiveDate) return copy.adult.dateRequired
+    if (effectiveDate > today) return copy.adult.dateFuture
 
     if (!/^\d+$/.test(pages.trim())) return copy.adult.pagesInvalid
     const pageCount = Number(pages)
@@ -75,7 +76,7 @@ export function ReadingFields({
 
     return {
       bookId,
-      activityDate: date,
+      activityDate: effectiveDate,
       pages: pageCount,
       activeSeconds: totalSeconds,
     }
@@ -96,6 +97,7 @@ export function ReadingFields({
     setNotice(null)
     try {
       await onSubmit(result)
+      setDate('')
       setPages('')
       setMinutes('0')
       setSeconds('0')
@@ -129,7 +131,7 @@ export function ReadingFields({
               setChosenBookId(event.target.value)
               setNotice(null)
             }}
-            disabled={books.length === 0}
+            disabled={books.length === 0 || saving}
           >
             {books.length === 0 ? (
               <option value="">{copy.adult.noBookOption}</option>
@@ -148,10 +150,11 @@ export function ReadingFields({
           <input
             id={`${uid}-date`}
             type="date"
-            value={date}
+            value={effectiveDate}
             max={today}
+            disabled={saving}
             onChange={(event) => {
-              setDate(event.target.value)
+              setDate(event.target.value === today ? '' : event.target.value)
               setNotice(null)
             }}
           />
@@ -166,6 +169,7 @@ export function ReadingFields({
             min="1"
             step="1"
             value={pages}
+            disabled={saving}
             onChange={(event) => {
               setPages(event.target.value)
               setNotice(null)
@@ -182,6 +186,7 @@ export function ReadingFields({
             min="0"
             step="1"
             value={minutes}
+            disabled={saving}
             onChange={(event) => {
               setMinutes(event.target.value)
               setNotice(null)
@@ -199,6 +204,7 @@ export function ReadingFields({
             max="59"
             step="1"
             value={seconds}
+            disabled={saving}
             onChange={(event) => {
               setSeconds(event.target.value)
               setNotice(null)
@@ -227,7 +233,12 @@ export function ReadingFields({
           {saving ? copy.adult.saving : submitLabel}
         </button>
         {onCancel && (
-          <button className="button button-secondary" type="button" onClick={onCancel}>
+          <button
+            className="button button-secondary"
+            type="button"
+            onClick={onCancel}
+            disabled={saving}
+          >
             {cancelLabel ?? copy.adult.cancel}
           </button>
         )}

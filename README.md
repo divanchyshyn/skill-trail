@@ -50,7 +50,7 @@ All commands below were run from the repository root. Rust runs in Linux, never 
 | Release Docker build | `docker build --target runtime -t skill-trail:local .` |
 | Browser acceptance tests | see below; CI runs them in the `browser` job |
 
-The CI workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs the `api`, `web`, `image` and `browser` jobs on pull requests and on `main`. It uses a throwaway local Postgres service, an isolated local Compose project and no repository or cloud secrets. The active `main` ruleset requires the checks once their jobs exist.
+The CI workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs the `api`, `web`, `image` and `browser` jobs on pull requests and on `main`. It uses a throwaway local Postgres service, an isolated local Compose project and no repository or cloud secrets. The active `main` ruleset requires all four checks.
 
 ### Browser acceptance tests
 

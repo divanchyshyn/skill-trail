@@ -1,12 +1,12 @@
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex},
+    sync::Arc,
     time::{Duration, Instant},
 };
 
 use chrono::{DateTime, Utc};
 use sqlx::PgPool;
-use tokio::sync::Semaphore;
+use tokio::sync::{Mutex, MutexGuard};
 
 use crate::domain::Role;
 
@@ -29,7 +29,6 @@ pub struct AppState {
     pub(crate) cookie_secure: bool,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) login_throttle: Arc<LoginThrottle>,
-    pub(crate) login_semaphore: Arc<Semaphore>,
 }
 
 impl AppState {
@@ -49,7 +48,6 @@ impl AppState {
             cookie_secure,
             clock,
             login_throttle: Arc::new(LoginThrottle::default()),
-            login_semaphore: Arc::new(Semaphore::new(2)),
         }
     }
 
@@ -73,30 +71,38 @@ pub struct LoginThrottle {
 }
 
 impl LoginThrottle {
-    pub fn retry_after(&self, role: Role) -> Option<u64> {
+    /// Serialises sign-in attempts for the same role so a burst cannot all
+    /// pass the check before the first failure is recorded.
+    pub async fn attempt(&self, role: Role) -> LoginAttemptGuard<'_> {
+        LoginAttemptGuard {
+            attempts: self.attempts.lock().await,
+            role,
+        }
+    }
+}
+
+pub struct LoginAttemptGuard<'a> {
+    attempts: MutexGuard<'a, HashMap<Role, LoginAttempt>>,
+    role: Role,
+}
+
+impl LoginAttemptGuard<'_> {
+    pub fn retry_after(&mut self) -> Option<u64> {
         let now = Instant::now();
-        let mut attempts = self
-            .attempts
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Some(attempt) = attempts.get(&role)
+        if let Some(attempt) = self.attempts.get(&self.role)
             && let Some(until) = attempt.blocked_until
         {
             if until > now {
                 return Some((until - now).as_secs_f64().ceil() as u64);
             }
-            attempts.remove(&role);
+            self.attempts.remove(&self.role);
         }
         None
     }
 
-    pub fn record_failure(&self, role: Role) {
+    pub fn record_failure(&mut self) {
         let now = Instant::now();
-        let mut attempts = self
-            .attempts
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let attempt = attempts.entry(role).or_default();
+        let attempt = self.attempts.entry(self.role).or_default();
         if attempt.blocked_until.is_some_and(|until| until > now) {
             return;
         }
@@ -110,10 +116,7 @@ impl LoginThrottle {
         }
     }
 
-    pub fn record_success(&self, role: Role) {
-        self.attempts
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .remove(&role);
+    pub fn record_success(&mut self) {
+        self.attempts.remove(&self.role);
     }
 }

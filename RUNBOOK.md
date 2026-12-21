@@ -24,7 +24,7 @@ This runbook is written for Windows PowerShell and assumes the working folder is
 
 ## 1. Product definition — completed
 
-**Completed 2026-12-21.** The product interview is recorded in [`docs/PRODUCT.md`](docs/PRODUCT.md). That file is the product agreement; the open points in its §6 remain open. Do not repeat this stage. The prompt below is retained only as the record of how the definition was produced.
+**Completed 2026-12-21.** The product interview is recorded in [`docs/PRODUCT.md`](docs/PRODUCT.md). That file is the product agreement; §6 records the first-slice choices already resolved and the points that remain open. Do not repeat this stage or settle the remaining open points without the user. The prompt below is retained only as the record of how the definition was produced.
 
 ```text
 We are defining Skill Trail, not implementing it yet.
