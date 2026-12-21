@@ -1,0 +1,18 @@
+---
+name: deliver-change
+description: Use for every Skill Trail change after the delivery workflow is active. Covers the short-lived branch, implementation verification, pull request, fresh-context subagent review, automatic finding resolution, gated squash merge and cleanup.
+---
+
+# Deliver a Skill Trail change
+
+Read [AGENTS.md](../../../AGENTS.md), [docs/DEVELOPMENT.md](../../../docs/DEVELOPMENT.md) and, for build work, [RUNBOOK.md](../../../RUNBOOK.md) before acting. This skill is the operational checklist; `docs/DEVELOPMENT.md` is the binding contract. Do not use it for a read-only question or a review-only session unless the user asks you to implement.
+
+1. **Preflight.** Run `git status --short --branch`. Stop and report if state is unexpected or unrelated changes are present; never stash or discard them. Confirm `git config --local --get core.hooksPath` is `.githooks`, setting it if this clone lacks it. Fetch `origin`, fast-forward `main`, then create a short-lived `feat/`, `fix/`, `docs/`, `refactor/`, `test/` or `chore/` branch before editing. If a branch for this task already exists with pushed work, continue it.
+2. **Plan if required.** For architecture, auth, data shape or multi-file work, inspect and present a short plan before editing. Build the smallest coherent change. Add tests where applicable and update docs.
+3. **Verify and self-review.** Run only the real project checks documented in [README.md](../../../README.md)/[AGENTS.md](../../../AGENTS.md); report exact commands and real results, including gaps. Read the complete diff for correctness, unintended files, secrets and missing tests. Stage only intended files.
+4. **Open the PR.** Commit with a clear conventional-style message, push the branch, and open a PR using `.github/PULL_REQUEST_TEMPLATE.md`. Fill outcome, acceptance, non-goals, changes, verification evidence, risk notes and follow-ups. Do not claim checks that did not run.
+5. **Get independent review.** After local checks pass and the PR is ready, launch a fresh-context reviewer with the normal `subagent` tool — never `subagent_fork` — for the PR's exact pushed head SHA. Give it the PR number/URL, base and head SHAs, outcome, acceptance criteria and `.agents/skills/review-change/SKILL.md`; tell it to review the committed diff read-only. For sensitive areas listed in `docs/DEVELOPMENT.md`, launch a second independent reviewer in parallel without sharing the first's findings. Record each structured verdict against its head SHA in the PR.
+6. **Resolve automatically.** Verify and address every finding. Fix valid blocker/should-fix findings with tests, docs and evidence; answer false positives with evidence and send them to a fresh reviewer; record nits as fixed or follow-ups. Push fixes and use a **new** fresh-context reviewer for the new head. Cap the loop at three review rounds; escalate remaining blockers or any product/scope/risk/cost decision to the user. Never dismiss a finding silently or weaken checks to get green.
+7. **Merge only at the gate.** Confirm checks are green on the exact reviewed head, the latest review is `clean`, the branch includes current `main`, the diff is intended and there is no secret/child data. If the user has not asked to hold, squash-merge without waiting for another approval, delete the branch, update local `main`, verify the merge, and report the PR, review summary, exact checks and merge commit. Use a revert PR for rollback; never force-push. Deployment needs a separate explicit request.
+
+If fresh review is unavailable, enforcement is missing unexpectedly, Git state is unexpected, or a push/check fails in a way you cannot safely resolve, stop and report. Never use `--no-verify`, force-push or bypass the hooks or ruleset.

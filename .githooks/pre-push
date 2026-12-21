@@ -1,0 +1,34 @@
+#!/bin/sh
+# Local backstop for docs/DEVELOPMENT.md. Never bypass with --no-verify.
+zero="0000000000000000000000000000000000000000"
+status=0
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+    [ -n "${remote_ref:-}" ] || continue
+
+    if [ "$remote_ref" = "refs/heads/main" ]; then
+        echo "Direct pushes to main are blocked. Open a pull request and let the review gate pass." >&2
+        status=1
+        continue
+    fi
+
+    case "$remote_ref" in
+        refs/heads/*) ;;
+        *) continue ;;
+    esac
+
+    # Deleting a non-main remote branch is allowed.
+    if [ "$local_sha" = "$zero" ]; then
+        continue
+    fi
+
+    # A new branch has no remote object yet. Existing branches must fast-forward.
+    if [ "$remote_sha" != "$zero" ] && [ "$remote_sha" != "$local_sha" ]; then
+        if ! git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
+            echo "Non-fast-forward push to $remote_ref is blocked. Never force-push; update safely and re-run checks and review." >&2
+            status=1
+        fi
+    fi
+done
+
+exit "$status"

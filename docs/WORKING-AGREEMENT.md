@@ -19,7 +19,7 @@ to write Rust yourself; the learning goal is familiarity, not becoming the imple
 
 Agreed for the first usable version:
 
-- **Name and home:** Skill Trail, at `skilltrail.divanchyshyn.com`, in the private repository
+- **Name and home:** Skill Trail, at `skilltrail.divanchyshyn.com`, in the public repository
   `divanchyshyn/skill-trail` (created 2026-12-21; local checkout `D:\Repositories\skill-trail`).
 - **Audience: family only.** You and your son; a parent-managed family space and child profiles, not
   public registration. Authentication waits for the first protected screen.
@@ -77,6 +77,8 @@ When the project repo exists, keep the always-loaded context small:
 
 - `AGENTS.md` — short, stable project rules: stack, exact commands, conventions, safety/cost
   boundaries, definition of done, code ownership and explanation preferences.
+- `docs/DEVELOPMENT.md` — the binding delivery workflow: branches, PRs, independent review,
+  automatic finding resolution and merge gates.
 - `README.md` — the human entry point and links.
 - `docs/PRODUCT.md` — agreed requirements, definitions and non-goals.
 - `docs/LEARNING.md` — optional running notes: tools, crates, commands and syntax you encounter,
@@ -99,8 +101,8 @@ prompt is enough at first.
 | Normal session | One bounded task, question or review | “Build the whole website” in one run |
 | `/plan` | Design-heavy change: explore and produce a plan for review before implementation | Treating plan mode as a security boundary; it guides but does not restrict tools |
 | Goal | One bounded multi-turn outcome with a testable finish line | “Learn Rust”, unrelated objectives, vague work |
-| Project skill: `.agents/skills/<name>/SKILL.md` | A proven repeatable procedure loaded on demand, e.g. `rust-orientation` later if useful | Creating skills before the procedure is stable |
-| Subagent / fresh review session | Independent read-only investigation or second pair of eyes | Several agents for simple edits |
+| Project skills: `.agents/skills/<name>/SKILL.md` | `deliver-change` for every change and `review-change` for independent reviews; add others only once a procedure is stable | Ad-hoc workflows that skip the delivery gates |
+| Subagent with fresh context | Required independent read-only reviewer on every PR; a second reviewer for the sensitive changes listed in DEVELOPMENT.md | Author self-review or `subagent_fork` as the independent review |
 | Workflows / many agents | Later, only for genuinely independent fan-out work | Not needed for the first milestones |
 
 `/plan` is the Web UI plan-mode command in the installed DSH version. If the current preset does not
@@ -115,20 +117,24 @@ conversation checkpoint, separate from the tool-approval policy.
 2. **Investigate and plan — DSH.** Ask for a short plan: files, behaviour, tests, unfamiliar
    tools/syntax and risks. Approve or redirect before edits on architecture, auth, data shape or
    multi-file work.
-3. **Build the smallest coherent slice.** One behaviour end to end beats five half-built layers.
+3. **Branch and build the smallest coherent slice.** DSH creates a short-lived branch from
+   up-to-date `main`; one behaviour end to end beats five half-built layers.
 4. **Verify with evidence.** DSH reports exact commands and results. “Should work” is not evidence.
-5. **Review and explain.** You check what changed and whether it fits the product. DSH briefly
-   explains any unfamiliar tool, crate or piece of syntax in context if you ask. You are not
-   expected to write or reproduce code.
-6. **Close.** Update the issue and relevant docs. DSH handles the routine Git/GitHub mechanics —
-   short-lived branch, intended-files-only staging, commit, push and pull request — and reports the
-   commit, PR and check results. CI must be green; you review the diff and decide whether to merge.
-   A fresh review session is useful for risky changes.
+5. **Independent review — DSH.** DSH opens a PR with the template and a fresh-context reviewer
+   subagent reviews the exact pushed head; sensitive changes get a second independent reviewer. You
+   may read the PR and ask for explanations. DSH briefly explains unfamiliar tools, crates or syntax
+   in context when you ask; you are not expected to write or reproduce code.
+6. **Resolve and close — DSH.** DSH fixes valid blockers and should-fix findings, records each
+   disposition, pushes, and has a fresh reviewer re-review the new head. Findings are handled
+   automatically unless a product, scope or risk decision is needed. Once required checks are green
+   and the latest review is clean, DSH squash-merges without a separate approval, cleans up and
+   reports the PR, review, checks and merge commit. CI must be green once it exists.
 
-DSH may perform the mechanical merge once you authorize it and required checks are green. Deployment
-needs its own explicit request and production gate. DSH stops and reports unexpected Git state rather
-than force-pushing or rewriting shared history. Automatic deployment and tighter branch rules come
-after the manual production path works.
+The full gate is in [`docs/DEVELOPMENT.md`](DEVELOPMENT.md). You can ask to hold any change;
+deployment still needs its own explicit request and production gate. DSH stops and reports
+unexpected Git state, missing review capability or missing enforcement rather than bypassing a
+hook, force-pushing, rewriting shared history or merging without the gates. Automatic deployment
+comes only after the manual production path works.
 
 ## 4. Rust familiarity — optional and agent-led
 
@@ -170,8 +176,12 @@ mastery before the site exists.
 ## 5. Guardrails and definition of done
 
 - **“Never ask” is an approval policy, not a sandbox.** DSH will not pause before commands. Plan mode
-  is guidance, not enforcement. Real boundaries are separate accounts and credentials, budget
-  limits, human review and a production deploy gate once automation exists.
+  is guidance, not enforcement. Real boundaries are the branch rules and review requirements,
+  separate accounts and credentials, budget limits, product and risk decisions, and the production
+  deploy gate.
+- **The repository is public.** Secrets, production credentials, real child data and unnecessary
+  personal information never enter commits, PRs, issues, logs or the working tree. The `main`
+  ruleset and local hooks enforce the branch workflow; never bypass them.
 - **Agents do not get production secrets.** Test and build with disposable credentials. Do not read
   production secrets locally, commit them, paste them into chat, or write them into images. Put
   production secrets in a secret manager; revoke temporary logins when done.
@@ -195,6 +205,8 @@ mastery before the site exists.
 
 Definition of done for a change:
 
+- delivered on a short-lived branch and merged through a PR after fresh-context independent review
+  of the final head, with every blocker and should-fix finding resolved and required checks green;
 - acceptance criteria met; working tree contains only related changes;
 - appropriate tests added; relevant checks pass and exact commands/results are reported;
 - user-visible or structural changes update docs; consequential choices are recorded;

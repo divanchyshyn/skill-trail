@@ -1,14 +1,14 @@
 # Skill Trail — operator runbook
 
-> **Version 4.3 · 2026-12-21.** This file is the procedure to follow. The reasoning, DSH working habits and optional Rust-familiarity approach are in [`docs/WORKING-AGREEMENT.md`](docs/WORKING-AGREEMENT.md). The already-completed hosting spike and its raw evidence are in [`spikes/cloud-run-neon/RESULTS.md`](spikes/cloud-run-neon/RESULTS.md). DSH handles routine Git/GitHub mechanics for approved changes; see §3.4.
+> **Version 4.4 · 2026-12-21.** This file is the procedure to follow. The reasoning, DSH working habits and optional Rust-familiarity approach are in [`docs/WORKING-AGREEMENT.md`](docs/WORKING-AGREEMENT.md). The binding delivery workflow is in [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md). The already-completed hosting spike and its raw evidence are in [`spikes/cloud-run-neon/RESULTS.md`](spikes/cloud-run-neon/RESULTS.md).
 >
 > **Production Google account:** production must use a **different Google account** from the disposable spike. The spike's resources are gone, its CLI login was revoked, and nothing from its account, project, billing account or credentials should be reused. Enter the new account and billing ID only in your local terminal — never in this file or Git.
 >
 > **Code ownership:** DSH writes essentially all application code (working assumption: 99%+). You own product decisions, constraints, review and verification. Rust familiarity is a supporting goal — **you do not plan to write code at least in the beginning**. Expect brief explanations of tools, ecosystem and syntax as they appear, not coding assignments.
 >
-> **Git and GitHub:** DSH handles routine Git mechanics — branch, stage, commit, push and pull request — for approved changes and reports what happened. You still review the result and decide on merge and deployment. Never force-push; stop and report unexpected repository state. See §3.4.
+> **Git and GitHub:** every change after the workflow setup commit goes through a short-lived feature branch, pull request, independent fresh-context subagent review and automatic finding resolution. DSH handles the mechanics and squash-merges once required checks and the latest review are clean; you are notified and can ask to hold a change. You still decide product/scope changes and deployment. The repository is public, and a GitHub ruleset plus local hooks protect `main`. Never force-push; see §3.4 and [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 >
-> **Where we are:** the private GitHub repository `divanchyshyn/skill-trail` exists and is cloned at `D:\Repositories\skill-trail`. The bootstrap documentation is committed and pushed to `main`; §2 is complete. The hosting spike is done and cleaned up. `docs/PRODUCT.md` is written and accepted as the first-version product definition. No app code, production Google Cloud project, production Neon project or production DNS record exists yet. **The next action is §3, in a fresh DSH session opened in this repository.** Work through §§3–7 in order; each section has a finish check.
+> **Where we are:** the public GitHub repository `divanchyshyn/skill-trail` is cloned at `D:\Repositories\skill-trail`. The bootstrap documentation and agent-first delivery workflow are committed and pushed to `main`; §2 is complete, with the `main` ruleset and local hooks in place. The hosting spike is done and cleaned up. `docs/PRODUCT.md` is written and accepted as the first-version product definition. No app code, production Google Cloud project, production Neon project or production DNS record exists yet. **The next action is §3, in a fresh DSH session opened in this repository.** Work through §§3–7 in order; each section has a finish check.
 
 This runbook is written for Windows PowerShell and assumes the working folder is the current checkout, `D:\Repositories\skill-trail`.
 
@@ -16,9 +16,9 @@ This runbook is written for Windows PowerShell and assumes the working folder is
 
 - Start a **new** session for a new bounded task. Do not continue the long setup chat.
 - The next action is §3; use the build-session prompt in §8. The completed bootstrap prompt is retained in §2 as a record.
-- The repository is durable memory; chat is not. Once the repo exists, DSH loads `AGENTS.md` automatically. Read it, `docs/PRODUCT.md` and this runbook at the start of build work.
+- The repository is durable memory; chat is not. Once the repo exists, DSH loads `AGENTS.md` automatically. Read it, `docs/DEVELOPMENT.md`, `docs/PRODUCT.md` and this runbook at the start of build work.
 - Tools that need a human input (Google sign-in, Neon login, a browser authorization step) belong to you. Never paste passwords, tokens, connection strings or authorization codes into chat. If a credential is printed by accident, rotate it.
-- Routine Git and GitHub mechanics belong to DSH when you ask for an approved change (§3.4). You still review the result and authorize merge and deployment.
+- DSH handles routine Git and GitHub mechanics end to end — branch, commit, push, PR, fresh-context review, finding fixes and gated squash merge (§3.4). You are notified; you still decide product/scope/risk and deployment.
 - Check the current state before a step that creates or deletes something. Do not rerun a partly completed step blindly.
 - On this PC, **never add a Windows Application Control exception for Cargo**. Run Rust checks/builds in Linux Docker as described in §3 and the spike README. The local `cargo`/`rustc` executables work for formatting; fresh build scripts are blocked.
 
@@ -55,7 +55,7 @@ Show me the draft and ask me to correct it. Do not write any other project file 
 
 ## 2. Bootstrap docs and make the first commit — completed
 
-**Completed 2026-12-21.** DSH wrote the bootstrap docs and handled the Git/GitHub steps. The first commit, `docs: bootstrap Skill Trail`, is on `main`; the repository now contains the bootstrap documentation plus the retained historical spike, with no application code or cloud resources. The prompts below are retained as a record; the current Git workflow is in §3.4.
+**Completed 2026-12-21.** DSH wrote the bootstrap docs and handled the Git/GitHub steps. The first commit, `docs: bootstrap Skill Trail`, is on `main`; the repository now contains the bootstrap documentation plus the retained historical spike, with no application code or cloud resources. The prompts below are retained as a record; the current delivery workflow is in §3.4 and [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 
 ### 2.1 Bootstrap docs — original prompt (completed)
 
@@ -81,18 +81,21 @@ Do not edit RUNBOOK.md unless a statement is factually wrong. Report files creat
 
 DSH confirmed `gh` was authenticated as the intended account, inspected the files for secrets and unintended content, staged only the bootstrap files and checked the staged diff. It then committed and pushed `main` to `origin` with upstream tracking, and verified the remote commit and clean working tree.
 
-**Branch protection remains unavailable.** On 2026-12-21 both the branch-protection and ruleset APIs returned HTTP 403: GitHub Free does not offer them for this private repository. The repository stays private; do not make it public or change to a paid plan without an explicit user decision. DSH uses short-lived branches and pull requests by convention instead, and stops for review. If protection becomes available, DSH configures and verifies it: require a pull request before merging with 0 required approvals for this solo repo, block force pushes and deletion, and require CI checks once CI exists. Never weaken protection just to merge.
+**Main is now protected.** On 2026-12-21 the repository was made public, which makes GitHub Free repository rulesets available. DSH configured and verified the active `main` ruleset: a pull request is required with squash-only merges and linear history, review threads must be resolved, force pushes and deletion are blocked, and there are no bypass actors. Local hooks are a second, local-only backstop. The workflow setup commit was the final direct change to `main`; the full contract is [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) and §3.4. Required CI check names will be added to the ruleset only when the first real CI jobs exist. Secret scanning, push protection, Dependabot alerts and security updates are enabled; non-provider patterns and validity checks remained disabled on the current plan.
 
-**Done when:** `origin/main` contains the bootstrap files, local `main` tracks it, the working tree is clean, and any protection limitation is recorded. Met on 2026-12-21, with protection unavailable as noted above. No app code or cloud resource exists yet.
+**Done when:** `origin/main` contains the bootstrap files, local `main` tracks it, the working tree is clean, and `main` protection is active and verified. Met on 2026-12-21. No app code or cloud resource exists yet.
 
 ## 3. Build locally before production
 
 ### 3.1 Intended layout
 
 ```text
+.agents/skills/       deliver-change and review-change project skills
+.githooks/            local main-branch guards (core.hooksPath=.githooks)
+.github/              PR template; CI added with the code
 api/                  Rust service: Cargo.toml, src/, migrations/, tests/, Dockerfile
 web/                  React + TypeScript + Vite frontend; production build served by the Rust service
-docs/                 PRODUCT.md, LEARNING.md, WORKING-AGREEMENT.md and later docs
+docs/                 PRODUCT.md, DEVELOPMENT.md, LEARNING.md, WORKING-AGREEMENT.md and later docs
 spikes/cloud-run-neon historical validation source and RESULTS.md — not the app skeleton
 RUNBOOK.md            this manual
 AGENTS.md             repo rules DSH loads automatically (created in §2)
@@ -110,7 +113,7 @@ Use one Rust service for both the frontend and `/api/*`. Do not add a Worker pro
 
 ### 3.3 Local gates
 
-When the scaffold exists, record the real commands in `README.md` and `AGENTS.md` and use them consistently. Until then, the expected gates are:
+When the scaffold exists, record the real commands in `README.md` and `AGENTS.md`, add a CI workflow running those gates, and use them consistently. Until then, the expected gates are:
 
 - Rust: formatting, tests, Clippy with warnings denied, and a release/Docker build.
 - Frontend: typecheck, lint, tests and production build.
@@ -129,14 +132,15 @@ The base `rust:1-bookworm` image did not contain `rustfmt` or Clippy in the spik
 
 ### 3.4 Working on a change after bootstrap
 
-For an approved change, DSH handles the ordinary Git and GitHub mechanics end to end; the user does not need to type the commands. An implementation request authorizes a short-lived branch, commit, push and pull request unless the user says otherwise. It does not authorize a merge or deployment.
+[`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) is the binding delivery contract; [`AGENTS.md`](AGENTS.md) is the short agent entry point and `.agents/skills/deliver-change/SKILL.md` is the operational checklist. The normal flow is:
 
-1. Inspect the working tree, branch and remotes before editing. Do not overwrite unrelated changes. Start from an up-to-date `main` and create a short-lived branch for the change.
-2. Make the smallest coherent change and run the relevant checks. Inspect the complete diff and `git status --short`. Stage only intended files, and confirm that nothing secret, generated, unrelated or personal is included.
-3. Commit with a clear message, push the branch and open a pull request that states the outcome, the exact checks and results, and anything unverified. Report the commit and pull-request link.
-4. Stop for the user's review. If the user authorizes the merge and required checks are green, DSH performs the merge, updates local `main` and cleans up the branch. If a check fails, a push is rejected, or repository state is unexpected, stop and explain; never force-push or rewrite shared history. Deploy only on a separate explicit request and through the production gate.
+1. DSH checks the working tree, branch and hooks, updates `main` by fast-forward, creates a short-lived branch and implements the smallest coherent change. For architecture, auth, data shape or multi-file work, DSH gives a short plan before editing and waits for approval. DSH owns Git mechanics; the user does not type Git commands.
+2. DSH runs the relevant checks, self-reviews the diff, stages only intended files, commits, pushes and opens a PR using `.github/PULL_REQUEST_TEMPLATE.md` with the outcome, acceptance criteria, changes, exact verification results, gaps and risks.
+3. Every PR gets independent fresh-context review: DSH launches `subagent` reviewer(s), never `subagent_fork`, following `.agents/skills/review-change/SKILL.md` and tied to the exact pushed head. Sensitive changes get a second independent reviewer, launched in parallel; see [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
+4. DSH resolves findings automatically: it verifies every finding, fixes valid blockers and should-fix findings with tests, records every disposition in the PR, reruns checks, pushes and gets a new fresh-context review of the new head. A push invalidates the old verdict. Stop for product/scope/risk decisions; after three review rounds escalate remaining blockers to the user. If fresh review is unavailable, do not merge.
+5. With required checks green and the latest review of the current head clean, and with the branch including current `main`, DSH squash-merges without a separate per-PR approval, deletes the branch, updates local `main`, verifies the merge and reports the PR, review, checks and merge commit. The user can ask to hold any change. Roll back through a revert PR. Deployment needs its own explicit request and the production gate.
 
-The user still reviews the diff and decides whether it fits the product. Keep the first milestones small enough to review and understand at the level you want.
+The repository is public. GitHub's active `main` ruleset has no bypass actors and requires a PR with squash-only merges and linear history, requires review-thread resolution, and blocks force pushes and deletions. Required CI checks will be added to the ruleset when the first real jobs exist. Local `pre-commit` and `pre-push` hooks block commits and pushes to `main` and non-fast-forward pushes from this checkout (`core.hooksPath=.githooks`). Never bypass hooks or the ruleset. Full detail, including review rounds and security settings, is in [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 
 **Done when:** one local slice works end-to-end, its tests pass, and you can start it from the README. Do not provision production merely to discover local build problems.
 
@@ -346,7 +350,7 @@ Do this after the service is deployed (§5). Domain ownership is tied to the Goo
 
 ### Change loop
 
-For each change, DSH handles the branch, commit, push and pull-request mechanics per §3.4. Use a short-lived branch, a bounded issue/prompt and a PR. On `main`, the app should be deployable by the documented manual procedure. When CI is added later, make its checks required before merge and put production deployment behind a human-approved environment; update this runbook with those commands rather than assuming them.
+For each change, follow [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) and §3.4: short-lived branch, bounded issue/prompt, PR, fresh-context reviewer subagent, automatic finding fixes and re-review, then squash merge after the gates. On `main`, the app should remain deployable by the documented manual procedure. The first code scaffold adds CI; once real checks exist, make them required in the `main` ruleset and update this runbook with the exact commands. Production deployment stays behind a human-approved gate. Revert a bad change through a revert PR; never force-push `main`.
 
 ### Roll back a Cloud Run deploy
 
@@ -374,19 +378,19 @@ For a disposable stack: remove the Cloudflare DNS records you created for it, de
 
 ### Next session — build locally
 
-§1 (product definition) and §2 (bootstrap) are complete. Start with **§3** using the build-session prompt below.
+§1 (product definition) and §2 (bootstrap) are complete, and the agent-first delivery workflow is active. Start with **§3** using the build-session prompt below.
 
 ### Start a build session
 
 ```text
-Read AGENTS.md, RUNBOOK.md, docs/PRODUCT.md and docs/WORKING-AGREEMENT.md. Check git status and the current branch first.
+Read AGENTS.md, RUNBOOK.md, docs/DEVELOPMENT.md, docs/PRODUCT.md and docs/WORKING-AGREEMENT.md. Check git status and the current branch first.
 
 Outcome: <one concrete outcome>.
 Acceptance: <observable checks>.
 Non-goals: <what not to touch>.
 Constraints: stay within the free tier; explain any new dependency before adding it.
 Code ownership: you implement; I review and may ask for explanations. Do not assign me coding exercises or wait for me to write Rust.
-Git: after I approve the implementation plan, you handle the branch, commit, push and PR per RUNBOOK §3.4; stop for my review before merge or deploy.
+Git and review: after I approve the plan, follow docs/DEVELOPMENT.md end to end — branch, commit, push, PR, fresh-context subagent review, fix findings and re-review, then squash-merge after the gates. Deploy only if I explicitly ask.
 
 Inspect the relevant files and give a short plan: files, behaviour, tests, unfamiliar tools or syntax, risks. Do not edit yet.
 ```
@@ -398,7 +402,7 @@ Implement the approved plan for <outcome> only.
 
 You own the implementation; I review and am not writing Rust at this stage. Do not assign me coding exercises. Mention unfamiliar tools or syntax briefly as they come up.
 
-Make the smallest coherent change on a short-lived branch. Run <the exact project checks>. Report the exact commands and actual results, including anything you could not verify. When verified, follow RUNBOOK §3.4: commit only intended files, push and open a PR, and report the commit and PR link. Do not merge or deploy unless I explicitly ask. If the plan is wrong, stop and explain before widening scope.
+Make the smallest coherent change on a short-lived branch. Run <the exact project checks>. Report the exact commands and actual results, including anything you could not verify. Follow docs/DEVELOPMENT.md end to end: commit only intended files, push and open a PR, run the fresh-context independent review, resolve findings and re-review, then squash-merge after the gates. Report the PR, review outcome, checks and merge commit. Do not deploy unless I explicitly ask. If the plan is wrong, stop and explain before widening scope.
 ```
 
 ### Optional Rust orientation (read-only, no exercises)
@@ -409,18 +413,16 @@ Read-only Rust orientation session. Do not edit files and do not give me a codin
 Context: <file, command, crate or concept>. Walk me through this one real piece of the project for about 10–15 minutes. Explain what it does, how it fits the tooling and workflow, and the Rust syntax or ecosystem terms visible in it. Use a small excerpt from this repo, not a generic tutorial. Finish with two or three things I could recognise next time and anything useful to add to docs/LEARNING.md. Do not quiz me, assign code, or ask me to predict compiler output.
 ```
 
-### Fresh review and handoff
+### Fresh independent review
 
 ```text
-Review <diff/PR> as a fresh reviewer. Read-only: do not edit. Read AGENTS.md and docs/WORKING-AGREEMENT.md first. Look for correctness bugs, data loss, privacy/security problems, secret exposure, cost risks and missing tests. Give file:line, why it matters and a concrete fix. Separate blockers from nits; say plainly if there are no blocking issues.
-
-Then write a short handoff: what changed, what was verified, what is still open, the next smallest step, and a brief note of any Rust tools, crates or syntax introduced in this change (if useful for my familiarity). Do not push or deploy.
+Review <PR number and full head SHA> as an independent fresh-context reviewer. Follow .agents/skills/review-change/SKILL.md. Read-only: do not edit, commit, push, merge, comment on GitHub or change the PR. Read AGENTS.md and docs/DEVELOPMENT.md first. Inspect the exact pushed head, its diff from the merge base, surrounding code, tests and docs. Return the structured verdict with severity-tagged findings, evidence and suggested fixes, tied to the reviewed head SHA. Say plainly if there are no blocking findings; never review uncommitted changes.
 ```
 
 ### Production setup session (human present)
 
 ```text
-We are doing a manual production deployment of Skill Trail. Read RUNBOOK.md, docs/WORKING-AGREEMENT.md, AGENTS.md and docs/PRODUCT.md first.
+We are doing a manual production deployment of Skill Trail. Read RUNBOOK.md, docs/DEVELOPMENT.md, docs/WORKING-AGREEMENT.md, AGENTS.md and docs/PRODUCT.md first.
 
 Use the new production Google account, not the account from the spike. Before creating any resource, show me the active gcloud account and the project variable and wait for me to confirm they are the intended production values. Work through RUNBOOK.md §4–§6 in order, checking for existing resources before each create. Never print, commit or paste a database URL, token or other secret. Pause for any browser sign-in or authorization step and tell me exactly what to do. Do not create CI, paid features, a minimum instance, keep-warm traffic, or any resource outside the dedicated project. If a command fails, stop and report the actual error before trying alternatives.
 ```
@@ -441,7 +443,7 @@ Use the new production Google account, not the account from the spike. Before cr
 | SQLx logs “ignoring unrecognized connect parameter … channel_binding” | Seen in the spike with a Neon URL; harmless for that connection. Do not disable TLS. If the app later needs that parameter, handle it explicitly. |
 | Custom domain fails on Windows but a Linux container URL check succeeds | Stale local/DoH DNS cache or Schannel quirk seen during the spike; wait for TTL or use `curl.exe --resolve <ip>`; verify authoritative DNS before changing infrastructure. |
 | Wrong `skills…`/`skill-progress` name appears | It is a stale folder path or old note, not a selected production name. The chosen names are Skill Trail, repo `skill-trail`, domain `skilltrail.divanchyshyn.com`. |
-| Branch protection or repository rulesets API returns HTTP 403 “Upgrade to GitHub Pro or make this repository public” | On 2026-12-21 the private repository was on GitHub Free, which does not offer branch protection or rulesets here. Keep it private; do not upgrade or make it public without an explicit decision. Follow the branch/PR convention in §3.4. Once the plan supports protection, DSH configures and verifies it (§2.2). |
+| Ruleset is missing, the branch is reported unprotected, or the rulesets API returns HTTP 403 “Upgrade to GitHub Pro or make this repository public” | The repository is public so GitHub Free rulesets apply. If protections disappear, the repository may have been made private again, where the free plan cannot enforce them. Stop and report; do not silently fall back to local hooks or bypass them. Re-check the active ruleset (§2.2, [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md)) before continuing. |
 
 Installing the gcloud beta component from a fresh non-interactive shell (the workaround used in the spike):
 
@@ -454,6 +456,7 @@ $env:CLOUDSDK_PYTHON = ($py | Select-Object -Last 1).Trim()
 ### Production readiness checklist
 
 - [ ] Product definition accepted in `docs/PRODUCT.md`; the built app still matches its first-version scope and privacy rules.
+- [ ] Repository visibility and the active `main` ruleset are as intended; local hooks are active; changes since the workflow setup went through a PR with fresh-context independent review, resolved findings, green checks and a squash merge.
 - [ ] Production Google account active for `gcloud` (not the spike account); billing account confirmed from the new account.
 - [ ] Dedicated project created, APIs enabled, small budget alert visible in the billing console.
 - [ ] Artifact Registry repo and runtime service account created; no service-account JSON key exists.
@@ -471,6 +474,7 @@ $env:CLOUDSDK_PYTHON = ($py | Select-Object -Last 1).Trim()
 ## 10. Source material
 
 - [Working agreement](docs/WORKING-AGREEMENT.md) — why the choices, how to use DSH, optional Rust familiarity, definition of done.
+- [Development workflow](docs/DEVELOPMENT.md) — branches, PRs, independent fresh-context review, automatic finding resolution, merge gates and CI expectations.
 - [Spike results and evidence](spikes/cloud-run-neon/RESULTS.md) — measured timings, what was and was not proven, pitfalls, cleanup record.
 - [Spike source and README](spikes/cloud-run-neon/README.md) — minimal Rust code and Windows Docker test command.
 - Provider checks for the EU region choices (2026-12-21): [Cloud Run locations](https://docs.cloud.google.com/run/docs/locations), [Cloud Run pricing](https://cloud.google.com/run/pricing), [Neon regions](https://neon.com/docs/introduction/regions), [Neon plans](https://neon.com/docs/introduction/plans).
