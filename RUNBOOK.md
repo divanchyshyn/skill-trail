@@ -1,6 +1,6 @@
 # Skill Trail — operator runbook
 
-> **Version 4.4 · 2026-12-21.** This file is the procedure to follow. The reasoning, DSH working habits and optional Rust-familiarity approach are in [`docs/WORKING-AGREEMENT.md`](docs/WORKING-AGREEMENT.md). The binding delivery workflow is in [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md). The already-completed hosting spike and its raw evidence are in [`spikes/cloud-run-neon/RESULTS.md`](spikes/cloud-run-neon/RESULTS.md).
+> **Version 4.5 · 2026-12-21.** This file is the procedure to follow. The reasoning, DSH working habits and optional Rust-familiarity approach are in [`docs/WORKING-AGREEMENT.md`](docs/WORKING-AGREEMENT.md). The binding delivery workflow is in [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md). The already-completed hosting spike and its raw evidence are in [`spikes/cloud-run-neon/RESULTS.md`](spikes/cloud-run-neon/RESULTS.md).
 >
 > **Production Google account:** production must use a **different Google account** from the disposable spike. The spike's resources are gone, its CLI login was revoked, and nothing from its account, project, billing account or credentials should be reused. Enter the new account and billing ID only in your local terminal — never in this file or Git.
 >
@@ -8,7 +8,7 @@
 >
 > **Git and GitHub:** every change after the workflow setup commit goes through a short-lived feature branch, pull request, independent fresh-context subagent review and automatic finding resolution. DSH handles the mechanics and squash-merges once required checks and the latest review are clean; you are notified and can ask to hold a change. You still decide product/scope changes and deployment. The repository is public, and a GitHub ruleset plus local hooks protect `main`. Never force-push; see §3.4 and [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 >
-> **Where we are:** the public GitHub repository `divanchyshyn/skill-trail` is cloned at `D:\Repositories\skill-trail`. The bootstrap documentation and agent-first delivery workflow are committed and pushed to `main`; §2 is complete, with the `main` ruleset and local hooks in place. The hosting spike is done and cleaned up. `docs/PRODUCT.md` is written and accepted as the first-version product definition. No app code, production Google Cloud project, production Neon project or production DNS record exists yet. **The next action is §3, in a fresh DSH session opened in this repository.** Work through §§3–7 in order; each section has a finish check.
+> **Where we are:** the public GitHub repository `divanchyshyn/skill-trail` is cloned at `D:\Repositories\skill-trail`. The bootstrap documentation and agent-first delivery workflow are committed and pushed to `main`; §2 is complete, with the `main` ruleset and local hooks in place. The hosting spike is done and cleaned up. `docs/PRODUCT.md` is written and accepted as the first-version product definition. No app code, production Google Cloud project, production Neon project or production DNS record exists yet. **The next action is §3, in a fresh DSH session opened in this repository.** Work through §§3–7 in order; §3 and §§4–6 each have a finish check.
 
 This runbook is written for Windows PowerShell and assumes the working folder is the current checkout, `D:\Repositories\skill-trail`.
 
@@ -85,42 +85,33 @@ DSH confirmed `gh` was authenticated as the intended account, inspected the file
 
 **Done when:** `origin/main` contains the bootstrap files, local `main` tracks it, the working tree is clean, and `main` protection is active and verified. Met on 2026-12-21. No app code or cloud resource exists yet.
 
-## 3. Build locally before production
+## 3. Build the first vertical slice locally — not started
 
-### 3.1 Intended layout
+**Do this first.** The product agreement is [`docs/PRODUCT.md`](docs/PRODUCT.md); the delivery rules are [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) and [`AGENTS.md`](AGENTS.md). Complete this section before touching any cloud resource.
 
-```text
-.agents/skills/       deliver-change and review-change project skills
-.githooks/            local main-branch guards (core.hooksPath=.githooks)
-.github/              PR template; CI added with the code
-api/                  Rust service: Cargo.toml, src/, migrations/, tests/, Dockerfile
-web/                  React + TypeScript + Vite frontend; production build served by the Rust service
-docs/                 PRODUCT.md, DEVELOPMENT.md, LEARNING.md, WORKING-AGREEMENT.md and later docs
-spikes/cloud-run-neon historical validation source and RESULTS.md — not the app skeleton
-RUNBOOK.md            this manual
-AGENTS.md             repo rules DSH loads automatically (created in §2)
-```
+### 3.1 Start the build session
 
-Use one Rust service for both the frontend and `/api/*`. Do not add a Worker proxy or a separate frontend host by default. The first vertical slice should be the smallest end-to-end behaviour accepted in `docs/PRODUCT.md`; not a framework tour.
+1. In a fresh DSH session opened at `D:\Repositories\skill-trail`, paste the **Start a build session** prompt from §8 and fill it in:
+   - **Outcome:** the first vertical slice in [`docs/PRODUCT.md`](docs/PRODUCT.md) §5.
+   - **Acceptance:** its eight observable acceptance criteria.
+   - **Non-goals:** writing records, finished-book marking and counting, streak milestones, recognition animations, export and deletion UI, and anything else outside that slice.
+2. Read DSH's short plan. Approve it or correct it before edits begin. Answer product questions as they arise; you do not write the code.
+3. After approval, DSH follows [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md): branch, implement, verify, open a PR, get independent fresh-context review, fix findings, get re-review and squash-merge when the gates are clean. You receive the PR, review, check and merge report.
+4. Ask for a brief in-context explanation when DSH introduces a tool, crate or syntax you do not recognise. Ask DSH to add useful notes to [`docs/LEARNING.md`](docs/LEARNING.md).
 
-### 3.2 Code ownership and Rust familiarity
+### 3.2 Local completion checks
 
-- **DSH owns implementation.** At this stage you do not intend to write code; expect the agent to implement essentially everything (99%+) from your requirements and decisions.
-- **You own direction and verification.** Choose the outcome, set constraints, review behaviour and diffs, ask questions and decide what to learn next. “Review” does not mean you must rewrite or reproduce the code.
-- **Familiarity, not a coding course.** When a new tool, crate, command or syntax appears, ask for a short in-context explanation: what it is, why it is here, one relevant example. The agent should do this naturally during build sessions without turning the task into a lesson.
-- **No assignments by default.** No human-written Rust slice, exercises, quizzes or "write the first attempt" steps unless you explicitly ask for hands-on mode later. Never withhold working implementation to test you.
-- **Optional closer look.** Ask for a read-only *orientation session* using the prompt in §8. It can walk through one real file, command or crate at a relaxed pace. `docs/LEARNING.md` is for useful notes, not a graded log.
+Do not continue to §4 until every item is true after the slice is merged into `main`:
 
-### 3.3 Local gates
+- [ ] All eight acceptance criteria in [`docs/PRODUCT.md`](docs/PRODUCT.md) §5 are met.
+- [ ] A fresh checkout can follow the single startup path documented in [`README.md`](README.md): frontend dev server, API and local Postgres.
+- [ ] The real local commands are recorded in [`README.md`](README.md) and [`AGENTS.md`](AGENTS.md) and cover Rust formatting, tests, Clippy with warnings denied and a release/Docker build; frontend typecheck, lint, tests and production build; and at least one real database test against a **local** Postgres container.
+- [ ] A CI workflow runs those real checks on pull requests. Its check names are required in the `main` ruleset and the latest runs are green.
+- [ ] [`RUNBOOK.md`](RUNBOOK.md), [`README.md`](README.md) and [`AGENTS.md`](AGENTS.md) contain the real commands and any changed facts. No production credentials are used locally.
 
-When the scaffold exists, record the real commands in `README.md` and `AGENTS.md`, add a CI workflow running those gates, and use them consistently. Until then, the expected gates are:
+### 3.3 Run Cargo checks inside Linux on this PC
 
-- Rust: formatting, tests, Clippy with warnings denied, and a release/Docker build.
-- Frontend: typecheck, lint, tests and production build.
-- At least one real database test against a **local** Postgres container; production credentials never enter local dev.
-- One documented startup path in README (frontend dev server + API + local database).
-
-On Windows, run Cargo commands inside a Linux container so Application Control stays on. Example for the spike; adapt the mount path for the app's `api/` folder:
+Never add a Windows Application Control exception for Cargo. Run Rust checks and builds in a Linux container. Replace `<absolute-path-to-api>` with the absolute path to this project's `api` folder; this is the known pattern from the spike:
 
 ```powershell
 docker run --rm -v "<absolute-path-to-api>:/work" -w /work `
@@ -128,7 +119,7 @@ docker run --rm -v "<absolute-path-to-api>:/work" -w /work `
   rust:1-bookworm sh -c "cargo test --locked"
 ```
 
-The base `rust:1-bookworm` image did not contain `rustfmt` or Clippy in the spike. Add the needed toolchain components inside your dev command/image or use a project dev container; record whichever works. Do not weaken host security to make Cargo run.
+The base `rust:1-bookworm` image did not include `rustfmt` or Clippy. Use the project's dev command/image once recorded; until then, add the needed components inside the container or use a project dev container. Record the working command in the docs. Do not weaken host security.
 
 ### 3.4 Working on a change after bootstrap
 
@@ -142,15 +133,13 @@ The base `rust:1-bookworm` image did not contain `rustfmt` or Clippy in the spik
 
 The repository is public. GitHub's active `main` ruleset has no bypass actors and requires a PR with squash-only merges and linear history, requires review-thread resolution, and blocks force pushes and deletions. Required CI checks will be added to the ruleset when the first real jobs exist. Local `pre-commit` and `pre-push` hooks block commits and pushes to `main` and non-fast-forward pushes from this checkout (`core.hooksPath=.githooks`). Never bypass hooks or the ruleset. Full detail, including review rounds and security settings, is in [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 
-**Done when:** one local slice works end-to-end, its tests pass, and you can start it from the README. Do not provision production merely to discover local build problems.
+**Done when:** every item in §3.2 is checked and the slice is merged into `main`. Do not provision production merely to discover local build problems.
 
-## 4. Prepare production (new Google account)
+## 4. Prepare production — not started
 
-**Status:** these production steps are adapted from the validated spike but have **not yet been run under the production Google account or against the real app**. Run them with the user present; pause for sign-in prompts. If a resource already exists, stop and inspect instead of repeating the command.
+**Do this only after §3 is complete.** Keep the user present for sign-in prompts. None of these steps has been run under the production Google account or against the real app. Before every create, check whether the resource already exists; if it does, stop and inspect rather than repeating the step. Never reuse the spike's Google account, project, billing identity, credentials or US resources.
 
-**European hosting:** real child data must stay in Europe. The region values below were checked against the providers' documentation on 2026-12-21: Cloud Run `europe-north1` (Finland) is a Tier 1 region and supports domain mappings; Neon lists `aws-eu-central-1` (Frankfurt) among its current AWS regions. The disposable spike used US regions; do not copy those values. These choices have not yet been exercised against the production accounts. Confirm the created regions and actual free-tier usage in Billing before storing real child data. A Neon project's region is fixed at creation; if a production Neon project already exists in another region, stop and inspect rather than reusing or recreating it blindly.
-
-Use one PowerShell window and set the variables at its start. Values in `<angle brackets>` are filled in locally and never committed. The default names are proposals; keep them consistent if you change one.
+Use one PowerShell window for §§4–6. Set these values at its start; fill `<...>` locally and never commit them. Keep Cloud Run in `europe-north1` and Neon in `aws-eu-central-1`. If either region is unavailable or the free-tier fit is not acceptable, stop before storing real child data and decide explicitly. A Neon project's region is fixed at creation.
 
 ```powershell
 $gcloud = Join-Path $env:LOCALAPPDATA 'Google\Cloud SDK\google-cloud-sdk\bin\gcloud.cmd'
@@ -170,13 +159,16 @@ $env:ST_RUNTIME_SA      = 'skill-trail-run'
 
 ### 4.1 Sign in to the production Google account and check it
 
+1. Run:
+
 ```powershell
 & $gcloud auth login
 & $gcloud auth list --filter=status:ACTIVE --format='value(account)'
 & $gcloud billing accounts list --filter=open=true --format='table(name,displayName,open)'
 ```
 
-Choose the **new production Google account** in the browser. Copy its email and an open billing-account ID from the output into `ST_GOOGLE_ACCOUNT` and `ST_BILLING_ACCOUNT`, then guard every following command against the wrong account:
+2. In the browser choose the **new production Google account**. Copy its email and an open billing-account ID from the output into `ST_GOOGLE_ACCOUNT` and `ST_BILLING_ACCOUNT` above. Do not use the old spike sign-in.
+3. Run this guard before every following command:
 
 ```powershell
 $active = (& $gcloud auth list --filter=status:ACTIVE --format='value(account)' | Select-Object -First 1).Trim()
@@ -185,9 +177,11 @@ if (-not $env:ST_BILLING_ACCOUNT -or $env:ST_BILLING_ACCOUNT -match '<') { throw
 Write-Output "Production account: $active"
 ```
 
-If GCP still has a sign-in from the spike, remove it or make the new account active; do not proceed with the old one. The old account's project is deleted; do not restore it. The Cloudflare and Neon accounts stay the same unless you deliberately choose otherwise; the Google account change affects the Google Cloud project, billing and Search Console verification.
+4. Continue only if it prints `Production account: <new account>`. Otherwise stop. The Cloudflare and Neon accounts may stay the same.
 
 ### 4.2 Create the project, enable APIs and add a budget alert
+
+Run:
 
 ```powershell
 & $gcloud projects create $env:ST_GCP_PROJECT --name='Skill Trail'
@@ -195,7 +189,7 @@ If GCP still has a sign-in from the spike, remove it or make the new account act
 & $gcloud services enable run.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com siteverification.googleapis.com billingbudgets.googleapis.com --project=$env:ST_GCP_PROJECT
 ```
 
-Create a small budget alert in the billing account's currency. `10` below means 10 units of that currency (the spike account's currency was NOK); confirm the currency in the billing console. Alerts are tripwires, not hard spending caps.
+Create the budget alert. Confirm the billing account's currency in the console; `10` means 10 units of that currency. Alerts are tripwires, not hard spending caps.
 
 ```powershell
 & $gcloud billing budgets create `
@@ -207,9 +201,11 @@ Create a small budget alert in the billing account's currency. `10` below means 
   --threshold-rule=percent=0.5 --threshold-rule=percent=0.9 --threshold-rule=percent=1.0
 ```
 
-**Check:** `gcloud projects describe $env:ST_GCP_PROJECT --format='value(projectId,lifecycleState)'` shows `ACTIVE`; the budget appears under Billing → Budgets & alerts. The production account must be active in `gcloud auth list`.
+**Check:** `gcloud projects describe $env:ST_GCP_PROJECT --format='value(projectId,lifecycleState)'` shows `ACTIVE`; the budget appears under Billing → Budgets & alerts; the active-account guard still passes. Stop if any check fails.
 
 ### 4.3 Artifact Registry and the least-privilege runtime identity
+
+Run:
 
 ```powershell
 & $gcloud artifacts repositories create $env:ST_ARTIFACT_REPO `
@@ -220,11 +216,11 @@ Create a small budget alert in the billing account's currency. `10` below means 
 $runtimeSa = "$env:ST_RUNTIME_SA@$env:ST_GCP_PROJECT.iam.gserviceaccount.com"
 ```
 
-No service-account JSON key is created. The runtime service account will get only access to its database secret.
+**Check:** both resources exist. Do not create a service-account JSON key; the runtime account receives only the database-secret access added in §4.4.
 
 ### 4.4 Create the Neon production project and store its URL as a secret
 
-The Neon browser login is interactive. Never print the connection string.
+Run these in order. The Neon login opens a browser; never print the connection string.
 
 ```powershell
 npx.cmd -y neon@latest login
@@ -251,52 +247,68 @@ Remove-Variable dbUrl
   --project=$env:ST_GCP_PROJECT --quiet
 ```
 
-If you must retry after the secret exists, use `gcloud secrets versions add skill-trail-database-url --data-file=...` rather than creating it again. If a database URL was displayed in a terminal or chat, rotate the Neon credential and add the new secret version.
+**Check:** the Neon project is in `aws-eu-central-1` (Frankfurt), `skill-trail-database-url` exists, and the runtime service account has `secretAccessor` on it. The database URL must have been removed from the shell and temp file and be stored in Secret Manager for the runtime account. Do not load real child data yet: the family access gate and privacy rules in [`docs/PRODUCT.md`](docs/PRODUCT.md) must exist first.
 
-Do not load real child data yet. The application's family access gate and privacy rules from `docs/PRODUCT.md` must exist first.
+**If you must retry after the secret exists:** add a new version with `gcloud secrets versions add skill-trail-database-url --data-file=...`; do not create it again. If a database URL was displayed in a terminal or chat, rotate the Neon credential and add the new secret version.
 
-## 5. Deploy the app manually
+**Done when:** the project is `ACTIVE` under the new account, the APIs are enabled, the budget alert is visible, the Artifact Registry repository and runtime service account exist with no JSON key, the Neon project is in Frankfurt, the database URL is stored in Secret Manager with access for the runtime account, and no real child data has been loaded.
 
-These commands assume the scaffold has produced a Dockerfile in `api/` and a health endpoint. Update this section when the real commands are different; record them in the app's docs. The values are the limits validated in the spike.
+## 5. Deploy the app manually — not started
 
-```powershell
-$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-$image = "$env:ST_GCP_REGION-docker.pkg.dev/$env:ST_GCP_PROJECT/$env:ST_ARTIFACT_REPO/app:$stamp"
-& $gcloud auth configure-docker "$env:ST_GCP_REGION-docker.pkg.dev" --quiet
-docker build -t $image api
-docker push $image
-Write-Output $image
-```
+**Do this only after §3 and §4 are complete**, using the same PowerShell window and variables as §4. The commands assume the merged app has `api/Dockerfile` and `/api/health`; if its real Dockerfile, migration command, health route or environment-variable names differ, update this section and the app docs before continuing. The limits below are the ones validated in the spike.
 
-Before the first deploy, run the application's documented migration command against the production database, or deploy with no schema-dependent code until that command exists. **Do not invent a migration command in this runbook.** Record the real command in `AGENTS.md`/README with the scaffold. Migrations and backups are a release gate, not an afterthought.
+1. Build and push the image from the repository root:
 
-```powershell
-& $gcloud run deploy $env:ST_SERVICE `
-  --project=$env:ST_GCP_PROJECT --region=$env:ST_GCP_REGION --platform=managed `
-  --image=$image --allow-unauthenticated --port=8080 `
-  --cpu=1 --memory=512Mi --concurrency=20 --min-instances=0 --max-instances=1 --timeout=60 `
-  --service-account=$runtimeSa `
-  --set-secrets='DATABASE_URL=skill-trail-database-url:latest' `
-  --set-env-vars='RUST_LOG=info' --quiet
+   ```powershell
+   $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+   $image = "$env:ST_GCP_REGION-docker.pkg.dev/$env:ST_GCP_PROJECT/$env:ST_ARTIFACT_REPO/app:$stamp"
+   & $gcloud auth configure-docker "$env:ST_GCP_REGION-docker.pkg.dev" --quiet
+   docker build -t $image api
+   docker push $image
+   Write-Output $image
+   ```
 
-$serviceUrl = (& $gcloud run services describe $env:ST_SERVICE --region=$env:ST_GCP_REGION `
-  --project=$env:ST_GCP_PROJECT --format='value(status.url)' | Select-Object -Last 1).Trim()
-Write-Output $serviceUrl
-& curl.exe -sS -I "$serviceUrl/"
-& curl.exe -sS "$serviceUrl/api/health"
-```
+2. Pass the migration gate before the first deploy. If the app has schema-dependent code, run its documented migration command against the production database. **Do not invent a migration command.** If none is recorded, stop and deploy only code that does not depend on a schema. Record the real command in `AGENTS.md`/README with the scaffold. Migrations and backups are a release gate.
 
-If the health route or env names in the real app differ, fix the deployment command and this section before continuing. If the deploy fails, read logs:
+3. Deploy:
 
-```powershell
-& $gcloud run services logs read $env:ST_SERVICE --region=$env:ST_GCP_REGION --project=$env:ST_GCP_PROJECT --limit=50
-```
+   ```powershell
+   & $gcloud run deploy $env:ST_SERVICE `
+     --project=$env:ST_GCP_PROJECT --region=$env:ST_GCP_REGION --platform=managed `
+     --image=$image --allow-unauthenticated --port=8080 `
+     --cpu=1 --memory=512Mi --concurrency=20 --min-instances=0 --max-instances=1 --timeout=60 `
+     --service-account=$runtimeSa `
+     --set-secrets='DATABASE_URL=skill-trail-database-url:latest' `
+     --set-env-vars='RUST_LOG=info' --quiet
 
-**Check before exposing the custom domain:** `run.app` loads; health reports the database is up; logs show no errors; `gcloud run services describe` shows 1 vCPU / 512 MiB / concurrency 20 / max 1, minimum left at default 0. Do not set a minimum instance or add any keep-warm traffic. The public web service must never accept real child data before the family access gate is implemented and tested.
+   $serviceUrl = (& $gcloud run services describe $env:ST_SERVICE --region=$env:ST_GCP_REGION `
+     --project=$env:ST_GCP_PROJECT --format='value(status.url)' | Select-Object -Last 1).Trim()
+   Write-Output $serviceUrl
+   & curl.exe -sS -I "$serviceUrl/"
+   & curl.exe -sS "$serviceUrl/api/health"
+   ```
 
-## 6. Attach `skilltrail.divanchyshyn.com` with the production Google account
+4. Check the result before exposing the domain. Run the log check:
 
-Do this after the service is deployed (§5). Domain ownership is tied to the Google account, so **verify it again under the new production account**. Do not rely on any Search Console property or verification from the earlier spike account.
+   ```powershell
+   & $gcloud run services logs read $env:ST_SERVICE --region=$env:ST_GCP_REGION --project=$env:ST_GCP_PROJECT --limit=50
+   ```
+
+   Then confirm:
+   - `$serviceUrl` is printed and the request to it loads.
+   - The health response reports that the database is up.
+   - Logs show no errors.
+   - `gcloud run services describe` shows 1 vCPU / 512 MiB / concurrency 20 / max 1, with the minimum left at 0.
+
+   If the deploy fails or a check fails, read the logs above, stop and report the error before trying an alternative. If the health route or env names differ, fix the deployment command and this section before continuing. Do not set a minimum instance or add keep-warm traffic. Do not expose the domain or load real child data until the checks pass.
+
+5. Record the deployed revision and timestamp for rollback (find the revision with the command in §7). Continue to §6 only when step 4 passes. The public web service must never accept real child data before the family access gate is implemented and tested.
+
+**Done when:** the service runs in `europe-north1`, `run.app` loads, health reports the database is up, logs show no errors, the deployed limits match, the revision is recorded, and no real child data is loaded.
+
+## 6. Attach `skilltrail.divanchyshyn.com` — not started
+
+**Do this only after §5 passes.** Use the production Google account and the same PowerShell window. Verify domain ownership again under that account; do not reuse the spike account's Search Console property or verification. Do not edit the existing `play2learn`, portfolio or other DNS records.
 
 1. Start verification while signed in as the production account:
 
@@ -331,7 +343,7 @@ Do this after the service is deployed (§5). Domain ownership is tied to the Goo
    $m.status.conditions | Select-Object type,status,reason,message
    ```
 
-   Do not keep changing the DNS records while it is pending. Continue only when `Ready` and `CertificateProvisioned` both show `True` (it took several minutes in the spike).
+   Do not keep changing the DNS records while it is pending; rerun the describe command every couple of minutes. Continue only when `Ready` and `CertificateProvisioned` both show `True` (it took several minutes in the spike).
 
 5. Verify HTTPS in a fresh browser window and with the API:
 
@@ -342,37 +354,64 @@ Do this after the service is deployed (§5). Domain ownership is tied to the Goo
 
    The page must load over valid HTTPS and health must confirm the production database is up. If your browser or terminal has a stale DNS result, wait for the TTL or use `curl.exe --resolve` to test a known address. Do not change to proxied mode to "fix" a pending certificate.
 
-6. **Cloudflare proxy is optional and not the first-launch default.** With the certificate ready, switching all eight mapping records to Proxied worked in the spike (HTTPS 200 through both Cloudflare edge IPs, valid certificate). Certificate renewal behind the proxy was not tested, and Google warns that Cloudflare's “Always use HTTPS” setting can interfere with validation. Leave DNS-only for the first production launch unless you deliberately accept and test that maintenance. Never enable it while the certificate is still pending.
+6. **Leave every mapping record DNS-only for the first launch.** Never switch to Proxied while the certificate is pending. Proxied mode is optional later, certificate renewal behind it has not been tested, and Cloudflare's “Always use HTTPS” setting can interfere with validation. Enable it only after a deliberate decision and test.
 
-7. After the final smoke test, check billing/usage and record what was actually done here or in a dated note: account checked (without writing its address in the repo), project, budget, resource limits, deploy timestamp, certificate state, domain mode and any deviation from this runbook. There is no automated backup yet: take a Neon manual snapshot before risky schema changes; never edit an applied migration.
+7. After the smoke test, write a dated deployment record in the repository (start `docs/OPERATIONS.md` with the first real deployment). Record the project ID, budget alert, resource limits, deployed commit and revision, deploy timestamp, certificate state, domain mode and any deviation from this runbook. Do not record the Google account address or billing ID. Check billing and usage. There is no automated backup yet: take a Neon manual snapshot before risky schema changes and never edit an applied migration.
+
+**Done when:** `Ready` and `CertificateProvisioned` are both `True`, `https://skilltrail.divanchyshyn.com/` loads in a fresh browser with a valid certificate, `/api/health` reports the database is up, the verification TXT record remains, the deployment record is written, and the records are DNS-only for launch unless proxying was deliberately tested and accepted. Then complete the Production readiness checklist in §9.
 
 ## 7. Routine changes, rollback and cleanup
 
+Commands in this section use `$gcloud`, `$env:ST_*`, `$runtimeSa` and `$serviceUrl` from §§4–5. If the original PowerShell window was closed, re-run the setup block at the start of §4 and the `$runtimeSa` assignment in §4.3 before running them. Never save those values in Git.
+
 ### Change loop
 
-For each change, follow [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) and §3.4: short-lived branch, bounded issue/prompt, PR, fresh-context reviewer subagent, automatic finding fixes and re-review, then squash merge after the gates. On `main`, the app should remain deployable by the documented manual procedure. The first code scaffold adds CI; once real checks exist, make them required in the `main` ruleset and update this runbook with the exact commands. Production deployment stays behind a human-approved gate. Revert a bad change through a revert PR; never force-push `main`.
+1. Start a fresh DSH session and describe one bounded outcome, acceptance criteria and non-goals (use the prompts in §8). DSH follows [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) and §3.4: branch, PR, fresh-context independent review, automatic finding fixes and re-review, then squash merge when the gates are clean. You may review the PR; say so if you want it held.
+2. Keep `main` deployable by the §5 procedure. The first code scaffold adds CI; once real checks exist, add their names as required checks in the `main` ruleset and record the exact commands here.
+3. To release a merged change, explicitly request deployment and work through §5. Record the deployed commit and revision. Merging never deploys automatically.
+4. Revert a bad change through a revert PR; never push directly to `main` or force-push. Keep migrations backward-compatible with the previous running revision; restore a bad migration from a Neon snapshot, branch or manual dump, never by editing applied migration history.
 
 ### Roll back a Cloud Run deploy
 
+1. With the §4 variables set, list the revisions and copy the last known-good revision name:
+
 ```powershell
 & $gcloud run revisions list --service=$env:ST_SERVICE --region=$env:ST_GCP_REGION --project=$env:ST_GCP_PROJECT
+```
+
+2. Set `$previousRevision` to that name, send 100% of traffic to it and read the service URL:
+
+```powershell
 $previousRevision = '<PREVIOUS_REVISION>'
 & $gcloud run services update-traffic $env:ST_SERVICE `
   --region=$env:ST_GCP_REGION --project=$env:ST_GCP_PROJECT --to-revisions="${previousRevision}=100"
+$serviceUrl = (& $gcloud run services describe $env:ST_SERVICE --region=$env:ST_GCP_REGION `
+  --project=$env:ST_GCP_PROJECT --format='value(status.url)' | Select-Object -Last 1).Trim()
+Write-Output $serviceUrl
 ```
 
-Keep migrations backward-compatible with the previous running revision. A bad migration is restored from a Neon snapshot/branch or manual dump, not by editing migration history.
+3. Check `$serviceUrl/` and `$serviceUrl/api/health`, record which revision is now serving traffic, and confirm the logs show no errors. If the check fails, stop and inspect before trying another revision.
 
-### Deleting temporary resources
+### Delete a disposable stack
 
-For a disposable stack: remove the Cloudflare DNS records you created for it, delete the Cloud Run domain mapping and service, delete its Artifact Registry repository and secret/service account, delete the dedicated Google Cloud project, delete the dedicated Neon project, remove its budget and Search Console property, revoke CLI logins and remove temporary local credential/build files. The record of what the hosting spike removed is in [`spikes/cloud-run-neon/RESULTS.md`](spikes/cloud-run-neon/RESULTS.md). Never use that cleanup procedure on production without a backup and a deliberate decision.
+**Use only for a disposable stack.** Never delete production this way without a backup and a deliberate decision. Check that each resource exists before deleting it, then remove:
 
-### Environment cleanup after a hand-off
+- the Cloudflare DNS records created for the stack;
+- the Cloud Run domain mapping, then the service;
+- the Artifact Registry repository, secret and runtime service account;
+- the dedicated Google Cloud project;
+- the dedicated Neon project;
+- the budget and Search Console property;
+- temporary CLI logins and local credential/build files.
 
-- Temporary Google CLI logins: `gcloud auth revoke <account> --quiet`.
-- Neon CLI: `npx.cmd -y neon@latest profile remove DEFAULT --yes` (then remove any leftover revoked credential file created by that login).
-- Do not remove a user's existing browser session or pre-existing CLI profiles.
-- Keep the `gcloud` CLI installed if useful for the next phase; it is signed out now.
+The completed spike removal is recorded in [`spikes/cloud-run-neon/RESULTS.md`](spikes/cloud-run-neon/RESULTS.md). Do not reuse the spike account or resources.
+
+### Clean up temporary logins after a hand-off
+
+- For each temporary Google CLI login, run `gcloud auth revoke <account> --quiet`.
+- Remove the temporary Neon CLI profile with `npx.cmd -y neon@latest profile remove DEFAULT --yes`, then remove any leftover revoked credential file created by that login.
+- Do not remove existing browser sessions or pre-existing CLI profiles.
+- Keep `gcloud` installed if useful for the next phase; it is signed out now.
 
 ## 8. Copy-paste prompts
 
@@ -436,7 +475,7 @@ Use the new production Google account, not the account from the spike. Before cr
 | `gcloud beta run domain-mappings create` says command group not installed | Install the beta component using the SDK's bundled Python workaround: see below. |
 | `gcloud beta run domain-mappings create` rejects `--region` | You invoked the non-beta command (Cloud Run for Anthos). Use `gcloud beta run domain-mappings`. |
 | Domain verification fails or says "could not find your domain" | The Cloudflare.com Domain Connect flow wrote TXT at the zone root in the spike. Choose **Any DNS provider** and add the manual TXT at `skilltrail`. Check DNS via a public resolver; wait a few minutes. |
-| Domain mapping still says `CertificatePending` | Make sure the four A and four AAAA records exist with the correct values and are **DNS only**. Wait; do not flip records or enable proxy. Check `gcloud beta run domain-mappings describe`. |
+| Domain mapping still says `CertificatePending` | Make sure every address returned in `status.resourceRecords` has its own A or AAAA record with the correct value, **DNS only**. Wait; do not flip records or enable proxy. Check `gcloud beta run domain-mappings describe`. |
 | Browser shows HTTPS error after switching Cloudflare proxy | Revert the mapping records to DNS only, wait for the certificate/records, and investigate before choosing proxy again. Proxy mode at first launch is optional. |
 | `docker push` says `docker-credential-gcloud` not found | Add the Cloud SDK `bin` directory to `$env:Path` before `gcloud auth configure-docker` and `docker push`. |
 | `gcloud` is using the wrong Google account | Stop. `gcloud auth list`, sign in as the new production account, remove/avoid the old one, update the local `ST_GOOGLE_ACCOUNT` guard; do not create/modify resources under the wrong identity. |
@@ -460,11 +499,11 @@ $env:CLOUDSDK_PYTHON = ($py | Select-Object -Last 1).Trim()
 - [ ] Production Google account active for `gcloud` (not the spike account); billing account confirmed from the new account.
 - [ ] Dedicated project created, APIs enabled, small budget alert visible in the billing console.
 - [ ] Artifact Registry repo and runtime service account created; no service-account JSON key exists.
-- [ ] Production Neon project exists in `aws-eu-central-1` (Frankfurt); connection string lives only in Secret Manager; runtime service account has secret accessor.
+- [ ] Production Neon project exists in `aws-eu-central-1` (Frankfurt); the database URL is stored in Secret Manager for the runtime account and is not in the repository.
 - [ ] Real app tests pass locally; Docker image built; migrations/backup approach exists and is recorded.
 - [ ] Cloud Run service in `europe-north1` (Finland): 1 vCPU, 512 MiB, concurrency 20, min 0, max 1; DB secret wired; `/api/health` (or documented health) returns DB up.
 - [ ] `gcloud domains verify` completed under the **new** Google account; production TXT record stays in Cloudflare.
-- [ ] Four A + four AAAA mapping records exist, DNS-only; mapping shows `Ready=True` and `CertificateProvisioned=True`.
+- [ ] Every A/AAAA address returned in `status.resourceRecords` has its own DNS-only record; mapping shows `Ready=True` and `CertificateProvisioned=True`.
 - [ ] `https://skilltrail.divanchyshyn.com/` loads over valid HTTPS in a fresh browser; real app flow works.
 - [ ] Family access gate exists before any real child data is stored: separate adult and child credentials, child view read-only, no public signup unless requirements explicitly changed.
 - [ ] Adult export (CSV and complete JSON) and a tested soft-delete/deletion path exist before real family history is relied on.
