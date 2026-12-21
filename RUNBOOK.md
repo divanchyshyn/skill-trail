@@ -1,6 +1,6 @@
 # Skill Trail — operator runbook
 
-> **Version 4.8 · 2026-12-21.** This file is the procedure to follow. The reasoning, DSH working habits and optional Rust-familiarity approach are in [`docs/WORKING-AGREEMENT.md`](docs/WORKING-AGREEMENT.md). The binding delivery workflow is in [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md). The already-completed hosting spike and its raw evidence are in [`spikes/cloud-run-neon/RESULTS.md`](spikes/cloud-run-neon/RESULTS.md).
+> **Version 4.9 · 2026-12-21.** This file is the procedure to follow. The reasoning, DSH working habits and optional Rust-familiarity approach are in [`docs/WORKING-AGREEMENT.md`](docs/WORKING-AGREEMENT.md). The binding delivery workflow is in [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md). The already-completed hosting spike and its raw evidence are in [`spikes/cloud-run-neon/RESULTS.md`](spikes/cloud-run-neon/RESULTS.md).
 >
 > **Production Google account:** production must use a **different Google account** from the disposable spike. The spike's resources are gone, its CLI login was revoked, and nothing from its account, project, billing account or credentials should be reused. Enter the new account and billing ID only in your local terminal — never in this file or Git.
 >
@@ -222,38 +222,52 @@ $runtimeSa = "$env:ST_RUNTIME_SA@$env:ST_GCP_PROJECT.iam.gserviceaccount.com"
 
 ### 4.4 Create the Neon production project and store its URL as a secret
 
-Run these in order. The Neon login opens a browser; never print the connection string.
+Run these in order. The Neon login opens a browser; never print the connection string. Confirm that `neon projects create --help` lists `--no-secrets` before creating the project; that option keeps the new credential out of the output.
 
 ```powershell
 npx.cmd -y neon@latest login
 $neonRaw = npx.cmd -y neon@latest projects create --name 'Skill Trail' `
   --region-id $env:ST_NEON_REGION --database skill_trail --no-secrets --output json
 $neon = $neonRaw | ConvertFrom-Json
+if (-not $neon.id) { throw 'No Neon project ID returned' }
 $env:ST_NEON_PROJECT_ID = $neon.id
 Write-Output "Neon project: $env:ST_NEON_PROJECT_ID"
+```
 
-$dbUrl = (npx.cmd -y neon@latest connection-string main --project-id $env:ST_NEON_PROJECT_ID `
-  --database-name skill_trail --ssl require 2>$null |
-  Where-Object { $_ -match '^postgres(ql)?://' } | Select-Object -Last 1).Trim()
-if (-not $dbUrl) { throw 'No Neon connection string returned' }
+**The database URL is handled only by the human operator in their own terminal.** Do not ask an agent to run the block below or share its output. If another shell created the project, set `$env:ST_NEON_PROJECT_ID` to the printed project ID first; it is not a secret. The block retrieves the URL without displaying it, writes a BOM-less file with no trailing newline (a newline would corrupt `DATABASE_URL`), uploads that file, and always removes it.
 
-$secretFile = Join-Path $env:TEMP 'skill-trail-db-url.txt'
-[IO.File]::WriteAllText($secretFile, $dbUrl, [Text.UTF8Encoding]::new($false))
-& $gcloud secrets create skill-trail-database-url --data-file=$secretFile `
-  --replication-policy=automatic --project=$env:ST_GCP_PROJECT
-Remove-Item -LiteralPath $secretFile -Force
-Remove-Variable dbUrl
+```powershell
+$secretFile = Join-Path $env:TEMP ("skill-trail-db-url-" + [guid]::NewGuid().ToString('N') + '.txt')
+try {
+  $dbUrl = (npx.cmd -y neon@latest connection-string main --project-id $env:ST_NEON_PROJECT_ID `
+    --database-name skill_trail --ssl require 2>$null |
+    Where-Object { $_ -match '^postgres(ql)?://' } | Select-Object -Last 1).Trim()
+  if (-not $dbUrl -or $dbUrl -match '\s') { throw 'No usable Neon connection string returned' }
+  [IO.File]::WriteAllText($secretFile, $dbUrl, [Text.UTF8Encoding]::new($false))
+  & $gcloud secrets create skill-trail-database-url --data-file=$secretFile `
+    --replication-policy=user-managed --locations=$env:ST_GCP_REGION `
+    --project=$env:ST_GCP_PROJECT
+  if ($LASTEXITCODE -ne 0) { throw 'Secret creation failed' }
+}
+finally {
+  if (Test-Path -LiteralPath $secretFile) { Remove-Item -LiteralPath $secretFile -Force }
+  Remove-Variable dbUrl -ErrorAction SilentlyContinue
+}
+```
 
+After the secret exists, grant access with the following. It uses metadata only and does not retrieve the secret payload:
+
+```powershell
 & $gcloud secrets add-iam-policy-binding skill-trail-database-url `
   --member="serviceAccount:$runtimeSa" --role='roles/secretmanager.secretAccessor' `
   --project=$env:ST_GCP_PROJECT --quiet
 ```
 
-**Check:** the Neon project is in `aws-eu-central-1` (Frankfurt), `skill-trail-database-url` exists, and the runtime service account has `secretAccessor` on it. The database URL must have been removed from the shell and temp file and be stored in Secret Manager for the runtime account. Do not load real child data yet: the family access gate and privacy rules in [`docs/PRODUCT.md`](docs/PRODUCT.md) must exist first.
+**Check:** the Neon project is in `aws-eu-central-1` (Frankfurt), `skill-trail-database-url` exists with user-managed replication in `europe-north1`, and the runtime service account has `secretAccessor` on it. The database URL must have been removed from the shell and temporary file and be stored in Secret Manager for the runtime account. Do not use `gcloud secrets versions access` to verify it. Do not load real child data yet: the family access gate and privacy rules in [`docs/PRODUCT.md`](docs/PRODUCT.md) must exist first.
 
-**If you must retry after the secret exists:** add a new version with `gcloud secrets versions add skill-trail-database-url --data-file=...`; do not create it again. If a database URL was displayed in a terminal or chat, rotate the Neon credential and add the new secret version.
+**If you must retry after the secret exists:** the human operator adds a new version with `gcloud secrets versions add skill-trail-database-url --data-file=...`; do not create the secret again. If a database URL was displayed in a terminal or chat, rotate the Neon credential and add the new secret version.
 
-**Done when:** the project is `ACTIVE` under the new account, the APIs are enabled, the budget alert is visible, the Artifact Registry repository and runtime service account exist with no JSON key, the Neon project is in Frankfurt, the database URL is stored in Secret Manager with access for the runtime account, and no real child data has been loaded.
+**Done when:** the project is `ACTIVE` under the new account, the APIs are enabled, the budget alert is visible, the Artifact Registry repository and runtime service account exist with no JSON key, the Neon project is in Frankfurt, the database URL is stored in Secret Manager with access for the runtime account and replication confined to Europe, and no real child data has been loaded.
 
 ## 5. Deploy the app manually — not started
 
