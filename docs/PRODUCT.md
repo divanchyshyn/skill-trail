@@ -89,7 +89,7 @@ Four kinds of progress deserve recognition:
 - **Finished books** — each completion is counted and visibly celebrated.
 - **Growing writing** — cumulative word and sentence totals.
 
-**A reading streak** counts consecutive calendar days for which at least one reading record exists. It is a daily goal, not a minutes or pages target. Several records on one day count as one day. A missed day breaks the streak; there are no freezes or repairs. Readings entered from history count exactly like new records and can create or extend the current streak. Writing does not count toward a reading streak. At present, a book marked finished without a reading record does not by itself make a reading day; this is an open point in §6.
+**A reading streak** counts consecutive calendar days for which at least one reading record exists. It is a daily goal, not a minutes or pages target. Several records on one day count as one day. A missed day breaks the streak; there are no freezes or repairs. Readings entered from history count exactly like new records and can create or extend the current streak. The current streak runs from today, or from yesterday when there is no reading today; once the latest reading is older than yesterday, it is zero. Writing does not count toward a reading streak. At present, a book marked finished without a reading record does not by itself make a reading day; this is an open point in §6.
 
 Streaks are recognized at 7, 14 and 30 days. The exact reward treatment is not yet chosen. The product has no reminders or notifications in its first version.
 
@@ -166,14 +166,17 @@ Writing records, marking books finished and counting them, streak milestones, re
 7. **Devices.** The complete path—sign in, add a book, enter a reading, see progress—is usable at phone width (360 CSS px), tablet width (768 CSS px) and a desktop width. There is no horizontal page scroll in this flow and the controls are usable by touch.
 8. **Visual character.** The child and adult screens have a coherent modern look and feel built around reading, writing and visible progress rather than a children's-game theme. Child-facing wording and visuals are clear without baby talk, cartoon-mascot-led styling or toy-like decoration. The adult reviews the slice against §3.8 before accepting it.
 
-## 6. Unresolved decisions
+## 6. Decisions and remaining open points
 
-These do not change the agreed direction. Unless noted, the first slice can use the draft position.
+### Resolved for the first local slice — 2026-12-21
+
+- **Sign-in details.** The gate offers Grown-up or Child, each with a separate password set by the operator. There are no usernames or email addresses, no public signup and no self-service recovery screen. The operator creates the two accounts and can reset a password; a reset signs out that account's sessions. These choices cover the first slice; a fuller recovery flow can be decided later.
+- **An unfinished stopwatch.** The stopwatch warns before the page is left and is discarded on reload or closing; nothing is saved before confirmation. While the page stays open, active wall-clock spans count, including device sleep; the adult can correct the time on the confirmation step. A browser may suppress the leave warning.
+- **Calendar day boundary.** Europe/Oslo determines the calendar date used for today, the default reading date and the current streak. Records remain date-only.
+
+### Still open
 
 1. **Finished books and the streak.** Does marking a book finished, with no reading record on that date, count as a reading day? The draft does not count it; only a reading record does.
 2. **Writing count fields.** Must every writing record fill both the word and sentence count? The draft assumes both are required whole numbers and that zero is allowed; the app will not infer one from the other.
 3. **Reward design.** The visual metaphor (for example chart, growing tree or stars), the look of a milestone and the animation for a completed book are not chosen. The required outcomes are in §3.5, and the visual character must follow §3.8.
-4. **Sign-in details.** Separate credentials are agreed, but the credential type, how the first credentials are established, and how a forgotten credential is recovered are not. Operator setup is enough for the first slice.
-5. **An unfinished stopwatch.** Behaviour when the page is reloaded, the tab is closed or the device sleeps while the stopwatch is running is not settled: persist the timer or discard it after a warning.
-6. **Calendar day boundary.** Calendar dates are date-only, but the timezone that determines “today” for the streak needs one explicit choice. Europe/Oslo is the likely default.
-7. **Deletion and export edges.** Whether soft-deleted records appear in an export, how long any backup copies remain after a deletion, and whether deleting the child's entire history has a UI or only an operator procedure are not settled. The draft exports active records and permits a documented database procedure for full removal.
+4. **Deletion and export edges.** Whether soft-deleted records appear in an export, how long any backup copies remain after a deletion, and whether deleting the child's entire history has a UI or only an operator procedure are not settled. The draft exports active records and permits a documented database procedure for full removal.

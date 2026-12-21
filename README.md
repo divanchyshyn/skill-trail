@@ -6,7 +6,9 @@ The first version is for one adult and one child, used in a browser on a phone, 
 
 ## Status
 
-**Local foundation in progress.** The product definition is accepted and the agent-first delivery workflow is established. The repository now contains the local application foundation: a Rust/Axum API with a database health route, a React/Vite frontend, Postgres through Docker Compose, a PostgreSQL-backed Rust test, and CI jobs for the real checks. The private reading loop is not implemented yet, so this is not ready for real family use. No production cloud resources exist.
+**First reading loop implemented; awaiting visual acceptance.** The local slice now has the private family gate, separate adult and child passwords, books, manual readings, the stopwatch and confirmation step, shared progress with the aggregate time-per-page calculation and reading streak, and the child's saved Bokmål/English choice. The implementation and its local and browser checks are in review; the slice still needs the user's visual review and §3 sign-off. The status is not production-ready.
+
+Writing records, finished books, milestone recognition, export and deletion are not in this slice. Use only synthetic local data: export and deletion safeguards do not exist yet. No production cloud resources have been created.
 
 ## Run it locally
 
@@ -15,13 +17,22 @@ Prerequisites: Docker Desktop with Linux containers, Docker Compose, and PowerSh
 ```powershell
 Copy-Item .env.example .env
 docker compose up -d --build
+docker compose run --rm api skill-trail accounts init
 ```
 
-Open <http://127.0.0.1:5173/> for the Vite dev page and <http://127.0.0.1:8080/api/health> for the API health check. The single development stack is the frontend dev server, API and local Postgres in `compose.yaml`. `.env` contains deliberately non-secret local defaults; it is ignored by Git. Do not enter real child data in this foundation.
+The last command applies the database migrations and asks for the child's display name, the adult password and the child password, without echoing the passwords. Each password needs at least 8 characters. Setup is one-time: it refuses to overwrite accounts that already exist. Open <http://127.0.0.1:5173/> and sign in as Grown-up or Child. Keep using that exact address because `PUBLIC_ORIGIN` in `.env` must match the browser's origin.
 
-Stop the stack with `docker compose down`. This keeps local database volumes. To delete the local database as well, run `docker compose down -v`; that is destructive and intentional.
+The single development stack is the Vite dev server, API and local Postgres in `compose.yaml`. `.env` contains deliberately non-secret local defaults and is ignored by Git. The API health check is <http://127.0.0.1:8080/api/health>.
 
-Source changes are built into the container images; rerun `docker compose up -d --build` after changing API or web source. The current setup does not mount source for live reload.
+Stop the stack with `docker compose down`; this keeps local database volumes. `docker compose down -v` also deletes local database volumes and is destructive and intentional. Source changes are built into the images, so rerun `docker compose up -d --build` after changing API or web source. There is no source mount or live reload.
+
+Schema changes are explicit; the server does not migrate on startup. In a fresh local database `accounts init` includes the migrations. After pulling a new migration into an existing local stack, run:
+
+```powershell
+docker compose run --rm api skill-trail migrate
+```
+
+An operator can reset one account's password with `docker compose run --rm api skill-trail accounts reset-password adult` (or `child`). That also signs out the account's existing sessions. There is no self-service recovery screen.
 
 ## Checks
 
@@ -31,14 +42,36 @@ All commands below were run from the repository root. Rust runs in Linux, never 
 | --- | --- |
 | API formatting | `docker compose run --rm --no-deps api cargo fmt --all --check` |
 | API lint, warnings denied | `docker compose run --rm --no-deps api cargo clippy --all-targets --all-features --locked -- -D warnings` |
-| API tests against real Postgres | `docker compose --profile test run --rm api-test cargo test --locked` |
+| API unit and real-Postgres tests | `docker compose --profile test run --rm api-test cargo test --locked` |
 | Frontend typecheck | `docker compose run --rm --no-deps web pnpm typecheck` |
 | Frontend lint | `docker compose run --rm --no-deps web pnpm lint` |
 | Frontend tests | `docker compose run --rm --no-deps web pnpm test` |
 | Frontend production build | `docker compose run --rm --no-deps web pnpm build` |
 | Release Docker build | `docker build --target runtime -t skill-trail:local .` |
+| Browser acceptance tests | see below; CI runs them in the `browser` job |
 
-The CI workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs the API, web and image jobs on pull requests and on `main`. It uses a throwaway local Postgres service and no repository or cloud secrets. Required status check names are kept in step with the ruleset when those jobs exist.
+The CI workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs the `api`, `web`, `image` and `browser` jobs on pull requests and on `main`. It uses a throwaway local Postgres service, an isolated local Compose project and no repository or cloud secrets. The active `main` ruleset requires all four checks.
+
+### Browser acceptance tests
+
+These run against a fresh, isolated Compose project on different ports, so they can run beside the development stack. They use only disposable test accounts and data. Node 24 and pnpm 11.28.5 are needed (the same versions as CI); on a machine using the bundled DSH runtime, run the same steps through its Node/pnpm.
+
+```powershell
+$env:API_PORT = '18080'
+$env:WEB_PORT = '15173'
+$env:PUBLIC_ORIGIN = 'http://127.0.0.1:15173'
+$env:COOKIE_SECURE = 'false'
+$env:E2E_BASE_URL = 'http://127.0.0.1:15173'
+docker compose -p skill-trail-e2e down -v
+docker compose -p skill-trail-e2e up -d --build
+"Testleser`nSkillTrailAdult!2026`nSkillTrailChild!2026" | docker compose -p skill-trail-e2e run --rm -T api skill-trail accounts init --stdin
+pnpm --dir web install --frozen-lockfile
+pnpm --dir web exec playwright install chromium
+pnpm --dir web test:e2e
+docker compose -p skill-trail-e2e down -v
+```
+
+The passwords in that block are disposable test values, not secrets. The browser suite covers the private gate, adult manual entry and stopwatch flow, aggregate arithmetic, the streak, read-only child access, full interface language switching and persistence, and the complete path at 360, 768 and 1280 CSS px. Visual character (acceptance criterion 8) is a human review, not an automated assertion.
 
 ## How changes are delivered
 
@@ -50,8 +83,9 @@ Every change goes through a short-lived feature branch, a pull request, independ
 
 - [RUNBOOK.md](RUNBOOK.md) — the operator procedures and current next steps.
 - [docs/PRODUCT.md](docs/PRODUCT.md) — the accepted first-version product definition: behaviour, rules, scope, non-goals, first slice and open decisions.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — the local slice's data model, access rules, API, calculation rules and stopwatch decisions.
 - [docs/WORKING-AGREEMENT.md](docs/WORKING-AGREEMENT.md) — working constraints, code ownership, how DSH is used and the optional Rust-familiarity approach.
-- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — the delivery contract: branches, PRs, independent fresh-context review, automatic finding resolution, merge gates and CI expectations.
+- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — the delivery contract: branches, PRs, independent fresh-context review, automatic finding resolution, merge gates and CI.
 - [spikes/cloud-run-neon/RESULTS.md](spikes/cloud-run-neon/RESULTS.md) — what the disposable hosting spike proved, its raw evidence, limitations and cleanup. It used US regions and a different Google account; those are historical and must not be reused for production. Real child data must be hosted in Europe.
-- [docs/LEARNING.md](docs/LEARNING.md) — an optional, empty note template for tools, crates and syntax encountered in the project.
+- [docs/LEARNING.md](docs/LEARNING.md) — optional running notes for tools, crates and syntax encountered in the project.
 - [AGENTS.md](AGENTS.md) — the project rules that guide DSH in this repository.

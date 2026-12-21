@@ -22,14 +22,14 @@ Read [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) before changing anything; it is 
 
 ## Current layout and stack
 
-The local foundation exists; the private reading loop is not implemented yet. Current layout:
+The first reading loop is implemented and awaiting user visual acceptance; it is not production-ready. Current layout:
 
 ```text
 .agents/skills/          delivery and independent-review skills
 .githooks/               local main-branch guards (configured per clone)
 .github/                 PR template and CI workflow
-api/                     Rust service: Cargo.toml, src/, tests/, later migrations/
-web/                     React + TypeScript + Vite frontend
+api/                     Rust service: Cargo.toml, src/, migrations/, tests/
+web/                     React + TypeScript + Vite frontend, unit and browser tests
 compose.yaml             local Postgres, API and frontend dev server
 Dockerfile               development/check stages and the single release image
 docs/                    product, working agreement, learning notes and later docs
@@ -38,7 +38,7 @@ RUNBOOK.md               operator procedures
 AGENTS.md                these project rules
 ```
 
-One Rust service (Axum, Tokio, SQLx, Postgres) serves both the frontend production build and `/api/*`; there is no Worker proxy or separate frontend host by default. During local development Vite serves the frontend on the host and proxies `/api` to the API container. The hosting direction is Cloud Run + Neon. Production hosting must be in Europe and follow RUNBOOK §4; the spike's US regions are not approved for real child data.
+One Rust service (Axum, Tokio, SQLx, Postgres) serves both the frontend production build and `/api/*`; there is no Worker proxy or separate frontend host by default. During local development Vite runs in the web container and proxies `/api` to the API container. The hosting direction is Cloud Run + Neon. Production hosting must be in Europe and follow RUNBOOK §4; the spike's US regions are not approved for real child data.
 
 ## Code ownership and explanations
 
@@ -61,12 +61,12 @@ One Rust service (Axum, Tokio, SQLx, Postgres) serves both the frontend producti
 
 ## Commands
 
-The local foundation exists, but the private reading loop is not built yet. These are the real commands, run from the repository root; [README.md](README.md) has the full startup and verification detail. Keep this section, the README and RUNBOOK in step when commands change.
+These are the real commands, run from the repository root; [README.md](README.md) has the full startup, migration, account and browser-test detail. Keep this section, the README and RUNBOOK in step when commands change.
 
-- Start the local stack once: copy `.env.example` to `.env`, then `docker compose up -d --build`. The frontend dev server is <http://127.0.0.1:5173/>; health is <http://127.0.0.1:8080/api/health>.
+- Start: copy `.env.example` to `.env`, `docker compose up -d --build`, then one-time `docker compose run --rm api skill-trail accounts init` (applies migrations, prompts without echo). Use <http://127.0.0.1:5173/>; health is <http://127.0.0.1:8080/api/health>. Later schema: `docker compose run --rm api skill-trail migrate`. Operator password reset: `docker compose run --rm api skill-trail accounts reset-password adult|child`.
 - API: `docker compose run --rm --no-deps api cargo fmt --all --check`; `docker compose run --rm --no-deps api cargo clippy --all-targets --all-features --locked -- -D warnings`; `docker compose --profile test run --rm api-test cargo test --locked`.
 - Web: `docker compose run --rm --no-deps web pnpm typecheck`; `... web pnpm lint`; `... web pnpm test`; `... web pnpm build`.
 - Release image: `docker build --target runtime -t skill-trail:local .`.
-- CI runs the `api`, `web` and `image` jobs in `.github/workflows/ci.yml`; their names are required on `main` once those jobs exist.
+- Browser acceptance: the isolated-stack and Playwright steps are recorded in README; CI runs them as the `browser` job. The `api`, `web`, `image` and `browser` names are required on `main`.
 
 Run Rust checks and builds in the Linux container image; do not use host Cargo build/test. Do not claim a command exists unless it is recorded here and actually runs. Report exact commands and actual results, including gaps.

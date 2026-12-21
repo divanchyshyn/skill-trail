@@ -75,3 +75,49 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Build the release image
         run: docker build --target runtime -t skill-trail:ci .
+
+  browser:
+    name: browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      API_PORT: "18080"
+      WEB_PORT: "15173"
+      PUBLIC_ORIGIN: http://127.0.0.1:15173
+      COOKIE_SECURE: "false"
+      E2E_BASE_URL: http://127.0.0.1:15173
+      E2E_ADULT_PASSWORD: SkillTrailAdult!2026
+      E2E_CHILD_PASSWORD: SkillTrailChild!2026
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - name: Install pnpm
+        run: npm install --global pnpm@11.28.5
+      - name: Install locked web dependencies
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+      - name: Install Chromium
+        working-directory: web
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Start the isolated browser stack
+        run: docker compose -p skill-trail-e2e up -d --build
+      - name: Wait for the API and frontend
+        run: |
+          for attempt in {1..60}; do
+            if curl --fail --silent http://127.0.0.1:18080/api/health >/dev/null \
+              && curl --fail --silent http://127.0.0.1:15173/ >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose -p skill-trail-e2e logs --no-color
+          exit 1
+      - name: Seed disposable test accounts
+        run: printf 'Testleser\n%s\n%s\n' "$E2E_ADULT_PASSWORD" "$E2E_CHILD_PASSWORD" | docker compose -p skill-trail-e2e run --rm -T api skill-trail accounts init --stdin
+      - name: Browser acceptance tests
+        run: pnpm --dir web test:e2e
+      - name: Tear down the browser stack
+        if: always()
+        run: docker compose -p skill-trail-e2e down -v

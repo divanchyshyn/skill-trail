@@ -41,7 +41,7 @@ For architecture, authentication, data-shape or multi-file work, inspect and giv
 - Self-review the full diff before requesting review: look for unintended files, secrets, generated output, missing tests, acceptance gaps and unclear changes. Fix what you find. This is preparation, not the independent review.
 - Stage only intended files and confirm the staged diff. Never commit `.env`, credentials, real child data, personal data or build output.
 
-Brand-new code must arrive with its real checks. The first code-scaffold PR must add project commands, update README/AGENTS/RUNBOOK, and add a CI workflow that runs the same gates (formatting, lint, tests, build, database test where applicable). Until then, documentation and configuration changes are verified with static checks and no app command is claimed to exist.
+New behaviour arrives with its tests and, where applicable, database integration tests. The foundation already added the real project commands, CI workflow and required check names; update README, AGENTS and RUNBOOK whenever a command or check changes. Do not claim a command exists unless its exact form is recorded there and has run.
 
 ## 3. Pull request
 
@@ -91,7 +91,7 @@ Any new commit after a review invalidates that verdict for merge. A **new** fres
 
 DSH squash-merges **without a separate per-PR approval** only when all of these are true:
 
-- required checks are green on the exact reviewed head (or, before CI exists, the relevant documented checks and static checks have been run and reported);
+- required checks are green on the exact reviewed head;
 - the latest independent review of that exact head is `clean`, with no unresolved blocker or should-fix;
 - the branch includes the latest `main`, and any conflict resolution has been verified and reviewed;
 - the diff contains only intended changes, the PR description is accurate, and there are no secrets or real child data;
@@ -103,7 +103,7 @@ If any gate fails, do not merge. Report what failed and what happens next. Roll 
 
 ## Enforcement
 
-The repository is public on GitHub Free. An active repository ruleset targets the default branch `main` and has no bypass actors. It requires a pull request before merging (zero required GitHub approvals because there is one account, stale-review dismissal on push, review-thread resolution, squash-only merges), requires linear history, blocks deletion, and blocks non-fast-forward/force pushes. Required status checks are added to the ruleset with the first real CI jobs; no placeholder check name is invented.
+The repository is public on GitHub Free. An active repository ruleset targets the default branch `main` and has no bypass actors. It requires a pull request before merging (zero required GitHub approvals because there is one account, stale-review dismissal on push, review-thread resolution, squash-only merges), requires linear history, blocks deletion, and blocks non-fast-forward/force pushes. Its required status checks track the real CI jobs as they are added; no placeholder check name is invented.
 
 Local hooks are a fast backstop for this checkout:
 
@@ -113,8 +113,8 @@ Local hooks are a fast backstop for this checkout:
 
 GitHub cannot verify that a review came from a fresh subagent. That gate is enforced by this policy, the skills, the PR template and the recorded review, not by GitHub's approval count. If the repository becomes private again, the ruleset is lost on the free plan: stop and report rather than silently falling back to local-only enforcement.
 
-## Verification, CI and security when code arrives
+## Verification, CI and security
 
-- Prefer one documented set of real project checks locally and in CI. The first code PR adds the CI workflow and the required check names to the ruleset; update RUNBOOK and README with what actually works. No fake placeholder workflow is added now.
+- Prefer one documented set of real project checks locally and in CI. Update RUNBOOK and README with what actually works, and add a real job's name to the ruleset once that job exists. No fake placeholder workflow or check is added.
 - CI runs on pull requests and should run on `main` after merge. Give `GITHUB_TOKEN` read-only default permissions and request only what a job needs. Pin third-party Actions to immutable commit SHAs; never expose secrets to untrusted pull-request code.
 - The repository is public: never put secrets, real child data, production credentials or unnecessary personal data in commits, PRs, issues or logs. Production data lives in the configured services, never in Git. New dependencies need a stated reason and free-tier/cost check, and their lockfiles are reviewed like code. Dependabot alerts and security updates, secret scanning and push protection are enabled. Secret-scanning non-provider patterns and validity checks remained disabled on the current plan on 2026-12-21; do not rely on them.

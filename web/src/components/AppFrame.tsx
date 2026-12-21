@@ -1,0 +1,67 @@
+import type { ReactNode } from 'react'
+
+import type { Copy } from '../i18n'
+import type { Language } from '../types'
+import { Brand } from './Brand'
+import { LanguageSwitch } from './LanguageSwitch'
+
+interface AppFrameProps {
+  copy: Copy
+  language: Language
+  canSwitchLanguage: boolean
+  languagePending: boolean
+  onLanguageChange: (language: Language) => void
+  onSignOut: () => void
+  signingOut: boolean
+  logoutError: boolean
+  children: ReactNode
+}
+
+export function AppFrame({
+  copy,
+  language,
+  canSwitchLanguage,
+  languagePending,
+  onLanguageChange,
+  onSignOut,
+  signingOut,
+  logoutError,
+  children,
+}: AppFrameProps) {
+  return (
+    <div className="app-shell">
+      <a className="skip-link" href="#main">
+        {copy.common.skipToContent}
+      </a>
+      <header className="topbar">
+        <Brand />
+        <div className="topbar-actions">
+          {canSwitchLanguage && (
+            <LanguageSwitch
+              language={language}
+              label={copy.common.language}
+              onChange={onLanguageChange}
+              disabled={languagePending}
+            />
+          )}
+          <button
+            className="text-button"
+            type="button"
+            onClick={onSignOut}
+            disabled={signingOut}
+          >
+            {signingOut ? copy.common.loading : copy.common.signOut}
+          </button>
+        </div>
+      </header>
+      {logoutError && (
+        <p className="shell-alert" role="alert">
+          {copy.common.logoutFailed}
+        </p>
+      )}
+      <main id="main" className="page">
+        {children}
+      </main>
+    </div>
+  )
+}

@@ -1,6 +1,6 @@
 # Skill Trail — operator runbook
 
-> **Version 4.5 · 2026-12-21.** This file is the procedure to follow. The reasoning, DSH working habits and optional Rust-familiarity approach are in [`docs/WORKING-AGREEMENT.md`](docs/WORKING-AGREEMENT.md). The binding delivery workflow is in [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md). The already-completed hosting spike and its raw evidence are in [`spikes/cloud-run-neon/RESULTS.md`](spikes/cloud-run-neon/RESULTS.md).
+> **Version 4.6 · 2026-12-21.** This file is the procedure to follow. The reasoning, DSH working habits and optional Rust-familiarity approach are in [`docs/WORKING-AGREEMENT.md`](docs/WORKING-AGREEMENT.md). The binding delivery workflow is in [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md). The already-completed hosting spike and its raw evidence are in [`spikes/cloud-run-neon/RESULTS.md`](spikes/cloud-run-neon/RESULTS.md).
 >
 > **Production Google account:** production must use a **different Google account** from the disposable spike. The spike's resources are gone, its CLI login was revoked, and nothing from its account, project, billing account or credentials should be reused. Enter the new account and billing ID only in your local terminal — never in this file or Git.
 >
@@ -8,7 +8,7 @@
 >
 > **Git and GitHub:** every change after the workflow setup commit goes through a short-lived feature branch, pull request, independent fresh-context subagent review and automatic finding resolution. DSH handles the mechanics and squash-merges once required checks and the latest review are clean; you are notified and can ask to hold a change. You still decide product/scope changes and deployment. The repository is public, and a GitHub ruleset plus local hooks protect `main`. Never force-push; see §3.4 and [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 >
-> **Where we are:** the public GitHub repository `divanchyshyn/skill-trail` is cloned at `D:\Repositories\skill-trail`. The bootstrap documentation and agent-first delivery workflow are committed and pushed to `main`; §2 is complete, with the `main` ruleset and local hooks in place. The hosting spike is done and cleaned up. `docs/PRODUCT.md` is written and accepted as the first-version product definition. §3 is in progress: the local foundation is in place (frontend dev server, API, local Postgres, check commands and CI), while the private reading loop and its acceptance checks are still to be delivered. No production Google Cloud project, production Neon project or production DNS record exists yet. Work through §§3–7 in order; §3 and §§4–6 each have a finish check.
+> **Where we are:** the public GitHub repository `divanchyshyn/skill-trail` is cloned at `D:\Repositories\skill-trail`. The bootstrap documentation and agent-first delivery workflow are committed and pushed to `main`; §2 is complete, with the `main` ruleset and local hooks in place. The hosting spike is done and cleaned up. `docs/PRODUCT.md` is written and accepted as the first-version product definition. §3 is in progress: the local first reading loop is implemented and its checks are being verified. The user's visual review and §3 sign-off are still required. No production Google Cloud project, production Neon project or production DNS record exists yet. Work through §§3–7 in order; §3 and §§4–6 each have a finish check.
 
 This runbook is written for Windows PowerShell and assumes the working folder is the current checkout, `D:\Repositories\skill-trail`.
 
@@ -24,7 +24,7 @@ This runbook is written for Windows PowerShell and assumes the working folder is
 
 ## 1. Product definition — completed
 
-**Completed 2026-12-21.** The product interview is recorded in [`docs/PRODUCT.md`](docs/PRODUCT.md). That file is the product agreement; the open points in its §6 remain open. Do not repeat this stage. The prompt below is retained only as the record of how the definition was produced.
+**Completed 2026-12-21.** The product interview is recorded in [`docs/PRODUCT.md`](docs/PRODUCT.md). That file is the product agreement; §6 records the first-slice choices already resolved and the points that remain open. Do not repeat this stage or settle the remaining open points without the user. The prompt below is retained only as the record of how the definition was produced.
 
 ```text
 We are defining Skill Trail, not implementing it yet.
@@ -81,7 +81,7 @@ Do not edit RUNBOOK.md unless a statement is factually wrong. Report files creat
 
 DSH confirmed `gh` was authenticated as the intended account, inspected the files for secrets and unintended content, staged only the bootstrap files and checked the staged diff. It then committed and pushed `main` to `origin` with upstream tracking, and verified the remote commit and clean working tree.
 
-**Main is now protected.** On 2026-12-21 the repository was made public, which makes GitHub Free repository rulesets available. DSH configured and verified the active `main` ruleset: a pull request is required with squash-only merges and linear history, review threads must be resolved, force pushes and deletion are blocked, and there are no bypass actors. Local hooks are a second, local-only backstop. The workflow setup commit was the final direct change to `main`; the full contract is [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) and §3.4. Required CI check names will be added to the ruleset only when the first real CI jobs exist. Secret scanning, push protection, Dependabot alerts and security updates are enabled; non-provider patterns and validity checks remained disabled on the current plan.
+**Main is now protected.** On 2026-12-21 the repository was made public, which makes GitHub Free repository rulesets available. DSH configured and verified the active `main` ruleset: a pull request is required with squash-only merges and linear history, review threads must be resolved, force pushes and deletion are blocked, and there are no bypass actors. Local hooks are a second, local-only backstop. The workflow setup commit was the final direct change to `main`; the full contract is [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) and §3.4. The first real CI jobs now exist and the active ruleset requires their names: `api`, `web`, `image` and `browser`. Secret scanning, push protection, Dependabot alerts and security updates are enabled; non-provider patterns and validity checks remained disabled on the current plan.
 
 **Done when:** `origin/main` contains the bootstrap files, local `main` tracks it, the working tree is clean, and `main` protection is active and verified. Met on 2026-12-21. No app code or cloud resource exists yet.
 
@@ -131,7 +131,7 @@ Do not weaken host security or substitute host Cargo builds.
 4. DSH resolves findings automatically: it verifies every finding, fixes valid blockers and should-fix findings with tests, records every disposition in the PR, reruns checks, pushes and gets a new fresh-context review of the new head. A push invalidates the old verdict. Stop for product/scope/risk decisions; after three review rounds escalate remaining blockers to the user. If fresh review is unavailable, do not merge.
 5. With required checks green and the latest review of the current head clean, and with the branch including current `main`, DSH squash-merges without a separate per-PR approval, deletes the branch, updates local `main`, verifies the merge and reports the PR, review, checks and merge commit. The user can ask to hold any change. Roll back through a revert PR. Deployment needs its own explicit request and the production gate.
 
-The repository is public. GitHub's active `main` ruleset has no bypass actors and requires a PR with squash-only merges and linear history, requires review-thread resolution, and blocks force pushes and deletions. Required CI checks will be added to the ruleset when the first real jobs exist. Local `pre-commit` and `pre-push` hooks block commits and pushes to `main` and non-fast-forward pushes from this checkout (`core.hooksPath=.githooks`). Never bypass hooks or the ruleset. Full detail, including review rounds and security settings, is in [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
+The repository is public. GitHub's active `main` ruleset has no bypass actors and requires a PR with squash-only merges and linear history, requires review-thread resolution, and blocks force pushes and deletions. It requires the real checks `api`, `web`, `image` and `browser`. Local `pre-commit` and `pre-push` hooks block commits and pushes to `main` and non-fast-forward pushes from this checkout (`core.hooksPath=.githooks`). Never bypass hooks or the ruleset. Full detail, including review rounds and security settings, is in [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 
 **Done when:** every item in §3.2 is checked and the slice is merged into `main`. Do not provision production merely to discover local build problems.
 
@@ -268,7 +268,7 @@ Remove-Variable dbUrl
    Write-Output $image
    ```
 
-2. Pass the migration gate before the first deploy. If the app has schema-dependent code, run its documented migration command against the production database. **Do not invent a migration command.** If none is recorded, stop and deploy only code that does not depend on a schema. Record the real command in `AGENTS.md`/README with the scaffold. Migrations and backups are a release gate.
+2. Pass the migration gate before the first deploy. The app's schema command is `skill-trail migrate`, documented in [README.md](README.md); the server does not migrate on startup. The production execution path for that command has not yet been established. Establish and record that operator procedure before deploying schema-dependent code; **do not invent a migration command**. Migrations and backups are a release gate.
 
 3. Deploy:
 
@@ -279,7 +279,7 @@ Remove-Variable dbUrl
      --cpu=1 --memory=512Mi --concurrency=20 --min-instances=0 --max-instances=1 --timeout=60 `
      --service-account=$runtimeSa `
      --set-secrets='DATABASE_URL=skill-trail-database-url:latest' `
-     --set-env-vars='RUST_LOG=info' --quiet
+     --set-env-vars="PUBLIC_ORIGIN=https://$env:ST_DOMAIN,RUST_LOG=info" --quiet
 
    $serviceUrl = (& $gcloud run services describe $env:ST_SERVICE --region=$env:ST_GCP_REGION `
      --project=$env:ST_GCP_PROJECT --format='value(status.url)' | Select-Object -Last 1).Trim()
@@ -367,7 +367,7 @@ Commands in this section use `$gcloud`, `$env:ST_*`, `$runtimeSa` and `$serviceU
 ### Change loop
 
 1. Start a fresh DSH session and describe one bounded outcome, acceptance criteria and non-goals (use the prompts in §8). DSH follows [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) and §3.4: branch, PR, fresh-context independent review, automatic finding fixes and re-review, then squash merge when the gates are clean. You may review the PR; say so if you want it held.
-2. Keep `main` deployable by the §5 procedure. The first code scaffold adds CI; once real checks exist, add their names as required checks in the `main` ruleset and record the exact commands here.
+2. Keep `main` deployable by the §5 procedure. CI is in place and the active `main` ruleset requires `api`, `web`, `image` and `browser`; keep these names and the exact recorded commands in step with the real jobs.
 3. To release a merged change, explicitly request deployment and work through §5. Record the deployed commit and revision. Merging never deploys automatically.
 4. Revert a bad change through a revert PR; never push directly to `main` or force-push. Keep migrations backward-compatible with the previous running revision; restore a bad migration from a Neon snapshot, branch or manual dump, never by editing applied migration history.
 
