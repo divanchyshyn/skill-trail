@@ -1,3 +1,5 @@
+mod common;
+
 use std::{
     fs,
     path::PathBuf,
@@ -5,14 +7,14 @@ use std::{
 };
 
 use axum::{
-    Router,
     body::Body,
-    http::{Request, StatusCode, header::CONTENT_TYPE},
+    http::{Method, Request, StatusCode, header::CONTENT_TYPE},
     response::Response,
 };
+use common::{TestClock, api_with_origin, json_body, test_app};
 use http_body_util::BodyExt;
-use serde_json::{Value, json};
-use skill_trail::app;
+use serde_json::json;
+use skill_trail::{api::app, state::AppState};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use tower::ServiceExt;
 
@@ -26,22 +28,17 @@ async fn test_pool() -> PgPool {
         .expect("connect to the local test database")
 }
 
-async fn get(app: &Router, uri: &str) -> Response {
+async fn get(app: &axum::Router, uri: &str) -> Response {
     app.clone()
         .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
         .await
         .unwrap()
 }
 
-async fn json_body(response: Response) -> Value {
-    let body = response.into_body().collect().await.unwrap().to_bytes();
-    serde_json::from_slice(&body).unwrap()
-}
-
 #[tokio::test]
 async fn health_reports_the_real_database_as_up() {
-    let pool = test_pool().await;
-    let response = get(&app(pool, None), "/api/health").await;
+    let app = test_app(test_pool().await, TestClock::default_test());
+    let response = get(&app, "/api/health").await;
 
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(json_body(response).await, json!({"ok": true, "db": "up"}));
@@ -50,7 +47,13 @@ async fn health_reports_the_real_database_as_up() {
 #[tokio::test]
 async fn health_reports_a_closed_database_as_down() {
     let pool = test_pool().await;
-    let app = app(pool.clone(), None);
+    let state = AppState::with_clock(
+        pool.clone(),
+        common::ORIGIN,
+        false,
+        TestClock::default_test(),
+    );
+    let app = app(state, None);
     pool.close().await;
 
     let response = get(&app, "/api/health").await;
@@ -65,7 +68,13 @@ async fn health_reports_a_closed_database_as_down() {
 #[tokio::test]
 async fn unknown_api_routes_are_never_the_frontend_fallback() {
     let fixture = StaticFixture::new();
-    let app = app(test_pool().await, Some(fixture.path()));
+    let state = AppState::with_clock(
+        test_pool().await,
+        common::ORIGIN,
+        false,
+        TestClock::default_test(),
+    );
+    let app = app(state, Some(fixture.path()));
 
     for uri in [
         "/api",
@@ -92,11 +101,19 @@ async fn unknown_api_routes_are_never_the_frontend_fallback() {
 #[tokio::test]
 async fn spa_pages_succeed_while_missing_assets_stay_not_found() {
     let fixture = StaticFixture::new();
-    let app = app(test_pool().await, Some(fixture.path()));
+    let state = AppState::with_clock(
+        test_pool().await,
+        common::ORIGIN,
+        false,
+        TestClock::default_test(),
+    );
+    let app = app(state, Some(fixture.path()));
 
     for uri in ["/", "/some/deep/link"] {
         let response = get(&app, uri).await;
         assert_eq!(response.status(), StatusCode::OK, "{uri}");
+        let headers = response.headers().clone();
+        assert!(headers.contains_key("content-security-policy"));
         let body = response.into_body().collect().await.unwrap().to_bytes();
         assert!(
             String::from_utf8_lossy(&body).contains("index-marker"),
@@ -111,6 +128,17 @@ async fn spa_pages_succeed_while_missing_assets_stay_not_found() {
 
     let missing = get(&app, "/assets/missing.js").await;
     assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn unsafe_api_requests_need_the_configured_origin() {
+    let app = test_app(test_pool().await, TestClock::default_test());
+    let response = api_with_origin(&app, Method::POST, "/api/auth/logout", None, None, None).await;
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(
+        json_body(response).await["error"]["code"],
+        "forbidden_origin"
+    );
 }
 
 struct StaticFixture {

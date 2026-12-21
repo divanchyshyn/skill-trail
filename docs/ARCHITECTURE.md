@@ -1,0 +1,71 @@
+# Architecture — first reading loop
+
+> Local slice · 2026-12-21. This records the implementation choices behind the first vertical slice in [`PRODUCT.md`](PRODUCT.md) §5. It is not a production deployment plan.
+
+## Shape
+
+- `api/` is one Rust/Axum service. It owns sessions, authorisation, all database writes and every progress calculation. SQLx talks to PostgreSQL; migrations are in `api/migrations/`.
+- `web/` is React + TypeScript + Vite. It has no state library, router, CSS framework or chart library. The progress chart is an inline SVG, paired with the readable reading list.
+- During local development `compose.yaml` runs Postgres, the API and the Vite dev server. Vite proxies `/api` to the API; the browser sees one origin. The release image builds `web/` and `api/` and the same Rust service serves the built frontend and `/api/*`. A missing client route returns `index.html` with 200; unknown API paths are JSON 404; missing `/assets/*` files are 404.
+- Configuration is environment-driven: `DATABASE_URL` (required), `PUBLIC_ORIGIN` (required), `COOKIE_SECURE` (default true), `BIND_ADDR` (default `127.0.0.1:8080`), `STATIC_DIR` (optional) and `RUST_LOG`. `.env.example` is local and non-secret. The server does not migrate at startup.
+
+## Data
+
+The first migration creates only the tables this slice uses:
+
+- `accounts`: role (`adult` or `child`) is the primary key, so there can be at most one of each. It stores a display name, Argon2id password hash, creation time and a nullable language. Only the child has a language (`nb` default, `en` option); the adult is English-only.
+- `sessions`: a SHA-256 hash of an opaque 256-bit session token is the key, with the account role and expiry (30 days). The raw token exists only in the browser's `HttpOnly`, `SameSite=Lax` cookie. `Secure` is on unless local configuration explicitly turns it off. Logout, expiry and password reset remove sessions.
+- `books`: identity, trimmed title, creation time. A case-insensitive unique index prevents indistinguishable duplicate titles. No author, level, length or other metadata is stored.
+- `reading_records`: identity, book reference, activity date, positive whole pages, positive active seconds and creation time. Activity is date-only; creation time is only audit data. There are no writing, finished-book, edit or deletion tables in this slice.
+
+The database repeats the important constraints: role/language shape, non-empty trimmed names and titles, positive pages and seconds, unique book titles and a book foreign key. Each save is one statement/transaction; a rejected request leaves no partial record.
+
+## Access and security
+
+- The sign-in gate offers Grown-up or Child and a password; there are no usernames or email addresses. Accounts are created only by the operator command. That command refuses to overwrite an existing setup, hashes both passwords with Argon2id and gives a new child the language `nb`. An operator can reset a single password; this revokes that account's sessions. There is no public signup or self-service recovery route.
+- Passwords are never stored or logged in clear. Password verification runs out of the async executor with bounded concurrency. Five failed attempts for a role trigger a short, process-local backoff (HTTP 429 with `Retry-After`); successful login clears it. The throttle is not a distributed rate limiter.
+- Role comes from the authenticated session, never from request data. All data routes require a session. Child access to books and progress is read-only; the only mutation a child can make is their own language. The adult can create books and readings. This slice exposes no edit or delete route for either role.
+- Cookie-authenticated mutations are JSON and must carry the configured `Origin`; there is no CORS allowance. Successful login creates a fresh random session. Responses carrying API data are `Cache-Control: no-store`. The built page has a same-origin CSP, frame denial, nosniff and a no-referrer policy. Public assets, fonts and scripts are local; there is no analytics or audio.
+- The in-memory per-process throttle, lack of a job for periodic expired-session cleanup and single-instance assumptions are acceptable limits for this local slice, not a production security claim.
+
+## API
+
+All JSON fields are camelCase and dates are `YYYY-MM-DD`.
+
+| Method and path | Who | Purpose |
+| --- | --- | --- |
+| `GET /api/health` | public | `SELECT 1` database check; 503 reports database down |
+| `POST /api/auth/login` | public gate | `{role, password}` → account; sets the session cookie |
+| `POST /api/auth/logout` | session if present | deletes any matching session and clears the cookie |
+| `GET /api/auth/me` | either role | current role, display name and child language |
+| `PATCH /api/me/language` | child only | `{language: "nb" | "en"}`; saves the profile preference |
+| `GET /api/books` | either role | all books ordered by id |
+| `POST /api/books` | adult only | `{title}` → 201 book; duplicate title is 409 |
+| `POST /api/readings` | adult only | `{bookId, activityDate, pages, activeSeconds}` → 201 reading; manual and stopwatch saves use this same route |
+| `GET /api/progress` | either role | `{today, summary, readings}` for the shared view |
+
+Errors have `{error: {code, message}}`: 401 without a valid session or with a bad password, 403 for the wrong role or untrusted origin, 404 for unknown API paths or books, 409 for duplicate titles, 422 for invalid input and 429 for the login backoff. Unknown fields are rejected. Malformed JSON, fractional pages, zero/negative counts, unknown books and future dates cannot create records. No response includes a password, session token or connection string.
+
+## Reading and progress rules
+
+- The server computes progress; the browser only formats it. The summary is total active seconds, total whole pages, overall seconds per page (total seconds ÷ total pages, absent when there are no pages) and current streak. Each reading also carries its own seconds ÷ pages. Per-session ratios are never averaged.
+- Presentation rounds to the nearest whole second and formats minutes:seconds, with minutes allowed above 59. For example 10:00 for one page and 8:00 for two pages combine to 18:00, 3 pages and 6:00 per page, not 7:00.
+- Europe/Oslo decides the calendar day. A current streak counts consecutive distinct reading dates ending today, or yesterday when today has no reading yet. Once the latest reading is older than yesterday the current streak is zero. A gap breaks it; inserting the missing historical date can join the runs. Multiple readings on one date count once. Future dates are rejected. Clock injection makes midnight and date logic testable.
+- The trend shows each reading's seconds per page in date order with a note that a lower value means faster recorded reading, not a test score. There is no leaderboard, grade, level or combined score.
+
+## Stopwatch and interface
+
+- The stopwatch is adult-only and lives only in page memory. Start, pause, resume and stop are explicit; active time accumulates wall-clock spans, so throttled background tabs do not lose time and device sleep while the page stays open counts. Pause excludes its time. Displayed seconds truncate the sub-second remainder.
+- Stopping only opens a confirmation form with editable minutes, seconds, whole pages, book and date. Confirm sends exactly those values to the shared readings endpoint. Cancel discards the timer and saves nothing. A successful save resets it. An unfinished timer warns with `beforeunload` and is discarded on reload or close; browsers may suppress that warning.
+- The gate and child view have complete Bokmål and American English dictionaries with the same shape. Norwegian is the default for a new child; the server profile is authoritative after sign-in. Switching changes the whole child view at once without bilingual labels, and survives reload and a later sign-in. Language names on the switch are autonyms. Adults always receive English and no language switch.
+- The adult can add books, add manual readings, use the stopwatch and see the same progress as the child. The child sees only progress, the language switch and sign-out. The visual direction uses a warm paper ground, deep green and restrained terracotta, editorial serif headings and readable native controls rather than mascots or game rewards.
+- Layouts are single-column at 360 CSS px, expand the summary to four columns and the chart/list and entry panels to two columns on wider screens, and have no horizontal page scroll. Native labels, alert/status announcements, visible focus and 44px touch targets are checked. Visual character is reviewed by the adult; screenshots use synthetic data.
+
+## Verification
+
+- Rust unit tests cover aggregate arithmetic, rounding inputs, Oslo midnight, streak endings, duplicates, gaps and historical joins. Integration tests use a fresh PostgreSQL database per test (`sqlx::test`) and cover migrations, sign-in, session expiry, password reset, the login throttle, origin checks, role boundaries, validation, persistence, sharing, and progress after a new sign-in.
+- Frontend tests cover formatting, the stopwatch state machine (including pause exclusion and confirmation), dictionaries, child read-only rendering, the gate and language persistence. Playwright runs the full serial acceptance flow and the complete path at 360, 768 and 1280 px on an isolated Compose project with synthetic accounts. CI runs the API, web, image and browser jobs.
+
+## Deliberate limits
+
+Real family history still waits: export and deletion safeguards from the product definition are not implemented. Writing, finished books, milestone recognition, editing records and production hosting/deployment are outside this slice. No third-party analytics or remote assets are used. The historical cloud-run/Neon spike remains evidence, not this application's infrastructure.

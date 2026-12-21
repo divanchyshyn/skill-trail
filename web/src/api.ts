@@ -1,0 +1,68 @@
+import type { Account, Book, Language, NewReading, Progress, Reading, Role } from './types'
+
+export class ApiError extends Error {
+  readonly status: number
+  readonly code: string
+
+  constructor(status: number, code: string, message: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.code = code
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers)
+  if (init.body !== undefined) {
+    headers.set('Content-Type', 'application/json')
+  }
+  const response = await fetch(path, {
+    ...init,
+    headers,
+    credentials: 'same-origin',
+  })
+  if (!response.ok) {
+    let code = 'request_failed'
+    let message = 'The request failed.'
+    try {
+      const body = (await response.json()) as { error?: { code?: string; message?: string } }
+      if (body.error?.code) code = body.error.code
+      if (body.error?.message) message = body.error.message
+    } catch {
+      // A proxy or network failure may not return JSON. Keep the generic message.
+    }
+    throw new ApiError(response.status, code, message)
+  }
+  if (response.status === 204) {
+    return undefined as T
+  }
+  return (await response.json()) as T
+}
+
+export const api = {
+  me: () => request<Account>('/api/auth/me'),
+  login: (role: Role, password: string) =>
+    request<Account>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ role, password }),
+    }),
+  logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
+  setLanguage: (language: Language) =>
+    request<Account>('/api/me/language', {
+      method: 'PATCH',
+      body: JSON.stringify({ language }),
+    }),
+  books: () => request<Book[]>('/api/books'),
+  addBook: (title: string) =>
+    request<Book>('/api/books', {
+      method: 'POST',
+      body: JSON.stringify({ title }),
+    }),
+  addReading: (reading: NewReading) =>
+    request<Reading>('/api/readings', {
+      method: 'POST',
+      body: JSON.stringify(reading),
+    }),
+  progress: () => request<Progress>('/api/progress'),
+}

@@ -1,29 +1,62 @@
-use std::env;
-use std::path::PathBuf;
+use std::{env, path::PathBuf};
 
 #[derive(Clone)]
 pub struct Config {
     pub bind_addr: String,
     pub database_url: String,
     pub static_dir: Option<PathBuf>,
+    pub public_origin: String,
+    pub cookie_secure: bool,
+}
+
+pub fn database_url_from_env() -> Result<String, String> {
+    env::var("DATABASE_URL")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| "DATABASE_URL is required".to_string())
+}
+
+fn cookie_secure_from_env() -> Result<bool, String> {
+    match env::var("COOKIE_SECURE") {
+        Ok(value) if value.eq_ignore_ascii_case("true") => Ok(true),
+        Ok(value) if value.eq_ignore_ascii_case("false") => Ok(false),
+        Ok(_) => Err("COOKIE_SECURE must be true or false".to_string()),
+        Err(_) => Ok(true),
+    }
 }
 
 impl Config {
     pub fn from_env() -> Result<Self, String> {
-        let database_url = env::var("DATABASE_URL")
-            .ok()
-            .filter(|value| !value.trim().is_empty())
-            .ok_or_else(|| "DATABASE_URL is required".to_string())?;
+        let database_url = database_url_from_env()?;
         let bind_addr = env::var("BIND_ADDR").unwrap_or_else(|_| "127.0.0.1:8080".to_string());
         let static_dir = env::var("STATIC_DIR")
             .ok()
             .filter(|value| !value.trim().is_empty())
             .map(PathBuf::from);
+        let public_origin = env::var("PUBLIC_ORIGIN")
+            .ok()
+            .filter(|value| !value.trim().is_empty())
+            .ok_or_else(|| "PUBLIC_ORIGIN is required".to_string())?
+            .trim_end_matches('/')
+            .to_string();
+        let parsed: axum::http::Uri = public_origin
+            .parse()
+            .map_err(|_| "PUBLIC_ORIGIN must be an http(s) origin".to_string())?;
+        if !matches!(parsed.scheme_str(), Some("http" | "https"))
+            || parsed.authority().is_none()
+            || parsed
+                .path_and_query()
+                .is_some_and(|path| path.as_str() != "/")
+        {
+            return Err("PUBLIC_ORIGIN must be an http(s) origin without a path".to_string());
+        }
 
         Ok(Self {
             bind_addr,
             database_url,
             static_dir,
+            public_origin,
+            cookie_secure: cookie_secure_from_env()?,
         })
     }
 }

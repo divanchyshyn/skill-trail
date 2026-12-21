@@ -1,0 +1,167 @@
+import { useEffect, useState } from 'react'
+
+import { formatDuration } from '../format'
+import type { Copy } from '../i18n'
+import {
+  IDLE_STOPWATCH,
+  cancelStopwatch,
+  elapsedMs,
+  elapsedWholeSeconds,
+  pauseStopwatch,
+  resumeStopwatch,
+  startStopwatch,
+  stopStopwatch,
+  type StopwatchState,
+} from '../stopwatch'
+import type { Book, NewReading } from '../types'
+import { ReadingFields } from './ReadingFields'
+
+interface StopwatchPanelProps {
+  copy: Copy
+  books: Book[]
+  today: string
+  onSubmit: (reading: NewReading) => Promise<void>
+  onUnauthorized: () => void
+}
+
+export function StopwatchPanel({
+  copy,
+  books,
+  today,
+  onSubmit,
+  onUnauthorized,
+}: StopwatchPanelProps) {
+  const [stopwatch, setStopwatch] = useState<StopwatchState>(IDLE_STOPWATCH)
+  const [now, setNow] = useState(() => Date.now())
+  const [notice, setNotice] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (stopwatch.phase !== 'running') return
+    const interval = window.setInterval(() => setNow(Date.now()), 250)
+    return () => window.clearInterval(interval)
+  }, [stopwatch.phase])
+
+  useEffect(() => {
+    if (stopwatch.phase === 'idle') return
+    const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warnBeforeLeaving)
+    return () => window.removeEventListener('beforeunload', warnBeforeLeaving)
+  }, [stopwatch.phase])
+
+  function begin() {
+    const at = Date.now()
+    setNow(at)
+    setNotice(null)
+    setStopwatch(startStopwatch(at))
+  }
+
+  function pause() {
+    const at = Date.now()
+    setNow(at)
+    setStopwatch((current) => pauseStopwatch(current, at))
+  }
+
+  function resume() {
+    const at = Date.now()
+    setNow(at)
+    setStopwatch((current) => resumeStopwatch(current, at))
+  }
+
+  function stop() {
+    const at = Date.now()
+    setNow(at)
+    setStopwatch((current) => stopStopwatch(current, at))
+  }
+
+  function cancel() {
+    setStopwatch(cancelStopwatch())
+    setNotice(null)
+  }
+
+  if (stopwatch.phase === 'confirming') {
+    return (
+      <article className="entry-card entry-card-confirm" aria-labelledby="stopwatch-confirm-title">
+        <h3 id="stopwatch-confirm-title">{copy.adult.confirmationTitle}</h3>
+        <p className="form-note">{copy.adult.confirmationIntro}</p>
+        <ReadingFields
+          uid="stopwatch-confirm"
+          copy={copy}
+          books={books}
+          today={today}
+          initialSeconds={elapsedWholeSeconds(stopwatch.accumulatedMs)}
+          submitLabel={copy.adult.confirmReading}
+          onSubmit={async (reading) => {
+            await onSubmit(reading)
+            setStopwatch(cancelStopwatch())
+            setNotice(copy.adult.readingSaved)
+          }}
+          onUnauthorized={onUnauthorized}
+          onCancel={cancel}
+          cancelLabel={copy.adult.cancel}
+        />
+      </article>
+    )
+  }
+
+  const activeSeconds = elapsedWholeSeconds(elapsedMs(stopwatch, now))
+
+  return (
+    <article className="entry-card" aria-labelledby="stopwatch-title">
+      <h3 id="stopwatch-title">{copy.adult.stopwatchTitle}</h3>
+      <p className="form-note">{copy.adult.stopwatchIntro}</p>
+
+      <div className="stopwatch-clock">
+        <span className="stopwatch-label">{copy.adult.activeTime}</span>
+        <output className="stopwatch-time" aria-label={copy.adult.activeTime}>
+          {formatDuration(activeSeconds)}
+        </output>
+      </div>
+
+      <div className="stopwatch-controls">
+        {stopwatch.phase === 'idle' && (
+          <button
+            className="button button-primary"
+            type="button"
+            onClick={begin}
+            disabled={books.length === 0}
+          >
+            {copy.adult.start}
+          </button>
+        )}
+        {stopwatch.phase === 'running' && (
+          <>
+            <button className="button button-secondary" type="button" onClick={pause}>
+              {copy.adult.pause}
+            </button>
+            <button className="button button-stop" type="button" onClick={stop}>
+              {copy.adult.stop}
+            </button>
+          </>
+        )}
+        {stopwatch.phase === 'paused' && (
+          <>
+            <button className="button button-primary" type="button" onClick={resume}>
+              {copy.adult.resume}
+            </button>
+            <button className="button button-stop" type="button" onClick={stop}>
+              {copy.adult.stop}
+            </button>
+          </>
+        )}
+      </div>
+
+      {books.length === 0 && <p className="form-note">{copy.adult.booksEmpty}</p>}
+      {stopwatch.phase !== 'idle' && (
+        <p className="form-note">{copy.adult.stopwatchLeaveHint}</p>
+      )}
+      {notice && (
+        <p className="form-success" role="status">
+          {notice}
+        </p>
+      )}
+    </article>
+  )
+}

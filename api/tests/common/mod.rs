@@ -1,0 +1,178 @@
+#![allow(dead_code)]
+
+use std::sync::{Arc, Mutex};
+
+use axum::{
+    Router,
+    body::Body,
+    http::{
+        HeaderValue, Method, Request,
+        header::{CONTENT_TYPE, COOKIE, ORIGIN as ORIGIN_HEADER, SET_COOKIE},
+    },
+    response::Response,
+};
+use chrono::{DateTime, TimeZone, Utc};
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use skill_trail::{
+    app, db,
+    state::{AppState, Clock},
+};
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+pub const ORIGIN: &str = "http://test.local";
+pub const ADULT_PASSWORD: &str = "adult-password-123";
+pub const CHILD_PASSWORD: &str = "child-password-123";
+pub const CHILD_NAME: &str = "Testleser";
+
+pub struct TestClock {
+    now: Mutex<DateTime<Utc>>,
+}
+
+impl TestClock {
+    pub fn new(now: DateTime<Utc>) -> Arc<Self> {
+        Arc::new(Self {
+            now: Mutex::new(now),
+        })
+    }
+
+    pub fn default_test() -> Arc<Self> {
+        Self::new(Utc.with_ymd_and_hms(2026, 12, 21, 12, 0, 0).unwrap())
+    }
+
+    pub fn set(&self, now: DateTime<Utc>) {
+        *self.now.lock().unwrap() = now;
+    }
+}
+
+impl Clock for TestClock {
+    fn now(&self) -> DateTime<Utc> {
+        *self.now.lock().unwrap()
+    }
+}
+
+pub fn test_app(pool: PgPool, clock: Arc<TestClock>) -> Router {
+    let state = AppState::with_clock(pool, ORIGIN, false, clock);
+    app(state, None)
+}
+
+pub async fn seed_accounts(pool: &PgPool) {
+    db::create_initial_accounts(pool, CHILD_NAME, ADULT_PASSWORD, CHILD_PASSWORD)
+        .await
+        .expect("create the test accounts");
+}
+
+pub async fn api(
+    app: &Router,
+    method: Method,
+    uri: &str,
+    body: Option<Value>,
+    cookie: Option<&str>,
+) -> Response {
+    let origin = matches!(
+        method,
+        Method::POST | Method::PUT | Method::PATCH | Method::DELETE
+    )
+    .then_some(ORIGIN);
+    api_with_origin(app, method, uri, body, cookie, origin).await
+}
+
+pub async fn api_with_origin(
+    app: &Router,
+    method: Method,
+    uri: &str,
+    body: Option<Value>,
+    cookie: Option<&str>,
+    origin: Option<&str>,
+) -> Response {
+    let mut request = Request::builder().method(method).uri(uri);
+    if let Some(origin) = origin {
+        request = request.header(ORIGIN_HEADER, HeaderValue::from_str(origin).unwrap());
+    }
+    if let Some(cookie) = cookie {
+        request = request.header(COOKIE, HeaderValue::from_str(cookie).unwrap());
+    }
+    let body = match body {
+        Some(body) => {
+            request = request.header(CONTENT_TYPE, "application/json");
+            Body::from(body.to_string())
+        }
+        None => Body::empty(),
+    };
+    app.clone()
+        .oneshot(request.body(body).unwrap())
+        .await
+        .unwrap()
+}
+
+pub fn cookie_from(response: &Response) -> Option<String> {
+    response
+        .headers()
+        .get(SET_COOKIE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(';').next())
+        .map(str::to_string)
+}
+
+pub async fn login(app: &Router, role: &str, password: &str) -> Option<String> {
+    let response = api(
+        app,
+        Method::POST,
+        "/api/auth/login",
+        Some(json!({"role": role, "password": password})),
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), 200, "{role} login should succeed");
+    Some(cookie_from(&response).expect("login must set a session cookie"))
+}
+
+pub async fn adult_cookie(app: &Router) -> String {
+    login(app, "adult", ADULT_PASSWORD).await.unwrap()
+}
+
+pub async fn child_cookie(app: &Router) -> String {
+    login(app, "child", CHILD_PASSWORD).await.unwrap()
+}
+
+pub async fn json_body(response: Response) -> Value {
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    serde_json::from_slice(&body).expect("response body is JSON")
+}
+
+pub async fn create_book(app: &Router, cookie: &str, title: &str) -> Value {
+    let response = api(
+        app,
+        Method::POST,
+        "/api/books",
+        Some(json!({"title": title})),
+        Some(cookie),
+    )
+    .await;
+    assert_eq!(response.status(), 201, "book should be created");
+    json_body(response).await
+}
+
+pub async fn create_reading(
+    app: &Router,
+    cookie: &str,
+    book_id: i64,
+    activity_date: &str,
+    pages: i32,
+    active_seconds: i32,
+) -> Response {
+    api(
+        app,
+        Method::POST,
+        "/api/readings",
+        Some(json!({
+            "bookId": book_id,
+            "activityDate": activity_date,
+            "pages": pages,
+            "activeSeconds": active_seconds,
+        })),
+        Some(cookie),
+    )
+    .await
+}

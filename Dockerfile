@@ -11,7 +11,8 @@ COPY api/ ./
 RUN cargo build --locked
 
 FROM rust-tools AS api-dev
-ENV BIND_ADDR=0.0.0.0:8080
+ENV BIND_ADDR=0.0.0.0:8080 \
+    PATH="/app/target/debug:${PATH}"
 EXPOSE 8080
 CMD ["/app/target/debug/skill-trail", "serve"]
 

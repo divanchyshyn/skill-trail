@@ -4,6 +4,8 @@ target/
 # Node / Vite dependencies and build output
 node_modules/
 dist/
+web/test-results/
+web/playwright-report/
 
 # Local environment and secrets
 .env
