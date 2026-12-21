@@ -11,6 +11,7 @@ interface AdultWorkspaceProps {
   copy: Copy
   progress: Progress
   books: Book[]
+  today: string
   onRefresh: () => Promise<void>
   onUnauthorized: () => void
   onStopwatchActiveChange: (active: boolean) => void
@@ -20,6 +21,7 @@ export function AdultWorkspace({
   copy,
   progress,
   books,
+  today,
   onRefresh,
   onUnauthorized,
   onStopwatchActiveChange,
@@ -134,7 +136,7 @@ export function AdultWorkspace({
               uid="manual"
               copy={copy}
               books={books}
-              today={progress.today}
+              today={today}
               initialSeconds={0}
               submitLabel={copy.adult.saveReading}
               onSubmit={saveReading}
@@ -145,7 +147,7 @@ export function AdultWorkspace({
           <StopwatchPanel
             copy={copy}
             books={books}
-            today={progress.today}
+            today={today}
             onSubmit={saveReading}
             onUnauthorized={onUnauthorized}
             onActiveChange={onStopwatchActiveChange}

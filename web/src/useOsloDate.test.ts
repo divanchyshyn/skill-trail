@@ -20,7 +20,7 @@ describe('Oslo calendar date', () => {
 
     expect(result.current).toBe('2026-12-21')
     act(() => {
-      vi.advanceTimersByTime(30_000)
+      vi.advanceTimersByTime(5_000)
     })
     expect(result.current).toBe('2026-12-22')
     unmount()

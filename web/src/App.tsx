@@ -289,6 +289,7 @@ export default function App() {
               copy={copy}
               progress={progress}
               books={books}
+              today={todayInOslo}
               onRefresh={refreshWorkspace}
               onUnauthorized={expireSession}
               onStopwatchActiveChange={handleStopwatchActiveChange}

@@ -81,6 +81,8 @@ describe('stopwatch panel', () => {
   })
 
   it('keeps the confirmation date captured when the stopwatch stopped', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-21T12:00:00Z'))
     const { rerender } = render(
       <StopwatchPanel
         copy={copyFor('en')}
@@ -108,6 +110,39 @@ describe('stopwatch panel', () => {
     )
     expect(screen.getByLabelText('Date')).toHaveValue('2026-12-21')
     expect(screen.getByLabelText('Date')).toHaveAttribute('max', '2026-12-22')
+  })
+
+  it('captures the actual Oslo date when stopped just after midnight', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-21T22:59:45Z'))
+    const { rerender } = render(
+      <StopwatchPanel
+        copy={copyFor('en')}
+        books={[{ id: 7, title: 'Månebok' }]}
+        today="2026-12-21"
+        onSubmit={vi.fn(async () => undefined)}
+        onUnauthorized={vi.fn()}
+        onActiveChange={vi.fn()}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }))
+    vi.setSystemTime(new Date('2026-12-21T23:00:10Z'))
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
+    expect(screen.getByLabelText('Date')).toHaveValue('2026-12-22')
+    expect(screen.getByLabelText('Date')).toHaveAttribute('max', '2026-12-22')
+
+    rerender(
+      <StopwatchPanel
+        copy={copyFor('en')}
+        books={[{ id: 7, title: 'Månebok' }]}
+        today="2026-12-22"
+        onSubmit={vi.fn(async () => undefined)}
+        onUnauthorized={vi.fn()}
+        onActiveChange={vi.fn()}
+      />,
+    )
+    expect(screen.getByLabelText('Date')).toHaveValue('2026-12-22')
   })
 
   it('locks confirmation controls while a save is in flight', async () => {

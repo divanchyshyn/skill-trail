@@ -15,6 +15,7 @@ import {
 } from '../stopwatch'
 import type { Book, NewReading } from '../types'
 import { ReadingFields } from './ReadingFields'
+import { osloDate } from '../useOsloDate'
 
 interface StopwatchPanelProps {
   copy: Copy
@@ -109,8 +110,9 @@ export function StopwatchPanel({
 
   function stop() {
     const at = Date.now()
+    const stoppedOn = osloDate(new Date(at))
     setNow(at)
-    setConfirmationDate(today)
+    setConfirmationDate(stoppedOn)
     setStopwatch((current) => stopStopwatch(current, at))
   }
 
@@ -130,7 +132,7 @@ export function StopwatchPanel({
           uid="stopwatch-confirm"
           copy={copy}
           books={books}
-          today={today}
+          today={confirmationDate > today ? confirmationDate : today}
           fixedDefaultDate={confirmationDate}
           initialSeconds={elapsedWholeSeconds(stopwatch.accumulatedMs)}
           submitLabel={copy.adult.confirmReading}

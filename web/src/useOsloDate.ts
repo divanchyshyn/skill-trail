@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react'
 
-const REFRESH_MS = 30_000
-
 export function osloDate(now: Date): string {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Europe/Oslo',
@@ -14,16 +12,40 @@ export function osloDate(now: Date): string {
   return `${part('year')}-${part('month')}-${part('day')}`
 }
 
+export function msUntilNextOsloDate(now: Date): number {
+  const current = osloDate(now)
+  const start = now.getTime()
+  let low = start
+  let high = start + 25 * 60 * 60 * 1000
+  while (high - low > 1_000) {
+    const middle = Math.floor((low + high) / 2)
+    if (osloDate(new Date(middle)) === current) low = middle
+    else high = middle
+  }
+  return Math.max(0, high - start)
+}
+
 /** Re-reads the Oslo calendar date while a page stays open across midnight. */
 export function useOsloDate(): string {
   const [date, setDate] = useState(() => osloDate(new Date()))
 
   useEffect(() => {
-    const update = () => {
+    let timer: number | undefined
+
+    function schedule() {
+      if (timer !== undefined) window.clearTimeout(timer)
+      const now = new Date()
+      const delay = Math.max(1_000, msUntilNextOsloDate(now) + 100)
+      timer = window.setTimeout(update, delay)
+    }
+
+    function update() {
       const next = osloDate(new Date())
       setDate((previous) => (previous === next ? previous : next))
+      schedule()
     }
-    const interval = window.setInterval(update, REFRESH_MS)
+
+    schedule()
     const onFocus = () => update()
     const onVisibility = () => {
       if (document.visibilityState === 'visible') update()
@@ -31,7 +53,7 @@ export function useOsloDate(): string {
     window.addEventListener('focus', onFocus)
     document.addEventListener('visibilitychange', onVisibility)
     return () => {
-      window.clearInterval(interval)
+      if (timer !== undefined) window.clearTimeout(timer)
       window.removeEventListener('focus', onFocus)
       document.removeEventListener('visibilitychange', onVisibility)
     }
