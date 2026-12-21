@@ -6,9 +6,9 @@ The first version is for one adult and one child, used in a browser on a phone, 
 
 ## Status
 
-**First reading loop complete; production foundation prepared — RUNBOOK §3 accepted and §4 completed 2026-12-21.** The local slice now has the private family gate, separate adult and child passwords, books, manual readings, the stopwatch and confirmation step, shared progress with the aggregate time-per-page calculation and reading streak, and the child's saved Bokmål/English choice. It was independently reviewed and merged after the required checks passed; the user accepted the rendered adult and child screens. It is not production-ready: no application has been deployed.
+**First reading loop complete; first production service deployed — RUNBOOK §§3–5 completed 2026-12-21.** The local slice now has the private family gate, separate adult and child passwords, books, manual readings, the stopwatch and confirmation step, shared progress with the aggregate time-per-page calculation and reading streak, and the child's saved Bokmål/English choice. It was independently reviewed and merged after the required checks passed; the user accepted the rendered adult and child screens. It is not production-ready: the app runs at a temporary `run.app` URL without a custom domain or accounts, and export and deletion safeguards do not exist yet.
 
-Writing records, finished books, milestone recognition, export and deletion are not in this slice. Use only synthetic local data: export and deletion safeguards do not exist yet. The production foundation from RUNBOOK §4 exists in European regions, but no application has been deployed, no DNS record has been added and no real child data is stored.
+Writing records, finished books, milestone recognition, export and deletion are not in this slice. Use only synthetic local data: export and deletion safeguards do not exist yet. The production service is deployed in the European regions as recorded in [docs/OPERATIONS.md](docs/OPERATIONS.md), but no custom domain mapping or DNS record has been added, no accounts exist and no real child data is stored.
 
 ## Run it locally
 
@@ -84,6 +84,7 @@ Every change goes through a short-lived feature branch, a pull request and self-
 - [RUNBOOK.md](RUNBOOK.md) — the operator procedures and current next steps.
 - [docs/PRODUCT.md](docs/PRODUCT.md) — the accepted first-version product definition: behaviour, rules, scope, non-goals, first slice and open decisions.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — the local slice's data model, access rules, API, calculation rules and stopwatch decisions.
+- [docs/OPERATIONS.md](docs/OPERATIONS.md) — dated production deployment records and verified service state.
 - [docs/WORKING-AGREEMENT.md](docs/WORKING-AGREEMENT.md) — working constraints, code ownership, how DSH is used and the optional Rust-familiarity approach.
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — the delivery contract: branches, PRs, independent fresh-context review for non-Markdown changes, the docs-only exception, automatic finding resolution, merge gates and CI.
 - [spikes/cloud-run-neon/RESULTS.md](spikes/cloud-run-neon/RESULTS.md) — what the disposable hosting spike proved, its raw evidence, limitations and cleanup. It used US regions and a different Google account; those are historical and must not be reused for production. Real child data must be hosted in Europe.

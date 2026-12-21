@@ -8,14 +8,14 @@
 >
 > **Git and GitHub:** every change after the workflow setup commit goes through a short-lived feature branch, pull request and self-review. A PR whose complete diff contains any non-Markdown file also gets independent fresh-context subagent review and automatic finding resolution; a Markdown-only documentation PR skips that review and may be finalized directly once required checks pass. DSH handles the mechanics and squash-merges at the applicable gate; you are notified and can ask to hold a change. You still decide product/scope changes and deployment. The repository is public, and a GitHub ruleset plus local hooks protect `main`. Never force-push; see §3.4 and [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 >
-> **Where we are:** the public GitHub repository `divanchyshyn/skill-trail` is cloned at `D:\Repositories\skill-trail`. The bootstrap documentation and agent-first delivery workflow are committed and pushed to `main`; §2 is complete, with the `main` ruleset and local hooks in place. The hosting spike is done and cleaned up. `docs/PRODUCT.md` is written and accepted as the first-version product definition. §3 is complete and accepted: the local first reading loop is merged, all required checks were green, and the user accepted its visual character on 2026-12-21. §4 is complete: the dedicated Google Cloud and Neon production foundation exists in the approved European regions, with no deployment, DNS record or real child data. The next action is §5, only after an explicit deployment request; work through §§5–7 in order.
+> **Where we are:** the public GitHub repository `divanchyshyn/skill-trail` is cloned at `D:\Repositories\skill-trail`. The bootstrap documentation and agent-first delivery workflow are committed and pushed to `main`; §2 is complete, with the `main` ruleset and local hooks in place. The hosting spike is done and cleaned up. `docs/PRODUCT.md` is written and accepted as the first-version product definition. §3 is complete and accepted: the local first reading loop is merged, all required checks were green, and the user accepted its visual character on 2026-12-21. §4 is complete: the dedicated Google Cloud and Neon production foundation exists in the approved European regions. §5 is complete and its deployment record is in [docs/OPERATIONS.md](docs/OPERATIONS.md): the service is reachable at its temporary `run.app` URL, with no custom domain, DNS record, account or real child data. The next action is §6, only after an explicit request; work through §§6–7 in order.
 
 This runbook is written for Windows PowerShell and assumes the working folder is the current checkout, `D:\Repositories\skill-trail`.
 
 ## 0. Before a DSH session
 
 - Start a **new** session for a new bounded task. Do not continue the long setup chat.
-- §4 is complete. The next action is §5, which needs the production account owner present and an explicit deployment request; use the production setup prompt in §8. Complete §5 before §6. The earlier bootstrap and build prompts remain as records.
+- §§4–5 are complete. The next action is §6, which needs the production account owner present and an explicit request; use the production setup prompt in §8. The service is not ready for real child data. The earlier bootstrap and build prompts remain as records.
 - The repository is durable memory; chat is not. Once the repo exists, DSH loads `AGENTS.md` automatically. Read it, `docs/DEVELOPMENT.md`, `docs/PRODUCT.md` and this runbook at the start of build work.
 - Tools that need a human input (Google sign-in, Neon login, a browser authorization step) belong to you. Never paste passwords, tokens, connection strings or authorization codes into chat. If a credential is printed by accident, rotate it.
 - DSH handles routine Git and GitHub mechanics end to end — branch, commit, push, PR, review where the diff requires it, finding fixes and gated squash merge (§3.4). Markdown-only PRs are finalized directly without reviewer dispatch. You are notified; you still decide product/scope/risk and deployment.
@@ -139,7 +139,7 @@ The repository is public. GitHub's active `main` ruleset has no bypass actors an
 
 ## 4. Prepare production — completed 2026-12-21
 
-**Completed 2026-12-21.** The dedicated Google Cloud project `skill-trail-prod` is active under the new production account, with billing linked, the required APIs enabled, a project-scoped 10 NOK budget alert, Artifact Registry repository `skill-trail`, and runtime service account `skill-trail-run` with no user-managed key. The Neon project `Skill Trail` is on the Free plan in `aws-eu-central-1` and has the database `skill_trail`. Secret Manager holds `skill-trail-database-url` with user-managed replication only in `europe-north1`; the runtime service account is its only secret-level accessor. No application image, Cloud Run service, domain mapping, DNS record, migration or real child data was created. §5 has not started.
+**Completed 2026-12-21.** The dedicated Google Cloud project `skill-trail-prod` is active under the new production account, with billing linked, the required APIs enabled, a project-scoped 10 NOK budget alert, Artifact Registry repository `skill-trail`, and runtime service account `skill-trail-run` with no user-managed key. The Neon project `Skill Trail` is on the Free plan in `aws-eu-central-1` and has the database `skill_trail`. Secret Manager holds `skill-trail-database-url` with user-managed replication only in `europe-north1`; the runtime service account is its only secret-level accessor. No application image, Cloud Run service, domain mapping, DNS record, migration or real child data was created. §5 had not started at that checkpoint.
 
 The rest of this section records the procedure used. Keep the user present for sign-in prompts. Before every create, check whether the resource already exists; if it does, stop and inspect rather than repeating the step. Never reuse the spike's Google account, project, billing identity, credentials or US resources.
 
@@ -271,7 +271,11 @@ After the secret exists, grant access with the following. It uses metadata only 
 
 **Done when:** the project is `ACTIVE` under the new account, the APIs are enabled, the budget alert is visible, the Artifact Registry repository and runtime service account exist with no JSON key, the Neon project is in Frankfurt, the database URL is stored in Secret Manager with access for the runtime account and replication confined to Europe, and no real child data has been loaded.
 
-## 5. Deploy the app manually — not started
+## 5. Deploy the app manually — completed 2026-12-21
+
+**Completed 2026-12-21.** The migration gate passed before the first deploy, and the service is live at its temporary `run.app` URL with the database up. The deployed commit, image, migration execution, revision, limits and checks are in [docs/OPERATIONS.md](docs/OPERATIONS.md). No custom domain, DNS record, account or real child data exists; §6 has not started.
+
+The rest of this section records the procedure used.
 
 **Do this only after §3 and §4 are complete**, and only after the user explicitly requests the deployment and confirms the active production Google account and project. The commands use the non-secret values from §4. A new shell can set them without re-entering account or billing details:
 
@@ -479,9 +483,9 @@ The completed spike removal is recorded in [`spikes/cloud-run-neon/RESULTS.md`](
 
 ## 8. Copy-paste prompts
 
-### Next session — deploy (§5)
+### Next session — attach the domain (§6)
 
-§1–§4 are complete and the agent-first delivery workflow is active. The next action is **§5**, only after the user explicitly requests a deployment and with the production account owner present, using the production setup prompt below. Complete §5 before §6.
+§1–§5 are complete and the agent-first delivery workflow is active. The next action is **§6**, only after the user explicitly requests it and with the production account owner present, using the production setup prompt below. Do not repeat the §5 deployment or create accounts.
 
 ### Start a build session
 
@@ -525,9 +529,9 @@ Review <PR number and full head SHA> as an independent fresh-context reviewer. F
 ### Production setup session (human present)
 
 ```text
-We are doing a manual production deployment of Skill Trail. Read RUNBOOK.md, docs/DEVELOPMENT.md, docs/WORKING-AGREEMENT.md, AGENTS.md and docs/PRODUCT.md first.
+We are attaching the custom domain to the existing Skill Trail production service. Read RUNBOOK.md, docs/DEVELOPMENT.md, docs/WORKING-AGREEMENT.md, AGENTS.md, docs/PRODUCT.md and docs/OPERATIONS.md first.
 
-Use the new production Google account, not the account from the spike. Before creating any resource, show me the active gcloud account and the project variable and wait for me to confirm they are the intended production values. Work through RUNBOOK.md §5–§6 in order, checking for existing resources before each create. Never print, commit or paste a database URL, token or other secret. Pause for any browser sign-in or authorization step and tell me exactly what to do. Do not create CI, paid features, a minimum instance, keep-warm traffic, or any resource outside the dedicated project. If a command fails, stop and report the actual error before trying alternatives.
+Use the new production Google account, not the account from the spike. Before creating any resource, show me the active gcloud account and the project variable and wait for me to confirm they are the intended production values. Work through RUNBOOK.md §6 only and read the §5 record in docs/OPERATIONS.md; do not repeat §5. Check for existing resources before each create. Never print, commit or paste a database URL, token or other secret. Pause for any browser sign-in or authorization step and tell me exactly what to do. Do not create CI, paid features, a minimum instance, keep-warm traffic, or any resource outside the dedicated project. Do not create accounts or load real child data. If a command fails, stop and report the actual error before trying alternatives.
 ```
 
 ## 9. Troubleshooting and checks
