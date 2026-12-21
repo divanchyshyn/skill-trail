@@ -6,9 +6,9 @@ The first version is for one adult and one child, used in a browser on a phone, 
 
 ## Status
 
-**First reading loop complete; first production service deployed — RUNBOOK §§3–5 completed 2026-12-21.** The local slice now has the private family gate, separate adult and child passwords, books, manual readings, the stopwatch and confirmation step, shared progress with the aggregate time-per-page calculation and reading streak, and the child's saved Bokmål/English choice. It was independently reviewed and merged after the required checks passed; the user accepted the rendered adult and child screens. It is not production-ready: the app runs at a temporary `run.app` URL without a custom domain or accounts, and export and deletion safeguards do not exist yet.
+**First reading loop complete; production service live at its custom domain — RUNBOOK §§3–6 completed 2026-12-21.** The local slice now has the private family gate, separate adult and child passwords, books, manual readings, the stopwatch and confirmation step, shared progress with the aggregate time-per-page calculation and reading streak, and the child's saved Bokmål/English choice. It was independently reviewed and merged after the required checks passed; the user accepted the rendered adult and child screens. It is not production-ready: no family accounts have been initialized for production, and export and deletion safeguards do not exist yet.
 
-Writing records, finished books, milestone recognition, export and deletion are not in this slice. Use only synthetic local data: export and deletion safeguards do not exist yet. The production service is deployed in the European regions as recorded in [docs/OPERATIONS.md](docs/OPERATIONS.md), but no custom domain mapping or DNS record has been added, no accounts exist and no real child data is stored.
+Writing records, finished books, milestone recognition, export and deletion are not in this slice. Use only synthetic local data: export and deletion safeguards do not exist yet. The production service is live in the European regions at <https://skilltrail.divanchyshyn.com/> as recorded in [docs/OPERATIONS.md](docs/OPERATIONS.md); no family accounts have been initialized and no real child data is stored.
 
 ## Run it locally
 
