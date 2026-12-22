@@ -12,6 +12,19 @@ export class ApiError extends Error {
   }
 }
 
+async function responseError(response: Response): Promise<ApiError> {
+  let code = 'request_failed'
+  let message = 'The request failed.'
+  try {
+    const body = (await response.json()) as { error?: { code?: string; message?: string } }
+    if (body.error?.code) code = body.error.code
+    if (body.error?.message) message = body.error.message
+  } catch {
+    // A proxy or network failure may not return JSON. Keep the generic message.
+  }
+  return new ApiError(response.status, code, message)
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
   if (init.body !== undefined) {
@@ -23,16 +36,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     credentials: 'same-origin',
   })
   if (!response.ok) {
-    let code = 'request_failed'
-    let message = 'The request failed.'
-    try {
-      const body = (await response.json()) as { error?: { code?: string; message?: string } }
-      if (body.error?.code) code = body.error.code
-      if (body.error?.message) message = body.error.message
-    } catch {
-      // A proxy or network failure may not return JSON. Keep the generic message.
-    }
-    throw new ApiError(response.status, code, message)
+    throw await responseError(response)
   }
   if (response.status === 204) {
     return undefined as T
@@ -78,5 +82,12 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify({ title }),
     }),
+  downloadExport: async (): Promise<Blob> => {
+    const response = await fetch('/api/export', { credentials: 'same-origin' })
+    if (!response.ok) {
+      throw await responseError(response)
+    }
+    return response.blob()
+  },
   progress: () => request<Progress>('/api/progress'),
 }

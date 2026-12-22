@@ -5,7 +5,10 @@ use axum::{
     extract::{DefaultBodyLimit, FromRequest, Path, Request, State},
     http::{
         HeaderMap, HeaderValue, Method, StatusCode,
-        header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, ORIGIN, SET_COOKIE},
+        header::{
+            CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_SECURITY_POLICY, CONTENT_TYPE, ORIGIN,
+            SET_COOKIE,
+        },
     },
     middleware::{self, Next},
     response::{IntoResponse, Response},
@@ -26,6 +29,7 @@ use crate::{
         Language, ProgressResponse, ReadingProgress, ReadingRow, Role, build_progress, oslo_today,
     },
     error::ApiError,
+    export::{build_archive, load_export_snapshot},
     state::AppState,
 };
 
@@ -62,6 +66,7 @@ pub fn app(state: AppState, static_dir: Option<PathBuf>) -> Router {
             patch(update_reading).delete(delete_reading),
         )
         .route("/api/progress", get(get_progress))
+        .route("/api/export", get(export_data))
         .route("/api", any(api_not_found))
         .route("/api/", any(api_not_found))
         .route("/api/{*rest}", any(api_not_found))
@@ -516,4 +521,33 @@ async fn get_progress(
     .map_err(database_error)?;
     let today = oslo_today(state.clock.now());
     Ok(Json(build_progress(today, rows)))
+}
+
+async fn export_data(
+    _account: AdultAccount,
+    State(state): State<AppState>,
+) -> Result<Response, ApiError> {
+    let snapshot = load_export_snapshot(&state.pool).await.map_err(|error| {
+        tracing::error!(%error, "load export snapshot");
+        ApiError::internal()
+    })?;
+    let archive = build_archive(
+        state.clock.now(),
+        &snapshot.profile,
+        &snapshot.books,
+        &snapshot.readings,
+    )
+    .map_err(|error| {
+        tracing::error!(%error, "build export archive");
+        ApiError::internal()
+    })?;
+    let mut response = archive.into_response();
+    response
+        .headers_mut()
+        .insert(CONTENT_TYPE, HeaderValue::from_static("application/zip"));
+    response.headers_mut().insert(
+        CONTENT_DISPOSITION,
+        HeaderValue::from_static("attachment; filename=\"skill-trail-export.zip\""),
+    );
+    Ok(response)
 }

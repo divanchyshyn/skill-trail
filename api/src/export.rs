@@ -1,0 +1,238 @@
+use std::io::{Cursor, Write};
+
+use anyhow::{Context, Result};
+use chrono::{DateTime, SecondsFormat, Utc};
+use serde::Serialize;
+use sqlx::{FromRow, PgPool, Postgres, Transaction};
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipWriter};
+
+use crate::domain::{Language, ReadingRow};
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportProfile {
+    pub display_name: String,
+    pub language: Language,
+}
+
+#[derive(Debug, FromRow, Serialize)]
+pub struct ExportBook {
+    pub id: i64,
+    pub title: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportReading {
+    pub id: i64,
+    pub book_id: i64,
+    pub book_title: String,
+    pub activity_date: chrono::NaiveDate,
+    pub pages: i32,
+    pub active_seconds: i32,
+    pub seconds_per_page: f64,
+}
+
+impl From<ReadingRow> for ExportReading {
+    fn from(row: ReadingRow) -> Self {
+        Self {
+            seconds_per_page: row.active_seconds as f64 / row.pages as f64,
+            id: row.id,
+            book_id: row.book_id,
+            book_title: row.book_title,
+            activity_date: row.activity_date,
+            pages: row.pages,
+            active_seconds: row.active_seconds,
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct ExportSnapshot {
+    pub profile: ExportProfile,
+    pub books: Vec<ExportBook>,
+    pub readings: Vec<ExportReading>,
+}
+
+#[derive(FromRow)]
+struct ProfileRow {
+    display_name: String,
+    language: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ExportDocument<'a> {
+    format_version: u32,
+    exported_at: String,
+    profile: &'a ExportProfile,
+    books: &'a [ExportBook],
+    reading_records: &'a [ExportReading],
+}
+
+fn csv_text(value: &str) -> String {
+    let mut safe = value.to_owned();
+    if matches!(
+        safe.chars().next(),
+        Some('=' | '+' | '-' | '@' | '\t' | '\r' | '\n')
+    ) {
+        safe.insert(0, '\'');
+    }
+    format!("\"{}\"", safe.replace('"', "\"\""))
+}
+
+fn books_csv(books: &[ExportBook]) -> String {
+    let mut output = String::from("\u{feff}book_id,title\r\n");
+    for book in books {
+        output.push_str(&format!("{},{}\r\n", book.id, csv_text(&book.title)));
+    }
+    output
+}
+
+fn readings_csv(readings: &[ExportReading]) -> String {
+    let mut output = String::from(
+        "\u{feff}reading_id,activity_date,book_id,book_title,pages,active_seconds,seconds_per_page\r\n",
+    );
+    for reading in readings {
+        output.push_str(&format!(
+            "{},{},{},{},{},{},{:.3}\r\n",
+            reading.id,
+            reading.activity_date,
+            reading.book_id,
+            csv_text(&reading.book_title),
+            reading.pages,
+            reading.active_seconds,
+            reading.seconds_per_page,
+        ));
+    }
+    output
+}
+
+/// Start the read-only transaction used for one export and establish its snapshot.
+pub async fn begin_export_snapshot(pool: &PgPool) -> Result<Transaction<'_, Postgres>> {
+    let mut transaction = pool.begin().await.context("start export snapshot")?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        .execute(&mut *transaction)
+        .await
+        .context("set export snapshot isolation")?;
+    // PostgreSQL takes the repeatable-read snapshot at the first query.
+    sqlx::query("SELECT 1")
+        .execute(&mut *transaction)
+        .await
+        .context("establish export snapshot")?;
+    Ok(transaction)
+}
+
+pub async fn read_export_snapshot(
+    transaction: &mut Transaction<'_, Postgres>,
+) -> Result<ExportSnapshot> {
+    let profile = sqlx::query_as::<_, ProfileRow>(
+        "SELECT display_name, language FROM accounts WHERE role = 'child'",
+    )
+    .fetch_optional(&mut **transaction)
+    .await
+    .context("read child profile for export")?
+    .ok_or_else(|| anyhow::anyhow!("child profile is missing"))?;
+    let language = profile
+        .language
+        .as_deref()
+        .and_then(Language::from_db)
+        .ok_or_else(|| anyhow::anyhow!("child profile language is missing"))?;
+    let profile = ExportProfile {
+        display_name: profile.display_name,
+        language,
+    };
+
+    let books = sqlx::query_as::<_, ExportBook>("SELECT id, title FROM books ORDER BY id")
+        .fetch_all(&mut **transaction)
+        .await
+        .context("read books for export")?;
+    let readings = sqlx::query_as::<_, ReadingRow>(
+        "SELECT r.id, r.book_id, b.title AS book_title, r.activity_date, r.pages, r.active_seconds
+         FROM reading_records r
+         JOIN books b ON b.id = r.book_id
+         WHERE r.deleted_at IS NULL
+         ORDER BY r.activity_date, r.id",
+    )
+    .fetch_all(&mut **transaction)
+    .await
+    .context("read readings for export")?
+    .into_iter()
+    .map(ExportReading::from)
+    .collect();
+    Ok(ExportSnapshot {
+        profile,
+        books,
+        readings,
+    })
+}
+
+pub async fn load_export_snapshot(pool: &PgPool) -> Result<ExportSnapshot> {
+    let mut transaction = begin_export_snapshot(pool).await?;
+    let snapshot = read_export_snapshot(&mut transaction).await?;
+    transaction
+        .commit()
+        .await
+        .context("commit export snapshot")?;
+    Ok(snapshot)
+}
+
+pub fn build_archive(
+    exported_at: DateTime<Utc>,
+    profile: &ExportProfile,
+    books: &[ExportBook],
+    readings: &[ExportReading],
+) -> Result<Vec<u8>> {
+    let exported_at = exported_at.to_rfc3339_opts(SecondsFormat::Secs, true);
+    let document = ExportDocument {
+        format_version: 1,
+        exported_at,
+        profile,
+        books,
+        reading_records: readings,
+    };
+    let mut json = serde_json::to_string_pretty(&document).context("serialize export JSON")?;
+    json.push('\n');
+
+    let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+    archive
+        .start_file("skill-trail.json", options)
+        .context("start export JSON entry")?;
+    archive
+        .write_all(json.as_bytes())
+        .context("write export JSON entry")?;
+    archive
+        .start_file("books.csv", options)
+        .context("start books CSV entry")?;
+    archive
+        .write_all(books_csv(books).as_bytes())
+        .context("write books CSV entry")?;
+    archive
+        .start_file("reading_records.csv", options)
+        .context("start readings CSV entry")?;
+    archive
+        .write_all(readings_csv(readings).as_bytes())
+        .context("write readings CSV entry")?;
+    let cursor = archive.finish().context("finish export archive")?;
+    Ok(cursor.into_inner())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::csv_text;
+
+    #[test]
+    fn csv_text_quotes_and_neutralises_spreadsheet_formulas() {
+        assert_eq!(csv_text("Månebok"), "\"Månebok\"");
+        assert_eq!(csv_text("En \"god\" bok"), "\"En \"\"god\"\" bok\"");
+        assert_eq!(csv_text("=1+1"), "\"'=1+1\"");
+        assert_eq!(csv_text("+1+1"), "\"'+1+1\"");
+        assert_eq!(csv_text("-1+1"), "\"'-1+1\"");
+        assert_eq!(csv_text("@SUM(A1:A2)"), "\"'@SUM(A1:A2)\"");
+        assert_eq!(csv_text("\t=1+1"), "\"'\t=1+1\"");
+        assert_eq!(csv_text("\r=1+1"), "\"'\r=1+1\"");
+        assert_eq!(csv_text("\n=1+1"), "\"'\n=1+1\"");
+    }
+}

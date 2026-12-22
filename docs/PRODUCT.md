@@ -174,9 +174,14 @@ Writing records, marking books finished and counting them, streak milestones, re
 - **An unfinished stopwatch.** The stopwatch warns before the page is left and is discarded on reload or closing; nothing is saved before confirmation. While the page stays open, active wall-clock spans count, including device sleep; the adult can correct the time on the confirmation step. A browser may suppress the leave warning.
 - **Calendar day boundary.** Europe/Oslo determines the calendar date used for today, the default reading date and the current streak. Records remain date-only.
 
+### Resolved for the data-safety slice — 2026-12-22
+
+- **Export of soft-deleted readings.** Export contains active books and records only. Soft-deleted records are hidden from the app and export but remain recoverable through direct database access. Restoring is not an app action.
+- **What an export is.** The adult download is one ZIP containing spreadsheet-friendly CSV files and a versioned complete JSON copy of the active data the app holds. It is not an import format, and its guarantee grows with the data model: writing records and finish dates must be added when those features exist.
+- **Backup erasure and full-history deletion.** Soft deletion and correction are not guarantees of erasure from database backups or write-ahead logs. Backup retention and any whole-history hard purge remain unsettled; no such UI or operator procedure is implemented.
+
 ### Still open
 
 1. **Finished books and the streak.** Does marking a book finished, with no reading record on that date, count as a reading day? The draft does not count it; only a reading record does.
 2. **Writing count fields.** Must every writing record fill both the word and sentence count? The draft assumes both are required whole numbers and that zero is allowed; the app will not infer one from the other.
 3. **Reward design.** The visual metaphor (for example chart, growing tree or stars), the look of a milestone and the animation for a completed book are not chosen. The required outcomes are in §3.5, and the visual character must follow §3.8.
-4. **Deletion and export edges.** Whether soft-deleted records appear in an export, how long any backup copies remain after a deletion, and whether deleting the child's entire history has a UI or only an operator procedure are not settled. The draft exports active records and permits a documented database procedure for full removal.

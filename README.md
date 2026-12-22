@@ -6,9 +6,9 @@ The first version is for one adult and one child, used in a browser on a phone, 
 
 ## Status
 
-**First reading loop complete; production service live at its custom domain.** The local slice now has the private family gate, separate adult and child passwords, books, manual readings, the stopwatch and confirmation step, shared progress with the aggregate time-per-page calculation and reading streak, and the child's saved Bokmål/English choice. It was independently reviewed and merged after the required checks passed; the user accepted the rendered adult and child screens. It is not production-ready: no family accounts have been initialized for production, adult export and other first-version features remain missing, and reading soft deletion exists but is not backup erasure. Current production state and procedures are in [docs/OPERATIONS.md](docs/OPERATIONS.md).
+**First reading loop complete; production service live at its custom domain.** The local slice now has the private family gate, separate adult and child passwords, books, manual readings, the stopwatch and confirmation step, shared progress with the aggregate time-per-page calculation and reading streak, and the child's saved Bokmål/English choice. It was independently reviewed and merged after the required checks passed; the user accepted the rendered adult and child screens. It is not production-ready: no family accounts have been initialized for production, writing, finished books, milestone recognition and child display-name editing remain missing, and reading soft deletion exists but is not backup erasure. Current production state and procedures are in [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
-The adult can now correct book titles and readings, and soft-delete a reading so it no longer appears in progress or totals. Soft-deleted readings remain in the database for direct recovery. Writing records, finished books, milestone recognition and adult export are not in this slice. Use only synthetic local data until the export safeguard exists. The production service is live in the European regions at <https://skilltrail.divanchyshyn.com/> as recorded in [docs/OPERATIONS.md](docs/OPERATIONS.md); no family accounts have been initialized and no real child data is stored.
+The adult can now correct book titles and readings, soft-delete a reading so it no longer appears in progress or totals, and export the active data as one ZIP archive containing CSV files and a complete JSON copy. Soft-deleted readings remain in the database for direct recovery and are omitted from the export. Writing records, finished books, milestone recognition and child display-name editing are not in this slice. Use only synthetic local data until a release containing these safeguards is live. The production service is live in the European regions at <https://skilltrail.divanchyshyn.com/> as recorded in [docs/OPERATIONS.md](docs/OPERATIONS.md); no family accounts have been initialized and no real child data is stored.
 
 ## Run it locally
 
@@ -74,7 +74,7 @@ pnpm --dir web test:e2e
 docker compose -p skill-trail-e2e down -v
 ```
 
-The passwords in that block are disposable test values, not secrets. The browser suite covers the private gate, adult manual entry and stopwatch flow, aggregate arithmetic, the streak, read-only child access, full interface language switching and persistence, adult corrections and soft deletion, and the complete path at 360, 768 and 1280 CSS px. Visual character (acceptance criterion 8) is a human review, not an automated assertion.
+The passwords in that block are disposable test values, not secrets. The browser suite covers the private gate, adult manual entry and stopwatch flow, aggregate arithmetic, the streak, read-only child access, full interface language switching and persistence, adult corrections and soft deletion, an actual export download, and the complete path at 360, 768 and 1280 CSS px. Visual character (acceptance criterion 8) is a human review, not an automated assertion.
 
 ## How changes are delivered
 
