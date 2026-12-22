@@ -1,7 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 
 import { ApiError, api } from '../api'
 import type { Copy } from '../i18n'
+
+const CONTROL_CHARACTER = /\p{Cc}/u
 
 interface ChildProfilePanelProps {
   copy: Copy
@@ -16,6 +18,8 @@ export function ChildProfilePanel({ copy, onUnauthorized }: ChildProfilePanelPro
   const [saveError, setSaveError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [loadAttempt, setLoadAttempt] = useState(0)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const retryButtonRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     let active = true
@@ -40,12 +44,27 @@ export function ChildProfilePanel({ copy, onUnauthorized }: ChildProfilePanelPro
     }
   }, [loadAttempt, onUnauthorized])
 
+  useEffect(() => {
+    if (loadAttempt === 0 || loading) return
+    if (loadError) {
+      retryButtonRef.current?.focus()
+    } else {
+      inputRef.current?.focus()
+    }
+  }, [loadAttempt, loading, loadError])
+
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (saving) return
     const trimmed = draft.trim()
     if (!trimmed) {
       setSaveError(copy.adult.childNameRequired)
+      setNotice(null)
+      return
+    }
+    const codePoints = Array.from(trimmed)
+    if (codePoints.length > 60 || codePoints.some((char) => CONTROL_CHARACTER.test(char))) {
+      setSaveError(copy.adult.childNameInvalid)
       setNotice(null)
       return
     }
@@ -92,7 +111,12 @@ export function ChildProfilePanel({ copy, onUnauthorized }: ChildProfilePanelPro
           <p className="form-error" role="alert">
             {copy.adult.childNameLoadFailed}
           </p>
-          <button className="button button-secondary button-small" type="button" onClick={retryLoad}>
+          <button
+            ref={retryButtonRef}
+            className="button button-secondary button-small"
+            type="button"
+            onClick={retryLoad}
+          >
             {copy.common.retry}
           </button>
         </div>
@@ -101,10 +125,10 @@ export function ChildProfilePanel({ copy, onUnauthorized }: ChildProfilePanelPro
           <div className="field profile-name-field">
             <label htmlFor="child-display-name">{copy.adult.childDisplayNameLabel}</label>
             <input
+              ref={inputRef}
               id="child-display-name"
               type="text"
               autoComplete="off"
-              maxLength={60}
               value={draft}
               disabled={saving}
               onChange={(event) => {

@@ -57,8 +57,51 @@ describe('editing the child display name', () => {
     ).toHaveAttribute('role', 'alert')
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
 
-    expect(await screen.findByLabelText('Display name')).toHaveValue('Testleser')
+    const input = await screen.findByLabelText('Display name')
+    expect(input).toHaveValue('Testleser')
+    expect(input).toHaveFocus()
     expect(childProfile).toHaveBeenCalledTimes(2)
+  })
+
+  it('accepts 60 astral code points and trims a padded 60-character name', async () => {
+    vi.spyOn(api, 'childProfile').mockResolvedValue({ displayName: 'Testleser' })
+    const boundary = '🙂'.repeat(60)
+    const padded = 'a'.repeat(60)
+    const renameChild = vi
+      .spyOn(api, 'renameChild')
+      .mockResolvedValueOnce({ displayName: boundary })
+      .mockResolvedValueOnce({ displayName: padded })
+    renderPanel()
+    const input = await screen.findByLabelText('Display name')
+    expect(input).not.toHaveAttribute('maxlength')
+
+    fireEvent.change(input, { target: { value: boundary } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save name' }))
+    await waitFor(() => expect(renameChild).toHaveBeenNthCalledWith(1, boundary))
+    expect(await screen.findByText('Child name updated.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Display name')).toHaveValue(boundary)
+
+    fireEvent.change(input, { target: { value: `  ${padded}  ` } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save name' }))
+    await waitFor(() => expect(renameChild).toHaveBeenNthCalledWith(2, padded))
+    expect(screen.getByLabelText('Display name')).toHaveValue(padded)
+  })
+
+  it('rejects 61 astral characters without truncating or sending them', async () => {
+    vi.spyOn(api, 'childProfile').mockResolvedValue({ displayName: 'Testleser' })
+    const renameChild = vi.spyOn(api, 'renameChild')
+    renderPanel()
+    const input = await screen.findByLabelText('Display name')
+    const tooLong = '🙂'.repeat(61)
+
+    fireEvent.change(input, { target: { value: tooLong } })
+    expect(input).toHaveValue(tooLong)
+    fireEvent.click(screen.getByRole('button', { name: 'Save name' }))
+
+    expect(
+      await screen.findByText('Use 1 to 60 characters without control characters.'),
+    ).toHaveAttribute('role', 'alert')
+    expect(renameChild).not.toHaveBeenCalled()
   })
 
   it('reports a save failure, keeps the draft, and signs in again when expired', async () => {

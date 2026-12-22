@@ -39,6 +39,26 @@ async fn adult_can_change_the_child_display_name_and_the_child_stays_read_only(p
         assert_eq!(forbidden.status(), StatusCode::FORBIDDEN, "{method}");
         assert_eq!(json_body(forbidden).await["error"]["code"], "forbidden");
     }
+    for body in [json!({"displayName": 42}), json!({})] {
+        let signed_out = api(
+            &app,
+            Method::PATCH,
+            "/api/child-profile",
+            Some(body.clone()),
+            None,
+        )
+        .await;
+        assert_eq!(signed_out.status(), StatusCode::UNAUTHORIZED);
+        let forbidden = api(
+            &app,
+            Method::PATCH,
+            "/api/child-profile",
+            Some(body),
+            Some(&child),
+        )
+        .await;
+        assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
+    }
 
     let initial = api(&app, Method::GET, "/api/child-profile", None, Some(&adult)).await;
     assert_eq!(initial.status(), StatusCode::OK);
