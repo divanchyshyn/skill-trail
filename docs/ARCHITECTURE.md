@@ -8,6 +8,7 @@
 - `web/` is React + TypeScript + Vite. It has no state library, router, CSS framework or chart library. The progress chart is an inline SVG, paired with the readable reading list.
 - During local development `compose.yaml` runs Postgres, the API and the Vite dev server. Vite proxies `/api` to the API; the browser sees one origin. The release image builds `web/` and `api/` and the same Rust service serves the built frontend and `/api/*`. A missing client route returns `index.html` with 200; unknown API paths are JSON 404; missing `/assets/*` files are 404.
 - Configuration is environment-driven: `DATABASE_URL` (required), `PUBLIC_ORIGIN` (required), `COOKIE_SECURE` (default true), `BIND_ADDR` (default `127.0.0.1:8080`), `STATIC_DIR` (optional) and `RUST_LOG`. `.env.example` is local and non-secret. The server does not migrate at startup.
+- The `skill-trail migrate-status` operator command compares the compiled migration list and checksums with SQLx history without writing. An absent history means all compiled migrations are pending; a failed, changed or unknown applied migration makes it exit unsuccessfully. It is not an HTTP endpoint and is used by the guarded release workflow, not at server startup.
 
 ## Data
 

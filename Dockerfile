@@ -35,6 +35,10 @@ FROM web-deps AS web-build
 RUN pnpm build
 
 FROM debian:bookworm-slim AS runtime
+ARG REVISION=local
+ARG SOURCE=https://github.com/divanchyshyn/skill-trail
+LABEL org.opencontainers.image.source=$SOURCE \
+      org.opencontainers.image.revision=$REVISION
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/* \

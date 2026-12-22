@@ -34,18 +34,32 @@ async fn main() -> anyhow::Result<()> {
             println!("Migrations applied.");
             Ok(())
         }
+        ["migrate-status"] => {
+            let pool = connect_database().await?;
+            let status = db::migration_status(&pool).await?;
+            println!(
+                "SKILL_TRAIL_MIGRATION_STATUS {}",
+                serde_json::to_string(&status)?
+            );
+            if !status.is_consistent() {
+                bail!(
+                    "Migration history contains a failed, changed or unknown migration; refusing to apply migrations."
+                );
+            }
+            Ok(())
+        }
         ["accounts", "init"] => accounts_init(false).await,
         ["accounts", "init", "--stdin"] => accounts_init(true).await,
         ["accounts", "reset-password", role] => reset_password(role, false).await,
         ["accounts", "reset-password", role, "--stdin"] => reset_password(role, true).await,
         ["help"] | ["--help"] | ["-h"] => {
             println!(
-                "Usage: skill-trail [serve | migrate | accounts init [--stdin] | accounts reset-password <adult|child> [--stdin]]"
+                "Usage: skill-trail [serve | migrate | migrate-status | accounts init [--stdin] | accounts reset-password <adult|child> [--stdin]]"
             );
             Ok(())
         }
         _ => bail!(
-            "usage: skill-trail [serve | migrate | accounts init [--stdin] | accounts reset-password <adult|child> [--stdin]]"
+            "usage: skill-trail [serve | migrate | migrate-status | accounts init [--stdin] | accounts reset-password <adult|child> [--stdin]]"
         ),
     }
 }

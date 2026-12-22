@@ -8,23 +8,27 @@ At the last recorded check on 2026-12-21, the service was live at <https://skill
 
 The service is **not ready for real child history**. Do not initialize accounts or load real data until the family access gate is implemented and tested and adult export and a tested deletion path exist. Product requirements are in [PRODUCT.md](PRODUCT.md). There is no automated backup or restore path: take a Neon manual snapshot before a risky schema change and never edit an applied migration.
 
+The repository now contains a guarded release workflow and a separate traffic-rollback workflow. They do not enable themselves: an operator must complete [Automated release setup](#automated-release-setup) first. At the time this design was added, no production release had used the workflow and no Google Cloud or GitHub permissions were changed by adding it. Completing that setup is a separate production action.
+
 ## Deployment model
 
 ### What runs automatically
 
-GitHub Actions runs the required CI checks on pull requests and on `main`: `api`, `web`, `image` and `browser`. The workflow uses only repository read permission. It runs Rust formatting, Clippy and tests against a throwaway Postgres service; frontend typecheck, lint, tests and a production build; a release-image build; and browser acceptance tests against a disposable stack. It does not push the image to Artifact Registry, run a migration, authenticate to Google Cloud, or deploy a revision.
+GitHub Actions runs the required CI checks on pull requests and on `main`: `api`, `web`, `image`, `browser` and `release-checks`. CI has only repository read permission. It runs Rust formatting, Clippy and tests against a throwaway Postgres service; frontend typecheck, lint, tests and a production build; a release-image build and startup/database smoke test; release-policy tests; and browser acceptance tests against a disposable stack. On a `main` push only, it saves that built image and a revision manifest as a 14-day Actions artifact. It does not push the image to Artifact Registry, run a migration, authenticate to Google Cloud, or deploy a revision.
 
-Merging a pull request therefore does not release a change. A production release is a separate, explicitly requested, manual operation by the operator following [Manual release](#manual-release).
+Merging a pull request therefore does not release a change. After setup, a production release is a separate, explicitly requested manual dispatch of [Release to production](#automated-release). The workflow exists at the exact commit whose CI it verifies and requires the protected GitHub environment.
 
-### Why releases are manual
+### Why the guarded workflow replaced routine manual releases
 
-This was a deliberate bootstrap choice by the implementing agent, not a requirement of "best practices" and not a Cloud Run limitation. The first production path included one-time provisioning, account and project checks, database setup, secrets, cost limits, a migration gate, rollback bootstrapping and domain setup. The chosen sequence was to prove that path before giving an automated pipeline permission to repeat it. It also kept production authority with the user and avoided granting a cloud identity to CI while the service had no family accounts, real data, backups or deletion safeguards.
+The first release path included one-time provisioning, account and project checks, database setup, secrets, cost limits, a migration gate, rollback bootstrapping and domain setup. That validated path remains the [manual fallback](#manual-release--bootstrap-or-emergency-fallback), but routine use depended on local tools and discipline and did not tie a deployment to the CI-built image.
 
-The trade-off is real. Releases depend on the operator's local tools and discipline, have more steps at which to make a mistake, and can drift from the written procedure. The image is built locally for a release rather than published by the passing CI run, so deployment is not tied to that run's artifact. There is no automatic post-deploy gate or automatic rollback. Now that the manual path works, adding a safe CD pipeline is a reasonable next improvement.
+The guarded workflow keeps release authority explicit, but makes the evidence and checks repeatable: it promotes the exact image CI built from a green `main` commit, uses short-lived Google credentials, refuses unconfirmed schema changes, checks a no-traffic revision, and restores traffic if its checks fail. CI itself still has no cloud credentials or write permission. A merge is not a deployment; only a dispatch, protected-environment approval and the workflow checks authorize a release.
 
-### If CD is added later
+### Limits of the automated checks
 
-That is a separate security and delivery design, not an extension implied by the current workflow. It must settle the release trigger, a trusted `main`-only path from the exact CI-verified commit to an immutable published image with provenance, least-privilege Google Cloud authentication without long-lived keys, migration ordering, approval policy, post-deploy checks and rollback. None of that is implemented here.
+The post-deploy probes are unauthenticated page, database-health and traffic checks. They do not sign in, create accounts, read or write family data, or replace browser acceptance in CI. The pipeline can verify that a migration is absent, pending or consistent; it cannot prove that a migration is safe to reverse. It does not take or restore a Neon snapshot. The schema confirmation therefore depends on a human completing that step, and a database restore remains a manual recovery action.
+
+The protected-environment approval is a deliberate confirmation, not independent human review: this repository has one GitHub account. The existing pull-request review and ruleset gates remain separate.
 
 ## Production settings
 
@@ -56,9 +60,85 @@ The Search Console verification TXT record at `skilltrail` must remain for the l
 
 If the mapping reports `MappingAlreadyExists` or "already in use elsewhere", stop. Inspect the existing mapping and get an explicit decision before changing it. Never override a live mapping. Only a failed mapping created during the current operation may be replaced with `--force-override` after that decision, as recorded in the 2026-12-21 deployment record below.
 
-## Manual release
+## Automated release setup
 
-Do this only after the user explicitly requests a deployment and confirms the active production Google account and project. Release a merged commit on `main` that passed required CI; merging alone is not permission to release. Start from a clean checkout and use one PowerShell session for the release.
+This is a one-time operator action. It changes production IAM and GitHub protection settings, so it needs its own explicit authorization; adding the workflow files to the repository does not do it. Work from a trusted machine with the production Google account already selected. Do not put an account address, billing ID, credential or token in a command argument, repository variable, workflow or log.
+
+1. In the GitHub repository, create the environment `production`. Allow deployments only from the `main` branch and require the operator as a reviewer. Deploying jobs then wait for approval. Also protect `main` as already required by [DEVELOPMENT.md](DEVELOPMENT.md#enforcement). A successful CI run for the exact commit and the protected-environment approval are different gates.
+2. Create a dedicated release service account and a GitHub Workload Identity pool/provider. The provider condition accepts only this repository, a `main` ref and the `production` environment; the service account binding uses the mapped environment attribute. These are non-secret identifiers. Set the resulting provider resource name as the GitHub **repository variable** `GCP_WORKLOAD_IDENTITY_PROVIDER`; do not create a GitHub secret for it.
+
+   ```powershell
+   $gcloud = Join-Path $env:LOCALAPPDATA 'Google\Cloud SDK\google-cloud-sdk\bin\gcloud.cmd'
+   $env:Path = "$(Split-Path $gcloud);$env:Path"
+   $project = 'skill-trail-prod'
+   $projectNumber = (& $gcloud projects describe $project --format='value(projectNumber)').Trim()
+   $pool = 'github-skill-trail'
+   $provider = 'skill-trail-production'
+   $releaseSa = "skill-trail-release@$project.iam.gserviceaccount.com"
+   $runtimeSa = "skill-trail-run@$project.iam.gserviceaccount.com"
+   $member = "serviceAccount:$releaseSa"
+   $condition = "assertion.repository == 'divanchyshyn/skill-trail' && assertion.ref == 'refs/heads/main' && assertion.environment == 'production'"
+
+   & $gcloud iam service-accounts create skill-trail-release --project=$project `
+     --display-name='Skill Trail production releases'
+   & $gcloud iam workload-identity-pools create $pool --project=$project `
+     --location=global --display-name='GitHub production releases'
+   & $gcloud iam workload-identity-pools providers create-oidc $provider `
+     --project=$project --location=global --workload-identity-pool=$pool `
+     --display-name='Skill Trail main releases' `
+     --issuer-uri='https://token.actions.githubusercontent.com' `
+     --attribute-mapping='google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref,attribute.environment=assertion.environment' `
+     --attribute-condition="$condition"
+   $providerName = "projects/$projectNumber/locations/global/workloadIdentityPools/$pool/providers/$provider"
+   Write-Output "Set repository variable GCP_WORKLOAD_IDENTITY_PROVIDER to $providerName"
+   ```
+
+   The exact provider name is printed to your terminal; it is not needed in Git. If a pool or provider name already exists, inspect it instead of replacing it.
+
+3. Grant only the release identity's needed roles. The workload-identity member is restricted to the mapped `production` environment; the provider condition further restricts the repository and ref. Scope the service and job roles to those resources, and grant the two project-scoped roles because Secret Manager metadata and log reads cannot be scoped by the commands below. The secret grant is metadata-only: do not grant the release identity Secret Manager Secret Accessor or any database client role. The runtime identity already holds the database secret access used inside Cloud Run.
+
+   ```powershell
+   & $gcloud iam service-accounts add-iam-policy-binding $releaseSa --project=$project `
+     --role='roles/iam.workloadIdentityUser' `
+     --member="principalSet://iam.googleapis.com/projects/$projectNumber/locations/global/workloadIdentityPools/$pool/attribute.environment/production"
+   & $gcloud artifacts repositories add-iam-policy-binding skill-trail --project=$project `
+     --location=europe-north1 --member=$member --role='roles/artifactregistry.writer'
+   & $gcloud run services add-iam-policy-binding skill-trail --project=$project `
+     --region=europe-north1 --member=$member --role='roles/run.developer'
+   & $gcloud run jobs add-iam-policy-binding skill-trail-migrate --project=$project `
+     --region=europe-north1 --member=$member --role='roles/run.developer'
+   & $gcloud iam service-accounts add-iam-policy-binding $runtimeSa --project=$project `
+     --member=$member --role='roles/iam.serviceAccountUser'
+   & $gcloud secrets add-iam-policy-binding skill-trail-database-url --project=$project `
+     --member=$member --role='roles/secretmanager.viewer'
+   & $gcloud projects add-iam-policy-binding $project --member=$member `
+     --role='roles/logging.viewer'
+   ```
+
+   Confirm the resulting policy rather than assuming a failed binding succeeded. The release identity gets no IAM administrator, project Owner/Editor, billing, DNS, Artifact Registry deletion at project scope, Neon credential or account-operation access. It can publish images and move the allowed service's traffic and run/configure the migration job as the existing runtime identity. If the resource-scoped Cloud Run bindings are not accepted by your IAM configuration, stop and choose narrower custom permissions; do not fall back to project Editor.
+
+4. Make sure the production service still has the settings in [Production settings](#production-settings). The release validates the serving service and refuses configuration drift; it does not repair service settings or change min/max instances. It explicitly sets and then validates the migration job's one-task, no-retry configuration before every use, so a previous manual configuration cannot add retries to a release. It never creates or changes a service account, the database secret value, DNS, the budget, or Neon.
+
+Setup adds no runtime compute or warm capacity. Workload Identity, GitHub environment approvals and the dedicated identity have no separate service charge. Retaining CI artifacts and Artifact Registry images does consume storage, and candidate checks start Cloud Run instances and make a few requests. The existing budget alert remains a tripwire, not a spending cap. No permanent staging environment is created. Images are not automatically deleted: keep at least the last five known-good production digests and their revisions, and prune only after checking that no retained or serving revision needs them. The CI candidate artifact expires after 14 days.
+
+## Automated release
+
+This is the normal release path once setup is complete. It is still an explicit production decision: the operator selects **Actions → Release to production → Run workflow** on `main`. DSH does not dispatch it without a separate request. The default inputs are `schema_change=not-reviewed` and an empty snapshot reference.
+
+1. `preflight` uses only GitHub read access. It requires the dispatched SHA to be the current tip of `main`, a successful `push` CI run for that exact SHA with every required job (including `image` and `browser`) successful, and a live image artifact from that run. A PR check result is never used. If the 14-day artifact has expired or is missing, the run is refused; re-running CI for that same commit can produce a fresh artifact without rebuilding locally. After the environment approval wait, the release rechecks `main` and the artifact before using Google credentials.
+2. With the protected environment approved, the release downloads the CI archive from that run, verifies its hash, image ID and revision label, and pushes that same image without rebuilding. It deploys only the resulting immutable Artifact Registry digest. It resolves the registry index to the `linux/amd64` manifest and checks the image digest Cloud Run actually reports. A tag is only a human-readable label during publication, never the deployment target.
+3. Workload Identity Federation exchanges the job's OIDC token for a short-lived Google credential. No service-account JSON key is created or stored. Every third-party action is pinned to a full commit SHA, the workflow token is read-only apart from the OIDC token permission, and the production database value remains a Secret Manager reference. No workflow step reads or prints it.
+4. Before any schema write, the same digest runs the read-only `skill-trail migrate-status` command as the existing one-task migration job. It connects with the runtime identity and prints only migration versions/descriptions and consistency flags. A missing or ambiguous status fails. It does not create the migration table. If migrations are pending, the first dispatch stops before any database write. Review the pending list and compatibility with the currently serving revision, take a Neon snapshot, then dispatch again with `schema_change=reviewed-with-snapshot` and a short, non-secret `snapshot_reference` from your own record. The reference is public workflow input; never put credentials or personal data there. The workflow records it in the run summary but cannot verify that the snapshot exists.
+5. Only after that confirmation does the workflow run `migrate` with the same image, one task, parallelism one, zero automatic retries and the existing database-secret binding. It waits for that exact execution and requires one succeeded task, zero failed tasks and the `Migrations applied.` sentinel. A failure or missing evidence stops the release before service traffic changes. The server does not migrate at startup. Read-only status, migration locking/history, SQLx checksum checks and never editing applied migrations remain the database safeguards. `accounts init` is not part of a release.
+6. A migration must be backward-compatible with the currently serving revision; use expand/contract changes across releases. The pipeline cannot prove semantic compatibility. A destructive change needs a separate explicit decision and recovery plan. There is no automatic database restore, and a Neon snapshot restore is not tested or enabled as an automated path. A restored schema does not restore ordinary application traffic.
+7. The workflow creates a new revision from the verified image with no production traffic, checks its configuration against the documented limits and its reported platform digest, then probes the candidate's page and `/api/health`. It does not sign in or write data. Once those pass and `main` and the current serving revision are unchanged, it switches 100% of traffic—not a canary—and checks the canonical HTTPS origin, database health, traffic attribution and error-level logs for the new revision. The single-instance cap and process-local login throttle make mixed-version traffic a bad default; gradual traffic would also require more capacity. The temporary candidate tag is removed after the attempt.
+8. A failed check before cutover leaves old traffic in place. A failed check after the service has created the candidate restores 100% of traffic to the recorded previous Ready revision and checks it again, even though the release run remains failed. It never rolls back the database. If traffic was changed outside the workflow or cannot be attributed to one revision, it stops rather than guessing. Cancellation and a dead runner are not guarantees: use the rollback workflow. The successful run summary records the commit, CI run, index and platform digests, serving revision and migration execution. Add the corresponding dated release record below; do not record secrets or personal data.
+
+The workflow and its policy checks have their own `release-checks` CI job. It runs Node's built-in test runner with synthetic API, config, log, archive and smoke fixtures; it does not authenticate to Google or use production data. The real Workload Identity exchange, Cloud Run revision checks and traffic restoration must be proven once by an operator-run no-data or synthetic-data rehearsal after review and before relying on them. A production login or write is not a deployment test.
+
+## Manual release — bootstrap or emergency fallback
+
+Use this only while setting up, if the guarded workflow cannot run, or for a separately requested emergency recovery. It does not verify the CI artifact chain or perform the automated post-deploy rollback. Stop and explain why the normal path is unavailable before using it. Do this only after the user explicitly requests a deployment and confirms the active production Google account and project. Release a merged commit on `main` that passed required CI; merging alone is not permission to release. Start from a clean checkout and use one PowerShell session for the release.
 
 Set the non-secret values and check the active account:
 
@@ -159,7 +239,9 @@ Show the active account and project and wait for the user to confirm they are th
 
 ## Rollback
 
-A bad application change is fixed or reverted through a pull request under the normal workflow; never push directly to `main` or force-push. To return traffic to a previously good Cloud Run revision, list the revisions, set the last known-good name and send it 100% of traffic:
+A failed check in the current release can restore the previous revision automatically, as described above; the release run still fails. For a later problem or a failed automatic check, dispatch **Actions → Roll back production traffic** on `main` with a revision that is known to have served successfully and is compatible with the current schema. The workflow uses the same protected environment, lock and short-lived identity. It verifies that the target belongs to this service, is Ready, is pinned to an existing production Artifact Registry digest and is not already serving, then sends it 100% of traffic, checks canonical HTTPS and database health, and returns to the previous serving revision if that check fails. It records the traffic change. It does not change `main`, roll back a migration or restore the database. Choose only a revision recorded as previously successful; a merely Ready failed candidate is not known-good.
+
+A traffic rollback does not repair the source. Fix or revert the bad application change through a pull request under the normal workflow; never push directly to `main` or force-push. If the workflow is unavailable, list the revisions, verify the target and send it 100% of traffic manually. These commands do not verify the image digest or check the result automatically as the workflow does; use them only in this documented fallback.
 
 ```powershell
 & $gcloud run revisions list --service=$env:ST_SERVICE `

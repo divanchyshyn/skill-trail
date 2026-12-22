@@ -27,7 +27,7 @@ The first reading loop is implemented, independently reviewed and merged; the us
 ```text
 .agents/skills/          delivery and independent-review skills
 .githooks/               local main-branch guards (configured per clone)
-.github/                 PR template and CI workflow
+.github/                 PR template, CI, guarded release and traffic-rollback workflows
 api/                     Rust service: Cargo.toml, src/, migrations/, tests/
 web/                     React + TypeScript + Vite frontend, unit and browser tests
 compose.yaml             local Postgres, API and frontend dev server
@@ -68,6 +68,7 @@ These are the real commands, run from the repository root; [README.md](README.md
 - API: `docker compose run --rm --no-deps api cargo fmt --all --check`; `docker compose run --rm --no-deps api cargo clippy --all-targets --all-features --locked -- -D warnings`; `docker compose --profile test run --rm api-test cargo test --locked`.
 - Web: `docker compose run --rm --no-deps web pnpm typecheck`; `... web pnpm lint`; `... web pnpm test`; `... web pnpm build`.
 - Release image: `docker build --target runtime -t skill-trail:local .`.
-- Browser acceptance: the isolated-stack and Playwright steps are recorded in README; CI runs them as the `browser` job. The `api`, `web`, `image` and `browser` names are required on `main`.
+- Browser acceptance: the isolated-stack and Playwright steps are recorded in README; CI runs them as the `browser` job. The `api`, `web`, `image`, `browser` and `release-checks` names are required on `main`.
+- Production release: after the one-time setup in [docs/OPERATIONS.md](docs/OPERATIONS.md#automated-release-setup), the operator dispatches `Release to production` on `main`; rollback uses its separate workflow. It promotes the CI-built digest through a protected environment and keyless Google identity. CI still does not deploy, and merging never grants release permission.
 
 Run Rust checks and builds in the Linux container image; do not use host Cargo build/test. Do not claim a command exists unless it is recorded here and actually runs. Report exact commands and actual results, including gaps.

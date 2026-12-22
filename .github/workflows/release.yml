@@ -1,0 +1,419 @@
+name: Release to production
+
+on:
+  workflow_dispatch:
+    inputs:
+      schema_change:
+        description: >-
+          Select reviewed-with-snapshot only after reviewing pending migrations,
+          taking a Neon snapshot and confirming compatibility with the previous revision.
+        type: choice
+        default: not-reviewed
+        options:
+          - not-reviewed
+          - reviewed-with-snapshot
+      snapshot_reference:
+        description: >-
+          A non-secret label for the snapshot taken before a reviewed schema change.
+          Never enter credentials or personal data.
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: skill-trail-production-traffic
+  cancel-in-progress: false
+
+env:
+  GCP_PROJECT: skill-trail-prod
+  GCP_REGION: europe-north1
+  GCP_SERVICE: skill-trail
+  GCP_MIGRATION_JOB: skill-trail-migrate
+  GCP_ARTIFACT_REPOSITORY: skill-trail
+  GCP_IMAGE_NAME: app
+  GCP_IMAGE_REPOSITORY: europe-north1-docker.pkg.dev/skill-trail-prod/skill-trail/app
+  GCP_RUNTIME_SERVICE_ACCOUNT: skill-trail-run@skill-trail-prod.iam.gserviceaccount.com
+  GCP_RELEASE_SERVICE_ACCOUNT: skill-trail-release@skill-trail-prod.iam.gserviceaccount.com
+  PUBLIC_ORIGIN: https://skilltrail.divanchyshyn.com
+
+jobs:
+  preflight:
+    name: Verify the exact CI-verified commit
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      ci_run_id: ${{ steps.verify.outputs.ci_run_id }}
+      ci_run_url: ${{ steps.verify.outputs.ci_run_url }}
+      artifact_name: ${{ steps.verify.outputs.artifact_name }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - name: Require main's successful CI run and its image artifact
+        id: verify
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/scripts/release/preflight.mjs
+
+  release:
+    name: Release the verified candidate
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment:
+      name: production
+      url: https://skilltrail.divanchyshyn.com
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - name: Recheck main after the approval wait
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/scripts/release/preflight.mjs
+      - name: Download the exact image artifact from the verified CI run
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.preflight.outputs.artifact_name }}
+          run-id: ${{ needs.preflight.outputs.ci_run_id }}
+          github-token: ${{ github.token }}
+          path: candidate
+      - name: Verify the downloaded archive against its CI manifest
+        id: candidate-verify
+        env:
+          EXPECTED_CI_RUN_ID: ${{ needs.preflight.outputs.ci_run_id }}
+        run: node .github/scripts/release/candidate.mjs --mode verify --directory candidate
+      - uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
+        with:
+          version: 596.0.1
+          project_id: skill-trail-prod
+      - name: Authenticate with short-lived Workload Identity credentials
+        id: gcp-auth
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ env.GCP_RELEASE_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+          export_environment_variables: true
+      - name: Configure Docker for the production Artifact Registry
+        run: gcloud auth configure-docker "$GCP_REGION-docker.pkg.dev" --quiet
+      - name: Publish the CI-built image by immutable digest
+        id: publish
+        run: |
+          set -euo pipefail
+          image_ref="$GCP_IMAGE_REPOSITORY:ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${GITHUB_SHA:0:12}"
+          docker load --input candidate/skill-trail-image.tar
+          loaded_id="$(docker image inspect skill-trail:ci --format '{{.Id}}')"
+          if [ "$loaded_id" != "${{ steps.candidate-verify.outputs.image_id }}" ]; then
+            echo "The loaded image ID does not match the CI manifest." >&2
+            exit 1
+          fi
+          revision_label="$(docker image inspect skill-trail:ci --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')"
+          if [ "$revision_label" != "$GITHUB_SHA" ]; then
+            echo "The image revision label does not match the verified commit." >&2
+            exit 1
+          fi
+          docker tag skill-trail:ci "$image_ref"
+          docker push "$image_ref"
+          repository="${image_ref%:*}"
+          repo_digests="$(docker image inspect "$image_ref" --format '{{range .RepoDigests}}{{println .}}{{end}}')"
+          digest="$(printf '%s\n' "$repo_digests" | awk -v prefix="$repository@" 'index($0, prefix) == 1 { print substr($0, length(prefix) + 1); exit }')"
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "Docker did not report a pushed registry digest." >&2
+            exit 1
+          fi
+          docker buildx imagetools inspect --raw "$repository@$digest" > image-index.json
+          platform_digest="$(node .github/scripts/release/oci.mjs --expected-index "$digest" --manifest-file image-index.json)"
+          echo "digest=$repository@$digest" >> "$GITHUB_OUTPUT"
+          echo "platform_digest=$platform_digest" >> "$GITHUB_OUTPUT"
+          echo "image_ref=$image_ref" >> "$GITHUB_OUTPUT"
+          echo "Published $repository@$digest (linux/amd64 $platform_digest)."
+      - name: Validate the current service configuration and serving revision
+        id: current
+        run: |
+          set -euo pipefail
+          gcloud run services describe "$GCP_SERVICE" \
+            --project="$GCP_PROJECT" --region="$GCP_REGION" --format=json > service-before.json
+          node .github/scripts/release/runtime-config.mjs service service-before.json
+          previous="$(node .github/scripts/release/runtime-config.mjs traffic service-before.json)"
+          if [[ ! "$previous" =~ ^[a-z][a-z0-9-]{0,62}$ ]]; then
+            echo "Cloud Run reported an invalid serving revision name." >&2
+            exit 1
+          fi
+          echo "previous_revision=$previous" >> "$GITHUB_OUTPUT"
+          echo "The current revision is $previous."
+      - name: Configure the migration job for one task, no retries and the same digest
+        id: migration-job
+        env:
+          DIGEST_REF: ${{ steps.publish.outputs.digest }}
+        run: |
+          set -euo pipefail
+          gcloud run jobs deploy "$GCP_MIGRATION_JOB" \
+            --project="$GCP_PROJECT" --region="$GCP_REGION" \
+            --image="$DIGEST_REF" \
+            --command=/usr/local/bin/skill-trail --args=migrate \
+            --tasks=1 --parallelism=1 --max-retries=0 --task-timeout=300s \
+            --cpu=1 --memory=512Mi \
+            --service-account="$GCP_RUNTIME_SERVICE_ACCOUNT" \
+            --clear-env-vars \
+            --set-secrets="DATABASE_URL=skill-trail-database-url:latest" --quiet
+          gcloud run jobs describe "$GCP_MIGRATION_JOB" \
+            --project="$GCP_PROJECT" --region="$GCP_REGION" --format=json > job-after.json
+          node .github/scripts/release/runtime-config.mjs job job-after.json "$DIGEST_REF"
+      - name: Read migration status without changing the database
+        id: migration-check
+        run: |
+          set -euo pipefail
+          execution="$(gcloud run jobs execute "$GCP_MIGRATION_JOB" \
+            --project="$GCP_PROJECT" --region="$GCP_REGION" \
+            --args=migrate-status --wait --format='value(metadata.name)')"
+          execution="$(printf '%s' "$execution" | tail -n 1 | tr -d '\r\n')"
+          execution="${execution##*/}"
+          if [[ ! "$execution" =~ ^[a-z][a-z0-9-]{0,80}$ ]]; then
+            echo "The migration-status execution did not report its name." >&2
+            exit 1
+          fi
+          gcloud run jobs executions describe "$execution" \
+            --project="$GCP_PROJECT" --region="$GCP_REGION" --format=json > status-execution.json
+          jq -e '(.status.succeededCount // 0) == 1 and (.status.failedCount // 0) == 0' status-execution.json >/dev/null
+          filter="resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"$GCP_MIGRATION_JOB\" AND labels.\"run.googleapis.com/execution_name\"=\"$execution\""
+          for attempt in {1..20}; do
+            gcloud logging read "$filter" --project="$GCP_PROJECT" \
+              --limit=50 --format=json --order=asc > migration-status-logs.json
+            if jq -e 'length > 0' migration-status-logs.json >/dev/null; then
+              break
+            fi
+            if [ "$attempt" = 20 ]; then
+              echo "The migration-status log line was not found for $execution." >&2
+              exit 1
+            fi
+            sleep 3
+          done
+          node .github/scripts/release/migration-status.mjs migration-status-logs.json
+      - name: Require explicit schema confirmation before a migration
+        env:
+          PENDING_COUNT: ${{ steps.migration-check.outputs.pending_count }}
+          SCHEMA_CHANGE: ${{ inputs.schema_change }}
+          SNAPSHOT_REFERENCE: ${{ inputs.snapshot_reference }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$PENDING_COUNT" =~ ^[0-9]+$ ]]; then
+            echo "The migration check did not report a pending count." >&2
+            exit 1
+          fi
+          if [ "$PENDING_COUNT" = 0 ]; then
+            echo "No database migration is pending."
+            exit 0
+          fi
+          if [ "$SCHEMA_CHANGE" != reviewed-with-snapshot ]; then
+            echo "::error::Migrations are pending. Take a Neon snapshot, review compatibility, then dispatch again with reviewed-with-snapshot and a snapshot reference."
+            exit 1
+          fi
+          if [[ ! "$SNAPSHOT_REFERENCE" =~ ^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$ ]]; then
+            echo "::error::A short, non-secret snapshot reference is required for a schema release."
+            exit 1
+          fi
+          {
+            echo "### Schema confirmation"
+            echo
+            echo "The operator recorded a Neon snapshot and backward-compatibility review."
+            echo "Snapshot reference: \`$SNAPSHOT_REFERENCE\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Apply reviewed migrations with the same image and no retries
+        id: migrate
+        if: steps.migration-check.outputs.pending_count != '0'
+        run: |
+          set -euo pipefail
+          execution="$(gcloud run jobs execute "$GCP_MIGRATION_JOB" \
+            --project="$GCP_PROJECT" --region="$GCP_REGION" \
+            --args=migrate --wait --format='value(metadata.name)')"
+          execution="$(printf '%s' "$execution" | tail -n 1 | tr -d '\r\n')"
+          execution="${execution##*/}"
+          if [[ ! "$execution" =~ ^[a-z][a-z0-9-]{0,80}$ ]]; then
+            echo "The migration execution did not report its name." >&2
+            exit 1
+          fi
+          gcloud run jobs executions describe "$execution" \
+            --project="$GCP_PROJECT" --region="$GCP_REGION" --format=json > migration-execution.json
+          jq -e '(.status.succeededCount // 0) == 1 and (.status.failedCount // 0) == 0' migration-execution.json >/dev/null
+          filter="resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"$GCP_MIGRATION_JOB\" AND labels.\"run.googleapis.com/execution_name\"=\"$execution\""
+          found=false
+          for attempt in {1..20}; do
+            gcloud logging read "$filter" --project="$GCP_PROJECT" \
+              --limit=50 --format=json --order=asc > migration-logs.json
+            if jq -e 'any(.[]; ((.textPayload // .jsonPayload.message // "") | contains("Migrations applied.")))' migration-logs.json >/dev/null; then
+              found=true
+              break
+            fi
+            sleep 3
+          done
+          if [ "$found" != true ]; then
+            echo "The migration execution did not log its success sentinel." >&2
+            exit 1
+          fi
+          echo "execution=$execution" >> "$GITHUB_OUTPUT"
+          echo "Migration execution $execution completed."
+      - name: Recheck main before creating the revision
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/scripts/release/preflight.mjs
+      - name: Create a candidate revision with no production traffic
+        id: update-service
+        env:
+          DIGEST_REF: ${{ steps.publish.outputs.digest }}
+          PLATFORM_DIGEST: ${{ steps.publish.outputs.platform_digest }}
+          PREVIOUS_REVISION: ${{ steps.current.outputs.previous_revision }}
+        run: |
+          set -euo pipefail
+          tag="candidate-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gcloud run services update "$GCP_SERVICE" \
+            --project="$GCP_PROJECT" --region="$GCP_REGION" \
+            --image="$DIGEST_REF" --no-traffic --tag="$tag" --quiet
+          gcloud run services describe "$GCP_SERVICE" \
+            --project="$GCP_PROJECT" --region="$GCP_REGION" --format=json > service-candidate.json
+          node .github/scripts/release/runtime-config.mjs service service-candidate.json "$DIGEST_REF"
+          revision="$(jq -r '.status.latestCreatedRevisionName // empty' service-candidate.json)"
+          if [[ ! "$revision" =~ ^[a-z][a-z0-9-]{0,62}$ ]] || [ "$revision" = "$PREVIOUS_REVISION" ]; then
+            echo "Cloud Run did not report a new candidate revision." >&2
+            exit 1
+          fi
+          tag_url="$(jq -r --arg tag "$tag" '.status.traffic[]? | select(.tag == $tag) | .url' service-candidate.json | head -n 1)"
+          if [[ ! "$tag_url" =~ ^https://[a-zA-Z0-9.-]+$ ]]; then
+            echo "Cloud Run did not report a tagged candidate URL." >&2
+            exit 1
+          fi
+          gcloud run revisions describe "$revision" \
+            --project="$GCP_PROJECT" --region="$GCP_REGION" --format=json > candidate-revision.json
+          ready="$(jq -r '.status.conditions[]? | select(.type == "Ready") | .status' candidate-revision.json | tail -n 1)"
+          image_digest="$(jq -r '.status.imageDigest // empty' candidate-revision.json)"
+          if [ "$ready" != True ] || [ "$image_digest" != "$PLATFORM_DIGEST" ]; then
+            echo "The candidate is not Ready as the expected linux/amd64 image digest." >&2
+            exit 1
+          fi
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          echo "tag_url=$tag_url" >> "$GITHUB_OUTPUT"
+          echo "Candidate revision $revision is Ready with no production traffic."
+      - name: Smoke-test the candidate without signing in or writing data
+        env:
+          CANDIDATE_URL: ${{ steps.update-service.outputs.tag_url }}
+        run: node .github/scripts/release/smoke.mjs "$CANDIDATE_URL"
+      - name: Recheck main and the unchanged serving revision before cutover
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PREVIOUS_REVISION: ${{ steps.current.outputs.previous_revision }}
+        run: |
+          set -euo pipefail
+          node .github/scripts/release/preflight.mjs
+          gcloud run services describe "$GCP_SERVICE" \
+            --project="$GCP_PROJECT" --region="$GCP_REGION" --format=json > service-pre-cutover.json
+          serving="$(node .github/scripts/release/runtime-config.mjs traffic service-pre-cutover.json)"
+          if [ "$serving" != "$PREVIOUS_REVISION" ]; then
+            echo "Production traffic changed outside this release; refusing to cut over." >&2
+            exit 1
+          fi
+      - name: Switch 100% of traffic to the verified candidate
+        env:
+          REVISION: ${{ steps.update-service.outputs.revision }}
+        run: |
+          set -euo pipefail
+          gcloud run services update-traffic "$GCP_SERVICE" \
+            --project="$GCP_PROJECT" --region="$GCP_REGION" \
+            --to-revisions="$REVISION=100" --quiet
+          gcloud run services describe "$GCP_SERVICE" \
+            --project="$GCP_PROJECT" --region="$GCP_REGION" --format=json > service-after.json
+          serving="$(node .github/scripts/release/runtime-config.mjs traffic service-after.json)"
+          if [ "$serving" != "$REVISION" ]; then
+            echo "The expected revision is not receiving all traffic." >&2
+            exit 1
+          fi
+      - name: Check canonical HTTPS and fresh revision logs after cutover
+        id: post-deploy-checks
+        env:
+          REVISION: ${{ steps.update-service.outputs.revision }}
+        run: |
+          set -euo pipefail
+          service_url="$(gcloud run services describe "$GCP_SERVICE" \
+            --project="$GCP_PROJECT" --region="$GCP_REGION" --format='value(status.url)' | tail -n 1 | tr -d '\r')"
+          node .github/scripts/release/smoke.mjs "$PUBLIC_ORIGIN" "$service_url"
+          sleep 30
+          errors="$(gcloud logging read "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"$GCP_SERVICE\" AND resource.labels.revision_name=\"$REVISION\" AND severity>=ERROR" \
+            --project="$GCP_PROJECT" --freshness=10m --limit=1 --format='value(severity)')"
+          if [ -n "$errors" ]; then
+            echo "The new revision recorded an error-level log entry." >&2
+            exit 1
+          fi
+      - name: Restore the previous revision after a failed release check
+        if: always() && steps.update-service.outcome == 'success' && steps.post-deploy-checks.outcome != 'success'
+        env:
+          REVISION: ${{ steps.update-service.outputs.revision }}
+          PREVIOUS_REVISION: ${{ steps.current.outputs.previous_revision }}
+        run: |
+          set -euo pipefail
+          gcloud run services describe "$GCP_SERVICE" \
+            --project="$GCP_PROJECT" --region="$GCP_REGION" --format=json > service-rollback-check.json
+          serving="$(node .github/scripts/release/runtime-config.mjs traffic service-rollback-check.json)"
+          if [ "$serving" != "$REVISION" ]; then
+            echo "The candidate is not serving; no automatic traffic change is needed."
+            exit 0
+          fi
+          gcloud run services update-traffic "$GCP_SERVICE" \
+            --project="$GCP_PROJECT" --region="$GCP_REGION" \
+            --to-revisions="$PREVIOUS_REVISION=100" --quiet
+          gcloud run services describe "$GCP_SERVICE" \
+            --project="$GCP_PROJECT" --region="$GCP_REGION" --format=json > service-restored.json
+          restored="$(node .github/scripts/release/runtime-config.mjs traffic service-restored.json)"
+          if [ "$restored" != "$PREVIOUS_REVISION" ]; then
+            echo "The previous revision did not receive the restored traffic." >&2
+            exit 1
+          fi
+          service_url="$(gcloud run services describe "$GCP_SERVICE" \
+            --project="$GCP_PROJECT" --region="$GCP_REGION" --format='value(status.url)' | tail -n 1 | tr -d '\r')"
+          node .github/scripts/release/smoke.mjs "$PUBLIC_ORIGIN" "$service_url"
+          echo "### Automatic traffic rollback" >> "$GITHUB_STEP_SUMMARY"
+          echo "Traffic was restored to \`$PREVIOUS_REVISION\`. The database was not changed or restored." >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove the temporary candidate traffic tag
+        if: always() && steps.gcp-auth.outcome == 'success'
+        run: |
+          set -euo pipefail
+          tag="candidate-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gcloud run services describe "$GCP_SERVICE" \
+            --project="$GCP_PROJECT" --region="$GCP_REGION" --format=json > service-cleanup.json
+          if jq -e --arg tag "$tag" 'any(.status.traffic[]?; .tag == $tag)' service-cleanup.json >/dev/null; then
+            gcloud run services update-traffic "$GCP_SERVICE" \
+              --project="$GCP_PROJECT" --region="$GCP_REGION" --remove-tags="$tag" --quiet
+          fi
+      - name: Record release evidence
+        if: success()
+        env:
+          DIGEST_REF: ${{ steps.publish.outputs.digest }}
+          PLATFORM_DIGEST: ${{ steps.publish.outputs.platform_digest }}
+          REVISION: ${{ steps.update-service.outputs.revision }}
+          MIGRATION_EXECUTION: ${{ steps.migrate.outputs.execution }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## Production release"
+            echo
+            echo "- Commit: \`$GITHUB_SHA\`"
+            echo "- CI run: ${{ needs.preflight.outputs.ci_run_url }}"
+            echo "- Published index digest: \`$DIGEST_REF\`"
+            echo "- Linux/amd64 digest: \`$PLATFORM_DIGEST\`"
+            echo "- Serving revision: \`$REVISION\`"
+            echo "- Migration execution: \`${MIGRATION_EXECUTION:-not needed}\`"
+            echo "- Checks: candidate and canonical HTTPS page, database health, traffic and Error-level log check passed."
+          } >> "$GITHUB_STEP_SUMMARY"

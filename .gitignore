@@ -6,6 +6,7 @@ node_modules/
 dist/
 web/test-results/
 web/playwright-report/
+release-image/
 
 # Local environment and secrets
 .env

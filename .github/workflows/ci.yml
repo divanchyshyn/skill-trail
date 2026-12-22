@@ -71,10 +71,88 @@ jobs:
   image:
     name: image
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: skill_trail_image_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d skill_trail_image_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/skill_trail_image_test
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
       - name: Build the release image
-        run: docker build --target runtime -t skill-trail:ci .
+        run: >-
+          docker build --target runtime
+          --build-arg "REVISION=$GITHUB_SHA"
+          --build-arg "SOURCE=https://github.com/$GITHUB_REPOSITORY"
+          -t skill-trail:ci .
+      - name: Smoke-test the release image against Postgres
+        run: |
+          set -euo pipefail
+          docker run --rm --network host \
+            -e DATABASE_URL="$DATABASE_URL" \
+            skill-trail:ci /usr/local/bin/skill-trail migrate
+          docker run --detach --name skill-trail-image-smoke --network host \
+            -e DATABASE_URL="$DATABASE_URL" \
+            -e PUBLIC_ORIGIN="http://127.0.0.1:18081" \
+            -e COOKIE_SECURE=false \
+            -e BIND_ADDR=127.0.0.1:18081 \
+            skill-trail:ci
+          trap 'docker rm -f skill-trail-image-smoke >/dev/null 2>&1 || true' EXIT
+          for attempt in {1..30}; do
+            if page="$(curl --fail --silent --max-time 2 http://127.0.0.1:18081/)" \
+                && grep -Fq '<div id="root">' <<<"$page"; then
+              break
+            fi
+            if [ "$attempt" = 30 ]; then
+              docker logs skill-trail-image-smoke
+              exit 1
+            fi
+            sleep 1
+          done
+          health="$(curl --fail --silent --max-time 2 http://127.0.0.1:18081/api/health)"
+          grep -Fq '"ok":true' <<<"$health"
+          grep -Fq '"db":"up"' <<<"$health"
+      - name: Record the candidate image for a main-branch release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          mkdir -p release-image
+          IMAGE_ID="$(docker image inspect skill-trail:ci --format '{{.Id}}')"
+          export IMAGE_ID
+          docker save --output release-image/skill-trail-image.tar skill-trail:ci
+          node .github/scripts/release/candidate.mjs --mode create --directory release-image
+      - name: Keep the CI-built image for the release workflow
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: skill-trail-image-${{ github.sha }}-${{ github.run_attempt }}
+          path: release-image/
+          if-no-files-found: error
+          retention-days: 14
+
+  release-checks:
+    name: release-checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - name: Test release policy checks
+        run: node --test .github/scripts/release/*.test.mjs
 
   browser:
     name: browser

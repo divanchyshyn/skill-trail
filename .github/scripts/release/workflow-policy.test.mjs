@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+const workflows = {
+  ci: readFileSync(".github/workflows/ci.yml", "utf8"),
+  release: readFileSync(".github/workflows/release.yml", "utf8"),
+  rollback: readFileSync(".github/workflows/rollback.yml", "utf8"),
+};
+
+test("every workflow action is pinned to a full commit SHA", () => {
+  for (const [name, workflow] of Object.entries(workflows)) {
+    const actions = [...workflow.matchAll(/^\s+(?:-\s+)?uses:\s*([^\s#]+)/gm)].map(
+      (match) => match[1],
+    );
+    assert.ok(actions.length > 0, `${name} should use at least one action`);
+    for (const action of actions) {
+      assert.match(action, /@[0-9a-f]{40}$/, `${name} has an unpinned action: ${action}`);
+    }
+  }
+});
+
+test("CI has no production identity or secret access", () => {
+  assert.doesNotMatch(workflows.ci, /id-token:\s*write/);
+  assert.doesNotMatch(workflows.ci, /google-github-actions/);
+  assert.doesNotMatch(workflows.ci, /\bsecrets\./);
+  assert.doesNotMatch(workflows.ci, /pull_request_target/);
+  assert.match(workflows.ci, /upload-artifact/);
+  assert.match(workflows.ci, /github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/);
+});
+
+test("production workflows are only manually dispatched and use the shared production lock", () => {
+  for (const [name, workflow] of Object.entries(workflows)) {
+    if (name === "ci") {
+      continue;
+    }
+    const trigger = workflow.split("\npermissions:")[0];
+    assert.match(trigger, /^on:\n  workflow_dispatch:/m, `${name} must be manual`);
+    assert.doesNotMatch(trigger, /^\s{2}(push|pull_request|workflow_run):/m);
+    assert.match(workflow, /group: skill-trail-production-traffic/);
+    assert.match(workflow, /cancel-in-progress: false/);
+    assert.match(workflow, /environment:\n\s+name: production/);
+    assert.match(workflow, /id-token: write/);
+    assert.doesNotMatch(workflow, /\bsecrets\./);
+  }
+});
+
+test("release promotes the CI archive rather than rebuilding it or using PR credentials", () => {
+  assert.match(workflows.release, /actions\/download-artifact@/);
+  assert.match(workflows.release, /run-id: \$\{\{ needs\.preflight\.outputs\.ci_run_id \}\}/);
+  assert.doesNotMatch(workflows.release, /docker build\b/);
+  assert.doesNotMatch(workflows.release, /--allow-unauthenticated/);
+  assert.doesNotMatch(workflows.release, /accounts init/);
+});
