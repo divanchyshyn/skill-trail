@@ -472,7 +472,9 @@ This procedure uses the image already serving production. Do not build or deploy
 
 The human operator enters the child's display name and passwords in their own terminal and signs in through the normal website. DSH may perform the non-secret resource work below, but must not receive or read the credential file, secret payload, passwords or a copy of the sign-in request.
 
-The input is UTF-8 without a byte-order mark. For initial setup it has exactly three LF-terminated lines: the child's display name, the adult password and the child password. The display name is trimmed by the application; passwords are used exactly as entered and must not be trimmed. Values must be single-line. The application retains its existing 8–256 character password rule. `accounts reset-password ROLE --stdin` instead takes one LF-terminated line containing the new password; `adult` or `child` is the only role argument.
+The display name stored in the child profile is real child data. Until export and deletion safeguards exist, use a non-identifying bootstrap label such as `Leser` (Norwegian for “reader”), not the child's real name. The rest of this procedure calls it the child label. Do not enter a real name, history or other child data.
+
+The input is UTF-8 without a byte-order mark. For initial setup it has exactly three LF-terminated lines: the child label, the adult password and the child password. The label is trimmed by the application; passwords are used exactly as entered and must not be trimmed. Values must be single-line. The application retains its existing 8–256 character password rule. `accounts reset-password ROLE --stdin` instead takes one LF-terminated line containing the new password; `adult` or `child` is the only role argument.
 
 Start a production PowerShell session, as in §4:
 
@@ -561,8 +563,8 @@ $payload = $null
 $credentialFile = Join-Path $env:TEMP ('skill-trail-account-input-' + [guid]::NewGuid().ToString('N') + '.txt')
 $inputSecretName = 'skill-trail-account-input-' + [guid]::NewGuid().ToString('N')
 try {
-    $childName = (Read-StHiddenText "Child's display name (hidden): ").Trim()
-    $childNameRepeat = (Read-StHiddenText 'Repeat child display name (hidden): ').Trim()
+    $childName = (Read-StHiddenText 'Neutral child label, not the real name (hidden): ').Trim()
+    $childNameRepeat = (Read-StHiddenText 'Repeat neutral child label (hidden): ').Trim()
     $adultPassword = Read-StHiddenText 'Adult password (hidden): '
     $adultRepeat = Read-StHiddenText 'Repeat adult password (hidden): '
     $childPassword = Read-StHiddenText 'Child password (hidden): '
@@ -571,7 +573,7 @@ try {
     if ($adultPassword -cne $adultRepeat) { throw 'The adult passwords did not match.' }
     if ($childPassword -cne $childRepeat) { throw 'The child passwords did not match.' }
     if ([string]::IsNullOrWhiteSpace($childName) -or $childName -match '[\r\n]') {
-        throw 'The display name must be a non-empty single line.'
+        throw 'The child label must be a non-empty single line.'
     }
     foreach ($value in @($adultPassword, $childPassword)) {
         if ([string]::IsNullOrEmpty($value) -or $value -match '[\r\n]') {
@@ -600,6 +602,7 @@ Give only the operator identity access to this one secret:
 & $gcloud secrets add-iam-policy-binding $inputSecretName `
   --member="serviceAccount:$operatorSa" --role='roles/secretmanager.secretAccessor' `
   --project=$env:ST_GCP_PROJECT --quiet
+if ($LASTEXITCODE -ne 0) { throw 'Could not let the operator identity read the temporary secret.' }
 ```
 
 #### Run initial account setup once
@@ -642,29 +645,125 @@ $execution = (& $gcloud run jobs executions list --job=$jobName `
   --project=$env:ST_GCP_PROJECT --region=$env:ST_GCP_REGION --limit=20
 ```
 
-Success requires one succeeded task, no failed task, and the generic line `Created the adult and child accounts.` The CLI never prints the input values. An account operation could commit and then fail before printing; in that ambiguous case do not clear or overwrite anything. Sign-in or a deliberate repeat of initialization will show that the accounts already exist. The initializer is transactional and refuses to overwrite an existing account pair.
+Success requires one succeeded task, no failed task, and the generic line `Created the adult and child accounts.` The CLI never prints the input values. An account operation could commit and then fail before printing; in that ambiguous case do not clear or overwrite anything. Sign-in shows the state. A new, deliberate initialization with a new job and a new input secret can also show that the accounts already exist, but only after the old job and secret are cleaned up. That is not a retry of the old job. The initializer is transactional and refuses to overwrite an existing account pair.
 
 #### Clean up in every outcome
 
-Do this after the execution is terminal and before asking the user to sign in. If the task is still running, cancel the execution and wait for it to stop first; never destroy the version while it can still be read. The job must not be retried. A successful account operation still needs cleanup.
+Do this before asking the user to sign in, and never leave the temporary secret or job behind, whether the task succeeded or failed. A successful account operation still needs cleanup. The job must not be retried.
 
-Verify the exact names are the temporary job and secret created above, then remove them. Delete the job before destroying its input. Destroying the version is what irreversibly removes the credential bytes; deleting only the secret can leave recoverable versions during Secret Manager's deletion period.
+First inspect the execution. Never destroy the version while it can still be read:
 
 ```powershell
-& $gcloud run jobs delete $jobName `
-  --project=$env:ST_GCP_PROJECT --region=$env:ST_GCP_REGION --quiet
-& $gcloud secrets versions destroy $inputSecretVersion --secret=$inputSecretName `
-  --project=$env:ST_GCP_PROJECT --quiet
-& $gcloud secrets delete $inputSecretName --project=$env:ST_GCP_PROJECT --quiet
+& $gcloud run jobs executions describe $execution `
+  --project=$env:ST_GCP_PROJECT --region=$env:ST_GCP_REGION `
+  --format='value(status.runningCount,status.succeededCount,status.failedCount,status.cancelledCount,status.completionTime)'
 ```
 
-If any command fails, stop and finish the cleanup explicitly before doing anything else. Confirm the job and secret are absent. The per-secret IAM binding goes away with the secret; the operator identity's access to the database secret remains for the documented reset path. The local input file was already removed by `finally`.
+If that shows it is still running, cancel it and observe it until no task is running and it has a completion time:
+
+```powershell
+& $gcloud run jobs executions cancel $execution `
+  --project=$env:ST_GCP_PROJECT --region=$env:ST_GCP_REGION --quiet
+if ($LASTEXITCODE -ne 0) { throw 'Cancellation failed. Keep the secret and resolve the execution before continuing.' }
+& $gcloud run jobs executions describe $execution `
+  --project=$env:ST_GCP_PROJECT --region=$env:ST_GCP_REGION `
+  --format='value(status.runningCount,status.succeededCount,status.failedCount,status.cancelledCount,status.completionTime)'
+```
+
+Repeat the `describe` command until `completionTime` is present and `runningCount` is `0`. Then verify the exact names are the temporary job and secret created above. Destroy the exact input version first and check that it is `DESTROYED` before losing its readable metadata. Destroying a version immediately removes its credential bytes. `gcloud secrets delete` also destroys all versions, but checking the explicit version state first makes a failed destruction visible. Do not rely on recoverability.
+
+```powershell
+& $gcloud secrets versions destroy $inputSecretVersion --secret=$inputSecretName `
+  --project=$env:ST_GCP_PROJECT --quiet
+if ($LASTEXITCODE -ne 0) { throw 'Version destruction failed. Keep the job and secret and inspect this exact version before continuing.' }
+$versionState = (& $gcloud secrets versions describe $inputSecretVersion --secret=$inputSecretName `
+  --project=$env:ST_GCP_PROJECT --format='value(state)' | Select-Object -Last 1).Trim()
+if ($LASTEXITCODE -ne 0 -or $versionState -ne 'DESTROYED') { throw "Could not verify DESTROYED state (got '$versionState')." }
+& $gcloud secrets delete $inputSecretName --project=$env:ST_GCP_PROJECT --quiet
+if ($LASTEXITCODE -ne 0) { throw 'Secret deletion failed after its version was destroyed. Keep resolving cleanup before continuing.' }
+& $gcloud run jobs delete $jobName `
+  --project=$env:ST_GCP_PROJECT --region=$env:ST_GCP_REGION --quiet
+if ($LASTEXITCODE -ne 0) { throw 'Version is destroyed but the job still exists. Resolve the job cleanup before continuing.' }
+```
+
+If any command fails, stop at that step and resolve it before continuing. A command failure does not prove that the operation failed, and it must not be ignored. Once those commands succeed, verify absence:
+
+```powershell
+$remainingJob = & $gcloud run jobs list --project=$env:ST_GCP_PROJECT --region=$env:ST_GCP_REGION `
+  --filter="metadata.name=$jobName" --format='value(metadata.name)'
+if ($LASTEXITCODE -ne 0) { throw 'Could not verify that the job is absent.' }
+$remainingSecret = & $gcloud secrets list --project=$env:ST_GCP_PROJECT `
+  --filter="name~$inputSecretName" --format='value(name)'
+if ($LASTEXITCODE -ne 0) { throw 'Could not verify that the secret is absent.' }
+if ($remainingJob -or $remainingSecret) { throw 'Cleanup verification still found the temporary job or secret.' }
+```
+
+Both lists must be empty. The per-secret IAM binding goes away with the secret; the operator identity's access to the database secret remains for the documented reset path. The local input file was already removed by `finally`.
 
 After cleanup, ask the user to open <https://skilltrail.divanchyshyn.com/> and sign in themselves as Grown-up and as Child. Do not request their passwords. Successful sign-in for both, the child's Norwegian default and empty progress views verify the accounts. Do not add or enter a book, reading, writing or any other real child history. Nothing after sign-in is part of this procedure.
 
 #### Password reset
 
-Use the same identity, image pin and cleanup procedure for `accounts reset-password adult --stdin` or `accounts reset-password child --stdin`. The operator selects the role and enters the new password through the same masked prompt; the short-lived file has only that one LF-terminated password line. The role is not secret and is the only new argument to the fixed shell command. The existing reset changes the hash and revokes that role's sessions in one transaction. Never reset an account merely to test the procedure, and never reuse an initial-setup input secret.
+A reset is a separate operation, never a way to test initial setup. It uses a new input secret and new job, never a previous job or input secret. Use it only when the operator deliberately wants a new password for one role. The existing reset changes that role's hash and revokes that role's sessions in one transaction; it does not change the other role or any records.
+
+Run this in a session where the setup variables, pinned image and `Read-StHiddenText` helper above are still defined. If starting again, repeat those steps without rerunning initial account setup. The role is read at the console and validated; it is not secret. Only the new password goes into the secret, as one LF-terminated line.
+
+```powershell
+$resetRole = (Read-Host 'Role to reset (adult or child): ').Trim().ToLowerInvariant()
+if ($resetRole -notin @('adult', 'child')) { throw 'The role must be adult or child.' }
+
+$newPassword = $null
+$newPasswordRepeat = $null
+$payload = $null
+$credentialFile = Join-Path $env:TEMP ('skill-trail-account-input-' + [guid]::NewGuid().ToString('N') + '.txt')
+$inputSecretName = 'skill-trail-account-input-' + [guid]::NewGuid().ToString('N')
+$inputSecretVersion = '1'
+try {
+    $newPassword = Read-StHiddenText "New $resetRole password (hidden): "
+    $newPasswordRepeat = Read-StHiddenText 'Repeat new password (hidden): '
+    if ($newPassword -cne $newPasswordRepeat) { throw 'The new passwords did not match.' }
+    if ([string]::IsNullOrEmpty($newPassword) -or $newPassword -match '[\r\n]') {
+        throw 'The new password must be a non-empty single line.'
+    }
+    $payload = $newPassword + "`n"
+    [IO.File]::WriteAllText($credentialFile, $payload, [Text.UTF8Encoding]::new($false))
+    & $gcloud secrets create $inputSecretName --data-file=$credentialFile `
+      --replication-policy=user-managed --locations=$env:ST_GCP_REGION `
+      --project=$env:ST_GCP_PROJECT --quiet
+    if ($LASTEXITCODE -ne 0) { throw "Could not create the temporary secret $inputSecretName." }
+    Write-Host "Temporary secret created: $inputSecretName (version 1). Destroy it after use."
+}
+finally {
+    if (Test-Path -LiteralPath $credentialFile) { Remove-Item -LiteralPath $credentialFile -Force }
+    Remove-Variable newPassword, newPasswordRepeat, payload -ErrorAction SilentlyContinue
+}
+& $gcloud secrets add-iam-policy-binding $inputSecretName `
+  --member="serviceAccount:$operatorSa" --role='roles/secretmanager.secretAccessor' `
+  --project=$env:ST_GCP_PROJECT --quiet
+if ($LASTEXITCODE -ne 0) { throw 'Could not let the operator identity read the reset secret.' }
+
+$jobName = 'skill-trail-account-reset-' + (Get-Date).ToUniversalTime().ToString('yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
+$stdinScript = "exec /usr/local/bin/skill-trail accounts reset-password $resetRole --stdin < /mnt/skill-trail/account-input"
+$secretMapping = "DATABASE_URL=skill-trail-database-url:latest,/mnt/skill-trail/account-input=${inputSecretName}:${inputSecretVersion}"
+& $gcloud run jobs create $jobName `
+  --project=$env:ST_GCP_PROJECT --region=$env:ST_GCP_REGION `
+  --image=$imageDigest --command=/bin/sh "--args=-c,$stdinScript" `
+  --tasks=1 --parallelism=1 --max-retries=0 --task-timeout=300s `
+  --cpu=1 --memory=512Mi --service-account=$operatorSa `
+  "--set-secrets=$secretMapping" --quiet
+if ($LASTEXITCODE -ne 0) { throw 'Reset job creation failed; no password changed.' }
+```
+
+Inspect the job as in the initial-setup section. Its arguments must be exactly `-c` and the reset script for the role just entered. It must still have the pinned image, operator identity, database URL reference, file mount, no retries and no password or child label in arguments or environment variables. Run it once, with waiting:
+
+```powershell
+& $gcloud run jobs execute $jobName `
+  --project=$env:ST_GCP_PROJECT --region=$env:ST_GCP_REGION --wait
+```
+
+Read its status and logs exactly as in the initial-setup section. Success requires one succeeded task, no failed task and the generic line `Password updated and that account's existing sessions were signed out.` A reset may also commit and then fail before printing. Do not retry the old job or clear data in that case: clean it up, ask the user to try the new password, and only if needed begin a fresh reset with a new input secret after understanding the result. Never report success from the command exit alone.
+
+Run the same terminal-state check and cleanup steps as above with the current `$jobName`, `$inputSecretName` and `$inputSecretVersion`. Both presence checks must be empty before continuing. Then the user signs in with the new password for that role. A previously signed-in browser for that role must no longer have access, the old password must not sign in, and the other role must still work. Do not enter child history as part of this check.
 
 ### Delete a disposable stack
 
