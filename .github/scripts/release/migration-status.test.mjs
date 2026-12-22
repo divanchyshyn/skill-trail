@@ -34,6 +34,13 @@ test("accepts an up-to-date schema", () => {
   assert.deepEqual(parseMigrationStatus(logs({})).pending, []);
 });
 
+test("finds the status line after Cloud Run system entries arrive first", () => {
+  const status = parseMigrationStatus(
+    [{ textPayload: "Container called exit(0)." }, ...logs({})],
+  );
+  assert.deepEqual(status.pending, []);
+});
+
 test("fails closed when the status line is absent, duplicated or malformed", () => {
   assert.throws(() => parseMigrationStatus([{ textPayload: "no status here" }]), /found 0/);
   assert.throws(

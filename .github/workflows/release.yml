@@ -192,19 +192,28 @@ jobs:
             --project="$GCP_PROJECT" --region="$GCP_REGION" --format=json > status-execution.json
           jq -e '(.status.succeededCount // 0) == 1 and (.status.failedCount // 0) == 0' status-execution.json >/dev/null
           filter="resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"$GCP_MIGRATION_JOB\" AND labels.\"run.googleapis.com/execution_name\"=\"$execution\""
+          status_filter="$filter AND textPayload:\"SKILL_TRAIL_MIGRATION_STATUS\""
+          status_ready=false
           for attempt in {1..20}; do
-            gcloud logging read "$filter" --project="$GCP_PROJECT" \
+            gcloud logging read "$status_filter" --project="$GCP_PROJECT" \
               --limit=50 --format=json --order=asc > migration-status-logs.json
-            if jq -e 'length > 0' migration-status-logs.json >/dev/null; then
+            if node .github/scripts/release/migration-status.mjs migration-status-logs.json \
+                > migration-status-output.txt 2> migration-status-error.txt; then
+              status_ready=true
               break
             fi
             if [ "$attempt" = 20 ]; then
+              cat migration-status-error.txt >&2
               echo "The migration-status log line was not found for $execution." >&2
               exit 1
             fi
             sleep 3
           done
-          node .github/scripts/release/migration-status.mjs migration-status-logs.json
+          if [ "$status_ready" != true ]; then
+            echo "The migration-status execution result was not available." >&2
+            exit 1
+          fi
+          cat migration-status-output.txt
       - name: Require explicit schema confirmation before a migration
         env:
           PENDING_COUNT: ${{ steps.migration-check.outputs.pending_count }}
@@ -386,7 +395,7 @@ jobs:
             --project="$GCP_PROJECT" --region="$GCP_REGION" --format='value(status.url)' | tail -n 1 | tr -d '\r')"
           node .github/scripts/release/smoke.mjs "$PUBLIC_ORIGIN" "$service_url"
           echo "### Automatic traffic rollback" >> "$GITHUB_STEP_SUMMARY"
-          echo "Traffic was restored to \`$PREVIOUS_REVISION\`. The database was not changed or restored." >> "$GITHUB_STEP_SUMMARY"
+          echo "Traffic was restored to \`$PREVIOUS_REVISION\`. This traffic rollback did not alter or restore the database; any migrations already applied by this release remain applied." >> "$GITHUB_STEP_SUMMARY"
       - name: Remove the temporary candidate traffic tag
         if: always() && steps.gcp-auth.outcome == 'success'
         run: |

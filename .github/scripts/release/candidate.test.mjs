@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -8,8 +8,8 @@ import test from "node:test";
 import {
   ARCHIVE_FILE,
   MANIFEST_FILE,
-  sha256File,
   validateManifest,
+  verifyCandidate,
 } from "./candidate.mjs";
 
 const validManifest = {
@@ -56,15 +56,17 @@ test("rejects malformed identifiers and unexpected archive names", () => {
   }
 });
 
-test("a changed archive no longer matches its manifest", async () => {
+test("verification accepts the manifest's archive and rejects byte tampering", async () => {
   const directory = mkdtempSync(join(tmpdir(), "skill-trail-candidate-"));
   try {
     writeFileSync(join(directory, ARCHIVE_FILE), "test");
-    assert.equal(await sha256File(join(directory, ARCHIVE_FILE)), validManifest.archiveSha256);
-    writeFileSync(join(directory, ARCHIVE_FILE), "changed");
-    assert.notEqual(await sha256File(join(directory, ARCHIVE_FILE)), validManifest.archiveSha256);
     writeFileSync(join(directory, MANIFEST_FILE), JSON.stringify(validManifest));
-    assert.equal(JSON.parse(readFileSync(join(directory, MANIFEST_FILE), "utf8")).ciRunId, "123");
+    assert.equal((await verifyCandidate(directory, { ciRunId: "123" })).ciRunId, "123");
+    writeFileSync(join(directory, ARCHIVE_FILE), "changed");
+    await assert.rejects(
+      verifyCandidate(directory, { ciRunId: "123" }),
+      /does not match its CI manifest/,
+    );
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

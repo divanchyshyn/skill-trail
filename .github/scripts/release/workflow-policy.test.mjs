@@ -68,3 +68,16 @@ test("rollback restoration guards on validation and observed traffic, not switch
   );
   assert.doesNotMatch(workflows.rollback, /steps\.switch\.outcome == 'success'/);
 });
+
+test("migration-status polling waits for a parseable status line, not just any log entry", () => {
+  assert.match(workflows.release, /status_filter="\$filter AND textPayload:\\"SKILL_TRAIL_MIGRATION_STATUS\\""/);
+  assert.match(workflows.release, /node \.github\/scripts\/release\/migration-status\.mjs migration-status-logs\.json/);
+  assert.doesNotMatch(workflows.release, /jq -e 'length > 0'/);
+});
+
+test("rollback evidence distinguishes traffic recovery from database recovery", () => {
+  assert.match(
+    workflows.release,
+    /This traffic rollback did not alter or restore the database; any migrations already applied by this release remain applied\./,
+  );
+});

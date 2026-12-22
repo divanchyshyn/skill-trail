@@ -93,14 +93,10 @@ async function create(directory) {
   console.log(`Candidate image ${manifest.imageId} from ${manifest.revision}.`);
 }
 
-async function verify(directory) {
+export async function verifyCandidate(directory, expected = {}) {
   const manifest = validateManifest(
     JSON.parse(readFileSync(join(directory, MANIFEST_FILE), "utf8")),
-    {
-      revision: process.env.GITHUB_SHA,
-      repository: process.env.GITHUB_REPOSITORY,
-      ciRunId: process.env.EXPECTED_CI_RUN_ID,
-    },
+    expected,
   );
   const archivePath = join(directory, ARCHIVE_FILE);
   const actualHash = await sha256File(archivePath);
@@ -108,6 +104,15 @@ async function verify(directory) {
   if (actualHash !== manifest.archiveSha256 || actualBytes !== manifest.archiveBytes) {
     fail("The downloaded image archive does not match its CI manifest.");
   }
+  return manifest;
+}
+
+async function verify(directory) {
+  const manifest = await verifyCandidate(directory, {
+    revision: process.env.GITHUB_SHA,
+    repository: process.env.GITHUB_REPOSITORY,
+    ciRunId: process.env.EXPECTED_CI_RUN_ID,
+  });
   if (process.env.GITHUB_OUTPUT) {
     appendFileSync(process.env.GITHUB_OUTPUT, `image_id=${manifest.imageId}\n`);
   }
