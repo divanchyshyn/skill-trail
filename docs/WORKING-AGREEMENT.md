@@ -104,7 +104,7 @@ prompt is enough at first.
 | `/plan` | Design-heavy change: explore and produce a plan for review before implementation | Treating plan mode as a security boundary; it guides but does not restrict tools |
 | Goal | One bounded multi-turn outcome with a testable finish line | “Learn Rust”, unrelated objectives, vague work |
 | Project skills: `.agents/skills/<name>/SKILL.md` | `deliver-change` for every change and `review-change` for independent reviews; add others only once a procedure is stable | Ad-hoc workflows that skip the delivery gates |
-| Subagent with fresh context | Required independent read-only reviewer on every PR that contains a non-Markdown file; a second reviewer for the sensitive changes listed in DEVELOPMENT.md. Markdown-only PRs skip this review and may be finalized directly | Author self-review or `subagent_fork` as the independent review |
+| Subagent with fresh context | One independent read-only review by default for every PR that contains a non-Markdown file; an exceptional follow-up only under DEVELOPMENT.md §5. Markdown-only PRs skip this review and may be finalized directly | Author self-review, `subagent_fork`, or routine repeated reviews as the independent review |
 | Workflows / many agents | Later, only for genuinely independent fan-out work | Not needed for the first milestones |
 
 `/plan` is the Web UI plan-mode command in the installed DSH version. If the current preset does not
@@ -123,17 +123,21 @@ conversation checkpoint, separate from the tool-approval policy.
    up-to-date `main`; one behaviour end to end beats five half-built layers.
 4. **Verify with evidence.** DSH reports exact commands and results. “Should work” is not evidence.
 5. **Independent review when required — DSH.** DSH opens a PR with the template. If the complete
-   diff contains any non-Markdown file, a fresh-context reviewer subagent reviews the exact pushed
-   head; sensitive changes get a second independent reviewer. A Markdown-only documentation PR
-   skips that review and is finalized directly after self-review and required checks; a reviewer is
-   optional. You may read the PR and ask for explanations. DSH briefly explains unfamiliar tools,
-   crates or syntax in context when you ask; you are not expected to write or reproduce code.
+   diff contains any non-Markdown file, one fresh-context reviewer subagent reviews the exact pushed
+   head. Do not launch a second reviewer by default, even for sensitive changes. A Markdown-only
+   documentation PR skips that review and is finalized directly after self-review and required
+   checks; a reviewer is optional. You may read the PR and ask for explanations. DSH briefly
+   explains unfamiliar tools, crates or syntax in context when you ask; you are not expected to write
+   or reproduce code.
 6. **Resolve and close — DSH.** For reviewed PRs, DSH fixes valid blockers and should-fix
-   findings, records each disposition, pushes, and has a fresh reviewer re-review the new head.
-   Findings are handled automatically unless a product, scope or risk decision is needed. Once
-   required checks are green and, when review was required, the latest review is clean, DSH
-   squash-merges without a separate approval, cleans up and reports the PR, review status (or
-   docs-only exception), checks and merge commit. CI must be green once it exists.
+   findings, records each disposition and evidence, pushes, and reruns the relevant checks. A routine
+   fix does not trigger another review. DSH requests one extra review only for a severe issue such
+   as a security, privacy or data-loss risk, an unresolved disagreement over a finding, or your
+   explicit request; it records the reason. If a blocker remains after that extra review, DSH stops
+   and asks you. Findings are handled automatically unless a product, scope or risk decision is
+   needed. Once required checks are green and all findings are resolved, DSH squash-merges without
+   a separate approval, cleans up and reports the PR, review status (or docs-only exception), checks
+   and merge commit. CI must be green once it exists.
 
 The full gate is in [`docs/DEVELOPMENT.md`](DEVELOPMENT.md). You can ask to hold any change;
 deployment still needs its own explicit request and production gate. DSH stops and reports
@@ -212,9 +216,10 @@ mastery before the site exists.
 Definition of done for a change:
 
 - delivered on a short-lived branch and merged through a PR after required checks are green; a PR
-  containing any non-Markdown file also needs fresh-context independent review of the final head,
-  with every blocker and should-fix finding resolved. A Markdown-only docs PR is finalized directly
-  and records that review was not required;
+  containing any non-Markdown file also needs one fresh-context independent review by default, with
+  every blocker and should-fix finding resolved with evidence. An extra review is exceptional under
+  DEVELOPMENT.md §5. A Markdown-only docs PR is finalized directly and records that review was not
+  required;
 - acceptance criteria met; working tree contains only related changes;
 - appropriate tests added; relevant checks pass and exact commands/results are reported;
 - user-visible or structural changes update docs; consequential choices are recorded;
