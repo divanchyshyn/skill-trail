@@ -2,9 +2,9 @@
 
 > 2026-12-20 · Disposable spike, already removed. Not the Skill Trail application.
 
-This is the evidence log for the single-service hosting shape used by
-[`RUNBOOK.md`](../../RUNBOOK.md). The runnable source and local verification instructions are in
-this folder; the steps below record what actually happened and what remains unknown.
+This is the evidence log for the single-service hosting shape later used by Skill Trail's
+[production environment](../../docs/OPERATIONS.md). The runnable source and local verification
+instructions are in this folder; the steps below record what actually happened and what remains unknown.
 
 ## Why the spike existed
 

@@ -1,6 +1,6 @@
 # Skill Trail — development workflow
 
-> Binding for every change after the workflow setup commit of 2026-12-21. [AGENTS.md](../AGENTS.md) is the short agent entry point; this file is the full delivery contract. Product behaviour comes from [docs/PRODUCT.md](PRODUCT.md), working constraints from [docs/WORKING-AGREEMENT.md](WORKING-AGREEMENT.md), and operator procedures from [RUNBOOK.md](../RUNBOOK.md).
+> Binding for every change after the workflow setup commit of 2026-12-21. [AGENTS.md](../AGENTS.md) is the short agent entry point; this file is the full delivery contract. Product behaviour comes from [docs/PRODUCT.md](PRODUCT.md), working constraints from [docs/WORKING-AGREEMENT.md](WORKING-AGREEMENT.md), and live-service procedures from [docs/OPERATIONS.md](OPERATIONS.md) and [docs/ACCOUNT-OPERATIONS.md](ACCOUNT-OPERATIONS.md).
 >
 > The setup commit is the last direct change to `main`; the new process starts with the next session. Read-only questions and review-only sessions do not need a branch unless they turn into edits.
 
@@ -33,7 +33,7 @@ The implementing agent owns the Git mechanics. Do not ask the user to create bra
 
 ## 2. Implement, self-review and verify
 
-For architecture, authentication, data-shape or multi-file work, inspect and give a short plan before editing and wait for approval as required by [AGENTS.md](../AGENTS.md) and RUNBOOK §3.4. Build the smallest coherent change.
+For architecture, authentication, data-shape or multi-file work, inspect and give a short plan before editing and wait for approval as required by [AGENTS.md](../AGENTS.md). Build the smallest coherent change.
 
 - Add or update tests with the behaviour. Add regression tests for bug fixes.
 - Use only commands that actually exist in [AGENTS.md](../AGENTS.md) or [README.md](../README.md); do not invent project commands. Report the exact command and actual result. If a check cannot run, say so and why.
@@ -41,7 +41,7 @@ For architecture, authentication, data-shape or multi-file work, inspect and giv
 - Self-review the full diff before requesting review or directly finalizing a Markdown-only PR: look for unintended files, secrets, generated output, missing tests, acceptance gaps and unclear changes. Fix what you find. This is preparation, not independent review.
 - Stage only intended files and confirm the staged diff. Never commit `.env`, credentials, real child data, personal data or build output.
 
-New behaviour arrives with its tests and, where applicable, database integration tests. The foundation already added the real project commands, CI workflow and required check names; update README, AGENTS and RUNBOOK whenever a command or check changes. Do not claim a command exists unless its exact form is recorded there and has run.
+New behaviour arrives with its tests and, where applicable, database integration tests. The foundation already added the real project commands, CI workflow and required check names; update README, AGENTS and OPERATIONS whenever a command or check changes. Do not claim a command exists unless its exact form is recorded there and has run.
 
 ## 3. Pull request
 
@@ -99,7 +99,7 @@ DSH squash-merges **without a separate per-PR approval** only when all of these 
 - the diff contains only intended changes, the PR description is accurate, and there are no secrets or real child data; for a docs-only exception, confirm with `git diff --name-only <base>...<head>` that every changed path is a Markdown file;
 - the user has not asked to hold the change.
 
-Then DSH squash-merges (squash is the only allowed merge method), deletes the branch, updates local `main` without rewriting history, cleans up the local branch after confirming the merge, and reports the PR, review summary, exact checks, merge commit and anything unverified. The user is notified and can review the PR record; no wait for permission is required. Deployment still requires its own explicit request and the production gate in RUNBOOK; merging is not deploying.
+Then DSH squash-merges (squash is the only allowed merge method), deletes the branch, updates local `main` without rewriting history, cleans up the local branch after confirming the merge, and reports the PR, review summary, exact checks, merge commit and anything unverified. The user is notified and can review the PR record; no wait for permission is required. Deployment still requires its own explicit request and the gate in [OPERATIONS.md](OPERATIONS.md); merging is not deploying.
 
 If any gate fails, do not merge. Report what failed and what happens next. Roll back a bad change with a revert commit in a new PR under this same workflow; never force-push `main`.
 
@@ -117,8 +117,9 @@ GitHub cannot verify that a review came from a fresh subagent. That gate is enfo
 
 ## Verification, CI and security
 
-- Prefer one documented set of real project checks locally and in CI. Update RUNBOOK and README with what actually works, and add a real job's name to the ruleset once that job exists. No fake placeholder workflow or check is added.
+- Prefer one documented set of real project checks locally and in CI. Update OPERATIONS and README with what actually works, and add a real job's name to the ruleset once that job exists. No fake placeholder workflow or check is added.
 - CI runs on pull requests and should run on `main` after merge. Give `GITHUB_TOKEN` read-only default permissions and request only what a job needs. Pin third-party Actions to immutable commit SHAs; never expose secrets to untrusted pull-request code.
+- CI is verification, not a release mechanism. The current workflow has no production credentials, does not publish its image and does not deploy. Production releases remain manual and explicitly requested; [OPERATIONS.md](OPERATIONS.md#deployment-model) records the model, its trade-offs and what a separate CD design would have to cover.
 - The repository is public: never put secrets, real child data, production credentials or unnecessary personal data in commits, PRs, issues or logs. Production data lives in the configured services, never in Git. New dependencies need a stated reason and free-tier/cost check, and their lockfiles are reviewed like code. Dependabot alerts and security updates, secret scanning and push protection are enabled. Secret-scanning non-provider patterns and validity checks remained disabled on the current plan on 2026-12-21; do not rely on them.
 
 ## Local disk and resource hygiene

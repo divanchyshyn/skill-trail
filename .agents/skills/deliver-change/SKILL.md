@@ -5,7 +5,7 @@ description: Use for every Skill Trail change after the delivery workflow is act
 
 # Deliver a Skill Trail change
 
-Read [AGENTS.md](../../../AGENTS.md), [docs/DEVELOPMENT.md](../../../docs/DEVELOPMENT.md) and, for build work, [RUNBOOK.md](../../../RUNBOOK.md) before acting. This skill is the operational checklist; `docs/DEVELOPMENT.md` is the binding contract. Do not use it for a read-only question or a review-only session unless the user asks you to implement.
+Read [AGENTS.md](../../../AGENTS.md) and [docs/DEVELOPMENT.md](../../../docs/DEVELOPMENT.md) before acting. For production work also read [docs/OPERATIONS.md](../../../docs/OPERATIONS.md); for production account operations read [docs/ACCOUNT-OPERATIONS.md](../../../docs/ACCOUNT-OPERATIONS.md). This skill is the operational checklist; `docs/DEVELOPMENT.md` is the binding contract. Do not use it for a read-only question or a review-only session unless the user asks you to implement.
 
 1. **Preflight.** Run `git status --short --branch`. Stop and report if state is unexpected or unrelated changes are present; never stash or discard them. Confirm `git config --local --get core.hooksPath` is `.githooks`, setting it if this clone lacks it. Fetch `origin`, fast-forward `main`, then create a short-lived `feat/`, `fix/`, `docs/`, `refactor/`, `test/` or `chore/` branch before editing. If a branch for this task already exists with pushed work, continue it.
 2. **Plan if required.** For architecture, auth, data shape or multi-file work, inspect and present a short plan before editing. Build the smallest coherent change. Add tests where applicable and update docs.

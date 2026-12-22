@@ -1,7 +1,8 @@
 # Skill Trail — working agreement
 
-> Companion to [`RUNBOOK.md`](../RUNBOOK.md). The runbook contains procedures; this file records the
-> constraints and habits behind them. Last revised 2026-12-21 (DSH 0.3.0-rc.4).
+> Companion to [`DEVELOPMENT.md`](DEVELOPMENT.md) and [`OPERATIONS.md`](OPERATIONS.md). Those
+> documents contain the binding workflow and live procedures; this file records the constraints and
+> habits behind them. Last revised 2026-12-22.
 
 ## 1. Outcomes and fixed choices
 
@@ -50,9 +51,9 @@ ecosystem to become familiar with, and it uses accounts you already have. The di
 passed once; its measurements, caveats and cleanup are in
 [`spikes/cloud-run-neon/RESULTS.md`](../spikes/cloud-run-neon/RESULTS.md).
 
-The spike's US locations are historical evidence, not the production plan. Real child data should
-be hosted in Europe; the EU region choices checked for production are recorded in
-[`RUNBOOK.md`](../RUNBOOK.md) §4.
+The spike's US locations are historical evidence, not the production plan. Real child data must be
+hosted in Europe; the production settings and live resources are recorded in
+[`OPERATIONS.md`](OPERATIONS.md#production-settings).
 
 Alternatives considered and why they were not chosen first:
 
@@ -84,9 +85,10 @@ When the project repo exists, keep the always-loaded context small:
 - `docs/LEARNING.md` — optional running notes: tools, crates, commands and syntax you encounter,
   what they do and what still feels unfamiliar.
 - `docs/WORKING-AGREEMENT.md` — this file, once copied into the repository.
-- `RUNBOOK.md` — the procedures you are reading now.
-- `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/OPERATIONS.md` — add only when there is real
-  content. Do not create empty paperwork.
+- `docs/OPERATIONS.md` — live production state, deployment model, release and recovery procedures.
+- `docs/ACCOUNT-OPERATIONS.md` — sensitive production account setup and reset procedures.
+- `docs/ARCHITECTURE.md`, `docs/DECISIONS.md` — add only when there is real content. Do not create
+  empty paperwork.
 
 DSH discovers the project root through `.git` and loads `AGENTS.md` from the root downward
 automatically. A changed instruction file becomes visible on the next filesystem touch or session
@@ -136,8 +138,9 @@ conversation checkpoint, separate from the tool-approval policy.
 The full gate is in [`docs/DEVELOPMENT.md`](DEVELOPMENT.md). You can ask to hold any change;
 deployment still needs its own explicit request and production gate. DSH stops and reports
 unexpected Git state, missing review capability or missing enforcement rather than bypassing a
-hook, force-pushing, rewriting shared history or merging without the gates. Automatic deployment
-comes only after the manual production path works.
+hook, force-pushing, rewriting shared history or merging without the gates. CI verifies changes
+but does not deploy them; the current manual model and its trade-offs are in
+[`docs/OPERATIONS.md`](OPERATIONS.md#deployment-model).
 
 ## 4. Rust familiarity — optional and agent-led
 
@@ -164,9 +167,9 @@ How the familiarity happens by default:
   the main task or expecting you to produce code.
 - The agent may note the term in `docs/LEARNING.md`: what it is, where it appears, and what to look
   at next time. Your own notes are optional.
-- For a closer look, ask for a read-only **orientation session** (prompt in `RUNBOOK.md` §8): it
-  walks through one real file, command or crate, its role in the workflow, and the syntax visible
-  there. No edits, no quiz and no coding assignment.
+- For a closer look, ask for a read-only **orientation session**: it walks through one real file,
+  command or crate, its role in the workflow, and the syntax visible there. No edits, no quiz and
+  no coding assignment.
 - If you later want hands-on practice, say so explicitly (for example, “hands-on mode: I will write
   this slice”). Only then should the agent switch to exercises, prediction prompts or holding back
   implementation for you.
@@ -228,4 +231,4 @@ It also expected you to write Rust every milestone; that was not the right defau
 the code and Rust familiarity is optional and agent-led. We corrected those assumptions, tested the
 hosting path with a disposable spike, and reduced the process to the steps you will actually use. See
 [`spikes/cloud-run-neon/RESULTS.md`](../spikes/cloud-run-neon/RESULTS.md) for evidence and
-[`RUNBOOK.md`](../RUNBOOK.md) for the procedures and copy-paste prompts.
+[`OPERATIONS.md`](OPERATIONS.md) for current production state and procedures.
