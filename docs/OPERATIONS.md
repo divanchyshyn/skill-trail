@@ -8,7 +8,7 @@ At the last recorded check on 2026-12-21, the service was live at <https://skill
 
 The live revision predates the data-safety changes now on `main`. The service is **not ready for real child history**: do not initialize accounts or load real data until a release containing the family access gate, adult export and a tested deletion path is live. Product requirements are in [PRODUCT.md](PRODUCT.md). There is no automated backup or restore path: take a Neon manual snapshot before a risky schema change and never edit an applied migration.
 
-The repository contains a guarded release workflow and a separate traffic-rollback workflow. The operator completed [Automated release setup](#automated-release-setup) on 2026-12-22. No production release has used the guarded workflow or the rollback workflow yet, so the live GitHub-to-Google credential exchange, candidate checks and deployment path remain unproven until the first no-data rehearsal or release.
+The repository contains a guarded release workflow and a separate traffic-rollback workflow. The operator completed [Automated release setup](#automated-release-setup) on 2026-12-22. The first guarded release attempt on 2026-12-22 reached Cloud Run through Workload Identity and published its candidate image, but was refused at the read-only migration-history check; see the dated deployment record below. No production release has completed through the guarded workflow yet, so candidate checks, traffic cutover and rollback remain unexercised.
 
 ## Deployment model
 
@@ -268,6 +268,7 @@ A schema migration is not rolled back by switching application traffic. Keep mig
 | The domain mapping still reports `CertificatePending` | Check that every address in `status.resourceRecords` has its own A or AAAA record with the correct value and **DNS only**. Wait and read the mapping conditions; do not switch to proxied mode. |
 | A mapping reports "already in use elsewhere" | A mapping may exist in another project or region. Stop and inspect accessible projects and regions; never override a live mapping. Only a failed mapping created in the current operation may be replaced with `--force-override` after an explicit user decision. |
 | HTTPS fails after Cloudflare proxying is enabled | The current procedure requires DNS-only mapping records. Restore DNS-only, wait for the certificate and records, and investigate. Treat proxying as a separate, tested change. |
+| `migrate-status` reports a checksum mismatch for an applied migration | SQLx checksums the exact migration bytes. If the file has not changed in Git, compare checkout line endings: Windows CRLF and Linux LF differ. Do not edit migration history or an applied migration. Restore the CRLF pin for `api/migrations/*.sql` and investigate any actual content change before proceeding. |
 
 If `gcloud beta run domain-mappings` says the command group is not installed, this workaround uses the SDK's bundled Python:
 
@@ -287,9 +288,17 @@ The operator completed the one-time [Automated release setup](#automated-release
 - The IAM, Security Token Service and IAM Service Account Credentials APIs are enabled. The release service account `skill-trail-release@skill-trail-prod.iam.gserviceaccount.com`, global pool `github-skill-trail` and OIDC provider `skill-trail-production` are active. The provider restricts the GitHub issuer token to repository `divanchyshyn/skill-trail`, ref `refs/heads/main` and environment `production`.
 - The release identity has the seven documented grants: `roles/iam.workloadIdentityUser` on the release account for the pool's environment-`production` principal set; `roles/artifactregistry.writer` on the `skill-trail` repository; `roles/run.developer` on the `skill-trail` service and `skill-trail-migrate` job; `roles/iam.serviceAccountUser` on the runtime account; `roles/secretmanager.viewer` on the database-secret metadata; and `roles/logging.viewer` at project scope. Policy readback found exactly these new bindings, with all pre-existing bindings preserved. No user-managed key was created, and the release identity has no Secret Manager Secret Accessor grant.
 - Readback confirmed that the serving revision remains `skill-trail-00001-vv6` at 100% traffic, the service generation and configuration are unchanged, and the latest migration execution remains `skill-trail-migrate-f4xsw` from 2026-12-21. No job was executed and the database secret payload was not read.
-- No release or rollback workflow run exists. The actual GitHub OIDC exchange, Google impersonation, candidate checks and deployment path have not yet been exercised; a separately requested no-data rehearsal or release is still required before relying on them.
+- At setup completion, no release or rollback workflow run existed. The later first release attempt exercised the GitHub OIDC exchange, Google impersonation and image publication but was refused before candidate creation; see the dated deployment record below.
 
 ## Dated deployment records
+
+### 2026-12-22 — first guarded release refused before migration
+
+The first dispatch of `Release to production` ([run 51162972998](https://github.com/divanchyshyn/skill-trail/actions/runs/51162972998)) at `cdd68663010a1b2e1b6bce0ba2f372a41e943be1` passed CI preflight, environment approval, artifact download, image publication, service validation and migration-job configuration. It stopped at the read-only migration-status execution `skill-trail-migrate-cbdqd`, before any schema confirmation or migration.
+
+`migrate-status` reported pending migration 2 (`reading corrections`) and `checksum_mismatches: [1]`. Migration 1 has no content change in Git. The first production database was migrated from the original Windows checkout, whose CRLF migration bytes produce a different SQLx SHA-384 checksum from the LF bytes checked out on the Linux CI runner. SQLx hashes the migration file bytes, so the workflow correctly refused to continue. No migration was applied, no candidate revision was created and production traffic remained 100% on `skill-trail-00001-vv6`. The migration job now points at the candidate digest because the release reconfigures it before its gate.
+
+The fix pins `api/migrations/*.sql` to CRLF in `.gitattributes` and adds a `release-checks` regression test for the recorded migration checksum. It does not edit an applied migration, migration history or database contents.
 
 ### 2026-12-21 — custom domain attached
 

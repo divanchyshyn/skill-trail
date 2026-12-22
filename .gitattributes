@@ -1,2 +1,6 @@
 # Git runs hooks through sh on Windows; CRLF can break the shebang.
 .githooks/* text eol=lf
+
+# SQLx checksums migration files byte-for-byte. Production recorded migration 1
+# from the original Windows checkout, so migrations must be CRLF everywhere.
+api/migrations/*.sql text eol=crlf
