@@ -35,6 +35,9 @@ export function AdultWorkspace({
   const [bookRenameError, setBookRenameError] = useState<string | null>(null)
   const [bookRenameNotice, setBookRenameNotice] = useState<string | null>(null)
   const [savingBookId, setSavingBookId] = useState<number | null>(null)
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState<string | null>(null)
+  const [exportNotice, setExportNotice] = useState<string | null>(null)
 
   async function saveReading(reading: NewReading) {
     await api.addReading(reading)
@@ -123,6 +126,34 @@ export function AdultWorkspace({
       }
     } finally {
       setSavingBookId(null)
+    }
+  }
+
+  async function handleExport() {
+    if (exporting) return
+    setExporting(true)
+    setExportError(null)
+    setExportNotice(null)
+    try {
+      const archive = await api.downloadExport()
+      const url = URL.createObjectURL(archive)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'skill-trail-export.zip'
+      link.style.display = 'none'
+      document.body.append(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(url)
+      setExportNotice(copy.adult.exportStarted)
+    } catch (requestError) {
+      if (requestError instanceof ApiError && requestError.status === 401) {
+        onUnauthorized()
+        return
+      }
+      setExportError(copy.adult.exportFailed)
+    } finally {
+      setExporting(false)
     }
   }
 
@@ -303,6 +334,33 @@ export function AdultWorkspace({
             onActiveChange={onStopwatchActiveChange}
           />
         </div>
+      </section>
+
+      <section className="panel export-panel" aria-labelledby="export-title">
+        <div className="section-heading">
+          <h2 id="export-title">{copy.adult.exportTitle}</h2>
+        </div>
+        <p className="form-note">{copy.adult.exportIntro}</p>
+        <div className="export-actions">
+          <button
+            className="button button-secondary"
+            type="button"
+            onClick={() => void handleExport()}
+            disabled={exporting}
+          >
+            {exporting ? copy.adult.exporting : copy.adult.downloadExport}
+          </button>
+        </div>
+        {exportError && (
+          <p className="form-error" role="alert">
+            {exportError}
+          </p>
+        )}
+        {exportNotice && (
+          <p className="form-success" role="status">
+            {exportNotice}
+          </p>
+        )}
       </section>
     </>
   )

@@ -6,7 +6,7 @@ This is the entry point for operating the live service. The procedures below are
 
 At the last recorded check on 2026-12-21, the service was live at <https://skilltrail.divanchyshyn.com/> in `europe-north1`, with a valid certificate and its Neon database in `aws-eu-central-1`. There were no family accounts and no real child data. The recorded service limits were 1 vCPU, 512 MiB, concurrency 20, a minimum of 0 and a maximum of 1 instance.
 
-The service is **not ready for real child history**. Do not initialize accounts or load real data until the family access gate is implemented and tested and adult export and a tested deletion path exist. Product requirements are in [PRODUCT.md](PRODUCT.md). There is no automated backup or restore path: take a Neon manual snapshot before a risky schema change and never edit an applied migration.
+The live revision predates the data-safety changes now on `main`. The service is **not ready for real child history**: do not initialize accounts or load real data until a release containing the family access gate, adult export and a tested deletion path is live. Product requirements are in [PRODUCT.md](PRODUCT.md). There is no automated backup or restore path: take a Neon manual snapshot before a risky schema change and never edit an applied migration.
 
 The repository now contains a guarded release workflow and a separate traffic-rollback workflow. They do not enable themselves: an operator must complete [Automated release setup](#automated-release-setup) first. At the time this design was added, no production release had used the workflow and no Google Cloud or GitHub permissions were changed by adding it. Completing that setup is a separate production action.
 

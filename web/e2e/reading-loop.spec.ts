@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+
 import { expect, test, type Page } from '@playwright/test'
 
 const ADULT_PASSWORD = process.env.E2E_ADULT_PASSWORD ?? 'SkillTrailAdult!2026'
@@ -446,4 +448,32 @@ test('the adult can correct a book and reading, then delete the reading', async 
   await expect(page.locator('.reading-actions')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /Edit|Delete|Endre|Slett/ })).toHaveCount(0)
   await expect(page.locator('.book-list')).toHaveCount(0)
+})
+
+test('the adult can download the export archive and the child cannot export', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 900 })
+  await signInAdult(page)
+  await expectNoHorizontalOverflow(page)
+  await expectTouchTargets(page)
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Download export' }).click(),
+  ])
+  expect(download.suggestedFilename()).toBe('skill-trail-export.zip')
+  const archivePath = await download.path()
+  expect(archivePath).toBeTruthy()
+  const bytes = await readFile(archivePath!)
+  expect(bytes.length).toBeGreaterThan(100)
+  expect(bytes.subarray(0, 2).toString()).toBe('PK')
+  await expect(page.getByText('Export download started.', { exact: true })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await signInChild(page)
+  await expect(page.locator('.export-panel')).toHaveCount(0)
+  await expect(
+    page.getByRole('button', { name: /^(Download export|Last ned eksport)$/ }),
+  ).toHaveCount(0)
 })

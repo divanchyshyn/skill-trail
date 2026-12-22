@@ -1,12 +1,13 @@
-# Architecture — first reading loop
+# Architecture — local reading loop and data safeguards
 
-> Local slice · 2026-12-21. This records the implementation choices behind the first vertical slice in [`PRODUCT.md`](PRODUCT.md) §5. The user accepted its visual character for the first slice on 2026-12-21. It is not a production deployment plan.
+> Local slice and data-safety changes · 2026-12-22. This records the implementation choices behind the first vertical slice in [`PRODUCT.md`](PRODUCT.md) §5 and the subsequent safeguards. The user accepted the first slice's visual character on 2026-12-21. It is not a production deployment plan.
 
 ## Shape
 
 - `api/` is one Rust/Axum service. It owns sessions, authorisation, all database writes and every progress calculation. SQLx talks to PostgreSQL; migrations are in `api/migrations/`.
 - `web/` is React + TypeScript + Vite. It has no state library, router, CSS framework or chart library. The progress chart is an inline SVG, paired with the readable reading list.
 - During local development `compose.yaml` runs Postgres, the API and the Vite dev server. Vite proxies `/api` to the API; the browser sees one origin. The release image builds `web/` and `api/` and the same Rust service serves the built frontend and `/api/*`. A missing client route returns `index.html` with 200; unknown API paths are JSON 404; missing `/assets/*` files are 404.
+- `api/src/export.rs` builds the adult's ZIP in memory from one database snapshot. It uses the Rust `zip` crate with default features disabled and stores entries without compression; the archive is small and no decompression code is needed. The alternative was several unrelated downloads, which would not be one consistent snapshot and would avoid no dependency only by moving the inconsistency to the user.
 - Configuration is environment-driven: `DATABASE_URL` (required), `PUBLIC_ORIGIN` (required), `COOKIE_SECURE` (default true), `BIND_ADDR` (default `127.0.0.1:8080`), `STATIC_DIR` (optional) and `RUST_LOG`. `.env.example` is local and non-secret. The server does not migrate at startup.
 - The `skill-trail migrate-status` operator command compares the compiled migration list and checksums with SQLx history without writing. An absent history means all compiled migrations are pending; a failed, changed, out-of-order or unknown applied migration makes it exit unsuccessfully. It is not an HTTP endpoint and is used by the guarded release workflow, not at server startup.
 
@@ -25,7 +26,7 @@ The database repeats the important constraints: role/language shape, non-empty t
 
 - The sign-in gate offers Grown-up or Child and a password; there are no usernames or email addresses. Accounts are created only by the operator command. That command refuses to overwrite an existing setup, hashes both passwords with Argon2id and gives a new child the language `nb`. An operator can reset a single password; this revokes that account's sessions. There is no public signup or self-service recovery route.
 - Passwords are never stored or logged in clear. Password verification runs off the async executor. Sign-in attempts for a role are serialized through an in-process async lock before verification, so a concurrent burst cannot bypass the failure count. Five failed attempts trigger a short, process-local backoff (HTTP 429 with `Retry-After`); successful login clears it. The throttle is not a distributed rate limiter.
-- Role comes from the authenticated session, never from request data. All data routes require a session. Child access to books and progress is read-only; the only mutation a child can make is their own language. The adult can create books and readings, correct a reading or book title, and soft-delete a reading. All three correction routes require an adult session and the configured origin.
+- Role comes from the authenticated session, never from request data. All data routes require a session. Child access to books, progress and export is read-only and export is forbidden; the only mutation a child can make is their own language. The adult can create books and readings, correct a reading or book title, soft-delete a reading and export the active data. All three correction routes require an adult session and the configured origin.
 - Cookie-authenticated mutations are JSON and must carry the configured `Origin`; there is no CORS allowance. Successful login creates a fresh random session. Responses carrying API data are `Cache-Control: no-store`. The built page has a same-origin CSP, frame denial, nosniff and a no-referrer policy. Public assets, fonts and scripts are local; there is no analytics or audio.
 - The in-memory per-process throttle, lack of a job for periodic expired-session cleanup and single-instance assumptions are acceptable limits for this local slice, not a production security claim.
 
@@ -47,6 +48,7 @@ All JSON fields are camelCase and dates are `YYYY-MM-DD`.
 | `PATCH /api/readings/{id}` | adult only | the same fields → corrected active reading; missing or deleted reading is 404 |
 | `DELETE /api/readings/{id}` | adult only | soft-deletes an active reading → 204; missing or already deleted reading is 404 |
 | `GET /api/progress` | either role | `{today, summary, readings}` for the shared view |
+| `GET /api/export` | adult only | one ZIP download containing the active-data JSON copy, books CSV and reading-records CSV; `Cache-Control: no-store` |
 
 Errors have `{error: {code, message}}`: 401 without a valid session or with a bad password, 403 for the wrong role or untrusted origin, 404 for unknown API paths, books, readings or deleted readings, 409 for duplicate titles, 422 for invalid input and 429 for the login backoff. Unknown fields are rejected. Malformed JSON, fractional pages, zero/negative counts, unknown books and future dates cannot create or correct records. No response includes a password, session token or connection string.
 
@@ -71,6 +73,17 @@ Errors have `{error: {code, message}}`: 401 without a valid session or with a ba
 
   Restoring does not recreate a book or recover an older version of a corrected reading. Edits overwrite the previous values.
 
+## Adult export
+
+- `GET /api/export` runs in one read-only `REPEATABLE READ` transaction, so the profile, books and reading records come from one point in time. It includes all books and active readings, the child's current display name and language, and excludes soft-deleted readings. It never includes password hashes, session tokens, connection details or deleted rows. The export is a data copy, not an import format.
+- The download, named `skill-trail-export.zip`, contains three stored entries:
+  - `skill-trail.json` — `formatVersion: 1`, `exportedAt` in UTC, `profile` (`displayName`, `language`), `books` (id and title) and `readingRecords` (id, book id/title, activity date, pages, active seconds and derived seconds per page). It is the complete structured copy of the active data the app holds.
+  - `books.csv` — `book_id,title`.
+  - `reading_records.csv` — `reading_id,activity_date,book_id,book_title,pages,active_seconds,seconds_per_page`; the derived ratio is rounded to three decimals for display, while the JSON keeps the computed value.
+- CSV files start with a UTF-8 byte-order mark, use CRLF line endings, quote text fields and double embedded quotes. Text cells beginning with a spreadsheet formula marker (`=`, `+`, `-`, `@`, tab or carriage return) are prefixed with an apostrophe before quoting, so an imported book title cannot become a formula. The raw title remains unchanged in the JSON.
+- The adult UI fetches the archive, creates a temporary object URL, clicks a hidden download link and revokes the URL. It shows pending, failure, session-expiry and start notices; the child workspace has no export control. The route is a read, so it has no unsafe-method origin requirement.
+- Writing records and finish dates are not modelled yet. The format is versioned so they can be added when those features exist; this slice does not call the archive a complete first-version backup in advance.
+
 ## Stopwatch and interface
 
 - The stopwatch is adult-only and lives only in page memory. Start, pause, resume and stop are explicit; active time accumulates wall-clock spans, so throttled background tabs do not lose time and device sleep while the page stays open counts. Pause excludes its time. Displayed seconds truncate the sub-second remainder.
@@ -81,9 +94,9 @@ Errors have `{error: {code, message}}`: 401 without a valid session or with a ba
 
 ## Verification
 
-- Rust unit tests cover aggregate arithmetic, rounding inputs, Oslo midnight, streak endings, duplicates, gaps and historical joins. Integration tests use a fresh PostgreSQL database per test (`sqlx::test`) and cover migrations, sign-in, session expiry, password reset, the login throttle, origin checks, role boundaries, validation, persistence, sharing, corrections, book-title changes, soft deletion, direct-SQL recovery, and progress after a new sign-in.
-- Frontend tests cover formatting, the stopwatch state machine (including pause exclusion and confirmation), dictionaries, child read-only rendering, the gate and language persistence, adult inline corrections and deletion, and book-title correction. Playwright runs the full serial acceptance flow and the complete path at 360, 768 and 1280 px on an isolated Compose project with synthetic accounts. CI runs the API, web, image, browser and release-checks jobs.
+- Rust unit tests cover aggregate arithmetic, rounding inputs, Oslo midnight, streak endings, duplicates, gaps, historical joins and CSV escaping. Integration tests use a fresh PostgreSQL database per test (`sqlx::test`) and cover migrations, sign-in, session expiry, password reset, the login throttle, origin checks, role boundaries, validation, persistence, sharing, corrections, book-title changes, soft deletion, direct-SQL recovery, export contents/exclusion and progress after a new sign-in.
+- Frontend tests cover formatting, the stopwatch state machine (including pause exclusion and confirmation), dictionaries, child read-only rendering, the gate and language persistence, adult inline corrections and deletion, book-title correction and export download/error handling. Playwright runs the full serial acceptance flow, including an actual archive download, and the complete path at 360, 768 and 1280 px on an isolated Compose project with synthetic accounts. CI runs the API, web, image, browser and release-checks jobs.
 
 ## Deliberate limits
 
-Real family history still waits for the adult export and the remaining first-version work. Writing, finished books and milestone recognition are not implemented; production hosting exists separately and is not changed by this slice. Soft deletion is recoverable hiding, not erasure of database backups. No third-party analytics or remote assets are used. The historical cloud-run/Neon spike remains evidence, not this application's infrastructure.
+Adult export covers the current reading history and profile. Writing, finished books, milestone recognition and child display-name editing are not implemented, and the export must grow with those record types. Production hosting exists separately and is not changed by this slice; a merged safeguard is not deployed until a separate release. Soft deletion is recoverable hiding, not erasure of database backups. No third-party analytics or remote assets are used. The historical cloud-run/Neon spike remains evidence, not this application's infrastructure.
