@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { ApiError, api } from '../api'
 import type { Copy } from '../i18n'
 import type { Book, NewReading, Progress } from '../types'
+import { ChildProfilePanel } from './ChildProfilePanel'
 import { ProgressView } from './ProgressView'
 import { ReadingFields } from './ReadingFields'
 import { StopwatchPanel } from './StopwatchPanel'
@@ -371,6 +372,8 @@ export function AdultWorkspace({
           </p>
         )}
       </section>
+
+      <ChildProfilePanel copy={copy} onUnauthorized={onUnauthorized} />
     </>
   )
 }

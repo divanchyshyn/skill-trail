@@ -477,3 +477,33 @@ test('the adult can download the export archive and the child cannot export', as
     page.getByRole('button', { name: /^(Download export|Last ned eksport)$/ }),
   ).toHaveCount(0)
 })
+
+test('the adult can change the child display name and the child sees it after signing in', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 900 })
+  await signInAdult(page)
+  const profile = page.locator('.child-profile-panel')
+
+  await expect(profile.getByLabel('Display name')).toHaveValue('Testleser')
+  await profile.getByLabel('Display name').fill('  Lise  ')
+  await profile.getByRole('button', { name: 'Save name' }).click()
+  await expect(page.getByText('Child name updated.', { exact: true })).toBeVisible()
+  await expect(profile.getByLabel('Display name')).toHaveValue('Lise')
+  await expectNoHorizontalOverflow(page)
+  await expectTouchTargets(page)
+
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Reading log' })).toBeVisible()
+  await expect(page.locator('.child-profile-panel').getByLabel('Display name')).toHaveValue('Lise')
+
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await page.getByLabel('Barn').check()
+  await page.getByLabel('Passord').fill(CHILD_PASSWORD)
+  await page.getByRole('button', { name: 'Logg inn' }).click()
+  await expect(page.getByRole('heading', { name: /^(Hei|Hi), Lise$/ })).toBeVisible()
+  await expect(page.locator('.child-profile-panel')).toHaveCount(0)
+  await expect(
+    page.getByRole('button', { name: /^(Save name|Lagre navn|Edit title|Endre tittel)$/ }),
+  ).toHaveCount(0)
+})

@@ -119,6 +119,7 @@ describe('Skill Trail application', () => {
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input)
         if (url === '/api/auth/me') return jsonResponse(adult)
+        if (url === '/api/child-profile') return jsonResponse({ displayName: 'Lise' })
         if (url === '/api/progress') {
           return jsonResponse({
             today: '2026-12-21',
@@ -154,6 +155,7 @@ describe('Skill Trail application', () => {
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input)
         if (url === '/api/auth/me') return jsonResponse(adult)
+        if (url === '/api/child-profile') return jsonResponse({ displayName: 'Lise' })
         if (url === '/api/progress') {
           if (failRefresh) throw new Error('offline')
           return jsonResponse({

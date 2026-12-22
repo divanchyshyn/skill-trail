@@ -2,7 +2,10 @@ use anyhow::{Context, bail};
 use serde::Serialize;
 use sqlx::{PgPool, migrate::Migrator};
 
-use crate::{auth::hash_password, domain::Role};
+use crate::{
+    auth::hash_password,
+    domain::{Role, normalize_display_name},
+};
 
 static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 
@@ -138,11 +141,8 @@ fn validate_password(password: &str) -> anyhow::Result<()> {
 }
 
 fn validate_display_name(name: &str) -> anyhow::Result<&str> {
-    let name = name.trim();
-    if name.is_empty() || name.chars().count() > 60 || name.chars().any(char::is_control) {
-        bail!("The child's display name must contain 1 to 60 characters.");
-    }
-    Ok(name)
+    normalize_display_name(name)
+        .ok_or_else(|| anyhow::anyhow!("The child's display name must contain 1 to 60 characters."))
 }
 
 fn hash_or_error(password: &str) -> anyhow::Result<String> {

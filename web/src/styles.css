@@ -844,6 +844,38 @@ a {
   margin-top: 0.8rem;
 }
 
+.child-profile-panel {
+  margin-top: 2.75rem;
+}
+
+.profile-name-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.profile-name-field {
+  flex: 1 1 15rem;
+}
+
+.profile-load-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.profile-load-error .form-error {
+  margin: 0;
+}
+
+.profile-message {
+  margin-top: 0.8rem;
+}
+
 .stopwatch-clock {
   display: flex;
   align-items: baseline;

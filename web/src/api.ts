@@ -1,4 +1,13 @@
-import type { Account, Book, Language, NewReading, Progress, Reading, Role } from './types'
+import type {
+  Account,
+  Book,
+  ChildProfile,
+  Language,
+  NewReading,
+  Progress,
+  Reading,
+  Role,
+} from './types'
 
 export class ApiError extends Error {
   readonly status: number
@@ -56,6 +65,12 @@ export const api = {
     request<Account>('/api/me/language', {
       method: 'PATCH',
       body: JSON.stringify({ language }),
+    }),
+  childProfile: () => request<ChildProfile>('/api/child-profile'),
+  renameChild: (displayName: string) =>
+    request<ChildProfile>('/api/child-profile', {
+      method: 'PATCH',
+      body: JSON.stringify({ displayName }),
     }),
   books: () => request<Book[]>('/api/books'),
   addBook: (title: string) =>
