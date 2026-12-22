@@ -62,11 +62,11 @@ function job(overrides = {}) {
         spec: {
           taskCount: 1,
           parallelism: 1,
-          maxRetries: 0,
-          timeoutSeconds: 300,
           template: {
             spec: {
               serviceAccountName: RUNTIME_SERVICE_ACCOUNT,
+              maxRetries: 0,
+              timeoutSeconds: 300,
               containers: [
                 {
                   image: IMAGE,
@@ -125,14 +125,16 @@ test("accepts a one-task, no-retry migration job with the database secret", () =
 
 test("refuses migration retries, a wrong account, command or plaintext database URL", () => {
   const changed = job();
-  changed.spec.template.spec.maxRetries = 3;
   changed.spec.template.spec.taskCount = 2;
+  changed.spec.template.spec.template.spec.maxRetries = 3;
   changed.spec.template.spec.template.spec.serviceAccountName = "other@example.test";
+  changed.spec.template.spec.template.spec.timeoutSeconds = "301";
   changed.spec.template.spec.template.spec.containers[0].args = ["accounts", "init"];
   changed.spec.template.spec.template.spec.containers[0].env[0].value = "postgres://secret";
   const errors = jobConfigErrors(changed).join("\n");
   for (const text of [
     "maximum retries",
+    "task timeout",
     "task count",
     "migration service account",
     "migration arguments",
@@ -144,10 +146,10 @@ test("refuses migration retries, a wrong account, command or plaintext database 
 
 test("accepts the API omitting a zero retry count but refuses a visible non-zero count", () => {
   const omitted = job();
-  delete omitted.spec.template.spec.maxRetries;
+  delete omitted.spec.template.spec.template.spec.maxRetries;
   assert.deepEqual(jobConfigErrors(omitted), []);
   const changed = job();
-  changed.spec.template.spec.maxRetries = "3";
+  changed.spec.template.spec.template.spec.maxRetries = "3";
   assert.match(jobConfigErrors(changed).join("\n"), /maximum retries/);
 });
 

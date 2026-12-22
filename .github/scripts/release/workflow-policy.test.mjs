@@ -52,3 +52,19 @@ test("release promotes the CI archive rather than rebuilding it or using PR cred
   assert.doesNotMatch(workflows.release, /--allow-unauthenticated/);
   assert.doesNotMatch(workflows.release, /accounts init/);
 });
+
+test("the candidate image check compares Cloud Run's full repository digest", () => {
+  assert.match(
+    workflows.release,
+    /expected_image_digest="\$GCP_IMAGE_REPOSITORY@\$PLATFORM_DIGEST"/,
+  );
+  assert.match(workflows.release, /\[ "\$image_digest" != "\$expected_image_digest" \]/);
+});
+
+test("rollback restoration guards on validation and observed traffic, not switch-step success", () => {
+  assert.match(
+    workflows.rollback,
+    /if: always\(\) && steps\.validate\.outcome == 'success' && steps\.smoke\.outcome != 'success'/,
+  );
+  assert.doesNotMatch(workflows.rollback, /steps\.switch\.outcome == 'success'/);
+});

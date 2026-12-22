@@ -40,6 +40,7 @@ export function parseMigrationStatus(logEntries) {
   validateIds(status.failed, "failed");
   validateIds(status.checksum_mismatches, "checksum_mismatches");
   validateIds(status.unknown_applied, "unknown_applied");
+  validateIds(status.out_of_order, "out_of_order");
   if (!Array.isArray(status.pending)) {
     fail("The migration status has no pending list.");
   }
@@ -58,9 +59,10 @@ export function parseMigrationStatus(logEntries) {
   if (
     status.failed.length !== 0 ||
     status.checksum_mismatches.length !== 0 ||
-    status.unknown_applied.length !== 0
+    status.unknown_applied.length !== 0 ||
+    status.out_of_order.length !== 0
   ) {
-    fail("Migration history has failed, changed or unknown entries. Do not apply or deploy.");
+    fail("Migration history has failed, changed, out-of-order or unknown entries. Do not apply or deploy.");
   }
   return status;
 }

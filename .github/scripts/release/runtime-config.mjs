@@ -108,16 +108,16 @@ export function jobConfigErrors(job, { image } = {}) {
   }
   integer(errors, "task count", task.taskCount, 1);
   integer(errors, "parallelism", task.parallelism, 1);
-  if (task.maxRetries !== undefined) {
-    // The API may omit a zero-valued integer. The workflow explicitly deploys with
-    // --max-retries=0 immediately before checking this, so only a visible non-zero value fails.
-    integer(errors, "maximum retries", task.maxRetries, 0);
-  }
-  integer(errors, "task timeout", task.timeoutSeconds, 300);
   const pod = task.template?.spec;
   if (!pod) {
     return [...errors, "The migration job has no task template."];
   }
+  if (pod.maxRetries !== undefined) {
+    // The API may omit a zero-valued integer. The workflow explicitly deploys with
+    // --max-retries=0 immediately before checking this, so only a visible non-zero value fails.
+    integer(errors, "maximum retries", pod.maxRetries, 0);
+  }
+  integer(errors, "task timeout", pod.timeoutSeconds, 300);
   mismatch(errors, "migration service account", pod.serviceAccountName, RUNTIME_SERVICE_ACCOUNT);
   const container = pod.containers?.[0];
   mismatch(errors, "migration command", JSON.stringify(container?.command), JSON.stringify([

@@ -7,6 +7,7 @@ async fn status_reports_pending_without_creating_history_or_applying_anything(po
 
     assert_eq!(before.pending.len(), 1);
     assert_eq!(before.pending[0].version, 1);
+    assert!(before.out_of_order.is_empty());
     assert!(before.is_consistent());
     let history_exists: bool =
         sqlx::query_scalar("SELECT to_regclass('_sqlx_migrations') IS NOT NULL")

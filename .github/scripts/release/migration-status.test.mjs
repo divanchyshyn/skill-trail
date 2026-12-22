@@ -9,7 +9,14 @@ function logs(status, overrides = {}) {
       textPayload:
         "some unrelated line\n" +
         STATUS_PREFIX +
-        JSON.stringify({ failed: [], checksum_mismatches: [], unknown_applied: [], pending: [], ...status }) +
+        JSON.stringify({
+          failed: [],
+          checksum_mismatches: [],
+          unknown_applied: [],
+          out_of_order: [],
+          pending: [],
+          ...status,
+        }) +
         "\n",
       ...overrides,
     },
@@ -39,8 +46,8 @@ test("fails closed when the status line is absent, duplicated or malformed", () 
   );
 });
 
-test("refuses changed, failed or unknown applied migrations", () => {
-  for (const field of ["failed", "checksum_mismatches", "unknown_applied"]) {
+test("refuses changed, failed, unknown or out-of-order migration history", () => {
+  for (const field of ["failed", "checksum_mismatches", "unknown_applied", "out_of_order"]) {
     assert.throws(
       () => parseMigrationStatus(logs({ [field]: [1] })),
       /Do not apply or deploy/,

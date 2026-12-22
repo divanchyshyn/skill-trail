@@ -43,7 +43,7 @@ async fn main() -> anyhow::Result<()> {
             );
             if !status.is_consistent() {
                 bail!(
-                    "Migration history contains a failed, changed or unknown migration; refusing to apply migrations."
+                    "Migration history contains a failed, changed, out-of-order or unknown migration; refusing to apply migrations."
                 );
             }
             Ok(())

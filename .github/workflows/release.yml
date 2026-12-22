@@ -301,7 +301,8 @@ jobs:
             --project="$GCP_PROJECT" --region="$GCP_REGION" --format=json > candidate-revision.json
           ready="$(jq -r '.status.conditions[]? | select(.type == "Ready") | .status' candidate-revision.json | tail -n 1)"
           image_digest="$(jq -r '.status.imageDigest // empty' candidate-revision.json)"
-          if [ "$ready" != True ] || [ "$image_digest" != "$PLATFORM_DIGEST" ]; then
+          expected_image_digest="$GCP_IMAGE_REPOSITORY@$PLATFORM_DIGEST"
+          if [ "$ready" != True ] || [ "$image_digest" != "$expected_image_digest" ]; then
             echo "The candidate is not Ready as the expected linux/amd64 image digest." >&2
             exit 1
           fi

@@ -130,7 +130,7 @@ jobs:
             --project="$GCP_PROJECT" --region="$GCP_REGION" --format='value(status.url)' | tail -n 1 | tr -d '\r')"
           node .github/scripts/release/smoke.mjs "$PUBLIC_ORIGIN" "$service_url"
       - name: Return to the previous revision if the rollback check fails
-        if: always() && steps.switch.outcome == 'success' && steps.smoke.outcome != 'success'
+        if: always() && steps.validate.outcome == 'success' && steps.smoke.outcome != 'success'
         env:
           PREVIOUS_REVISION: ${{ steps.validate.outputs.current_revision }}
           TARGET_REVISION: ${{ inputs.revision }}

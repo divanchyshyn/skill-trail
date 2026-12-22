@@ -22,14 +22,37 @@ pub struct MigrationStatus {
     pub failed: Vec<i64>,
     pub checksum_mismatches: Vec<i64>,
     pub unknown_applied: Vec<i64>,
+    pub out_of_order: Vec<i64>,
 }
 
 impl MigrationStatus {
-    /// A history with a failed, changed or unknown migration must not be changed automatically.
+    /// A history that is failed, changed, out of order or unknown must not be applied automatically.
     pub fn is_consistent(&self) -> bool {
         self.failed.is_empty()
             && self.checksum_mismatches.is_empty()
             && self.unknown_applied.is_empty()
+            && self.out_of_order.is_empty()
+    }
+}
+
+fn out_of_order_pending(
+    compiled_versions: &[i64],
+    pending_versions: &[i64],
+    applied_successfully: &[i64],
+) -> Vec<i64> {
+    let mut compiled = compiled_versions.to_vec();
+    compiled.sort_unstable();
+    compiled.dedup();
+    let last_applied = compiled
+        .iter()
+        .rposition(|version| applied_successfully.contains(version));
+    match last_applied {
+        Some(index) => compiled[..index]
+            .iter()
+            .copied()
+            .filter(|version| pending_versions.contains(version))
+            .collect(),
+        None => Vec::new(),
     }
 }
 
@@ -54,6 +77,7 @@ pub async fn migration_status(pool: &PgPool) -> anyhow::Result<MigrationStatus> 
         failed: Vec::new(),
         checksum_mismatches: Vec::new(),
         unknown_applied: Vec::new(),
+        out_of_order: Vec::new(),
     };
 
     if !history_exists {
@@ -67,9 +91,12 @@ pub async fn migration_status(pool: &PgPool) -> anyhow::Result<MigrationStatus> 
             .await
             .context("read migration history")?;
 
+    let mut applied_successfully = Vec::new();
     for (version, checksum, success) in &applied {
         if !success {
             status.failed.push(*version);
+        } else {
+            applied_successfully.push(*version);
         }
 
         match MIGRATOR
@@ -87,6 +114,17 @@ pub async fn migration_status(pool: &PgPool) -> anyhow::Result<MigrationStatus> 
         }
     }
 
+    let compiled_versions = MIGRATOR
+        .migrations
+        .iter()
+        .map(|migration| migration.version)
+        .collect::<Vec<_>>();
+    let pending_versions = pending
+        .iter()
+        .map(|migration| migration.version)
+        .collect::<Vec<_>>();
+    status.out_of_order =
+        out_of_order_pending(&compiled_versions, &pending_versions, &applied_successfully);
     status.pending = pending;
     Ok(status)
 }
@@ -181,4 +219,17 @@ pub async fn reset_password(pool: &PgPool, role: Role, password: &str) -> anyhow
         .await
         .context("commit password reset")?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::out_of_order_pending;
+
+    #[test]
+    fn pending_migrations_must_not_precede_an_applied_migration() {
+        assert_eq!(out_of_order_pending(&[1, 2], &[1], &[2]), vec![1]);
+        assert_eq!(out_of_order_pending(&[1, 2, 3], &[2], &[1, 3]), vec![2]);
+        assert!(out_of_order_pending(&[1, 2], &[2], &[1]).is_empty());
+        assert!(out_of_order_pending(&[1, 2], &[1, 2], &[]).is_empty());
+    }
 }
