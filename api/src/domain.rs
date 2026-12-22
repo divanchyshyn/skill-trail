@@ -53,6 +53,15 @@ impl Language {
     }
 }
 
+pub fn normalize_display_name(input: &str) -> Option<&str> {
+    let name = input.trim();
+    if name.is_empty() || name.chars().count() > 60 || name.chars().any(char::is_control) {
+        None
+    } else {
+        Some(name)
+    }
+}
+
 pub fn oslo_today(now: DateTime<Utc>) -> NaiveDate {
     now.with_timezone(&Oslo).date_naive()
 }

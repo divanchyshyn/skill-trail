@@ -7,6 +7,10 @@ export interface Account {
   language: Language | null
 }
 
+export interface ChildProfile {
+  displayName: string
+}
+
 export interface Book {
   id: number
   title: string

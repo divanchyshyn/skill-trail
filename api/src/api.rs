@@ -26,7 +26,8 @@ use crate::{
         new_session_token, session_cookie, session_token, verify_password,
     },
     domain::{
-        Language, ProgressResponse, ReadingProgress, ReadingRow, Role, build_progress, oslo_today,
+        Language, ProgressResponse, ReadingProgress, ReadingRow, Role, build_progress,
+        normalize_display_name, oslo_today,
     },
     error::ApiError,
     export::{build_archive, load_export_snapshot},
@@ -58,6 +59,10 @@ pub fn app(state: AppState, static_dir: Option<PathBuf>) -> Router {
         .route("/api/auth/logout", post(logout))
         .route("/api/auth/me", get(me))
         .route("/api/me/language", patch(update_language))
+        .route(
+            "/api/child-profile",
+            get(get_child_profile).patch(update_child_profile),
+        )
         .route("/api/books", get(list_books).post(create_book))
         .route("/api/books/{id}", patch(update_book))
         .route("/api/readings", post(create_reading))
@@ -312,6 +317,53 @@ async fn update_language(
         display_name: account.display_name,
         language: Some(body.language),
     }))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ChildProfileResponse {
+    display_name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct UpdateChildProfileRequest {
+    display_name: String,
+}
+
+async fn get_child_profile(
+    _account: AdultAccount,
+    State(state): State<AppState>,
+) -> Result<Json<ChildProfileResponse>, ApiError> {
+    let display_name =
+        sqlx::query_scalar::<_, String>("SELECT display_name FROM accounts WHERE role = 'child'")
+            .fetch_optional(&state.pool)
+            .await
+            .map_err(database_error)?
+            .ok_or_else(ApiError::not_found)?;
+    Ok(Json(ChildProfileResponse { display_name }))
+}
+
+async fn update_child_profile(
+    _account: AdultAccount,
+    State(state): State<AppState>,
+    ApiJson(body): ApiJson<UpdateChildProfileRequest>,
+) -> Result<Json<ChildProfileResponse>, ApiError> {
+    let display_name = normalize_display_name(&body.display_name).ok_or_else(|| {
+        ApiError::validation("The child's display name must contain 1 to 60 characters.")
+    })?;
+    let display_name = sqlx::query_scalar::<_, String>(
+        "UPDATE accounts
+         SET display_name = $1
+         WHERE role = 'child'
+         RETURNING display_name",
+    )
+    .bind(display_name)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(database_error)?
+    .ok_or_else(ApiError::not_found)?;
+    Ok(Json(ChildProfileResponse { display_name }))
 }
 
 #[derive(FromRow, Serialize)]

@@ -18,6 +18,7 @@ const emptyProgress: Progress = {
 }
 
 function renderWorkspace() {
+  vi.spyOn(api, 'childProfile').mockReturnValue(new Promise(() => undefined))
   const onRefresh = vi.fn(async () => undefined)
   const onUnauthorized = vi.fn()
   render(
