@@ -261,9 +261,10 @@ jobs:
             --project="$GCP_PROJECT" --region="$GCP_REGION" --format=json > migration-execution.json
           jq -e '(.status.succeededCount // 0) == 1 and (.status.failedCount // 0) == 0' migration-execution.json >/dev/null
           filter="resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"$GCP_MIGRATION_JOB\" AND labels.\"run.googleapis.com/execution_name\"=\"$execution\""
+          sentinel_filter="$filter AND textPayload:\"Migrations applied.\""
           found=false
           for attempt in {1..20}; do
-            gcloud logging read "$filter" --project="$GCP_PROJECT" \
+            gcloud logging read "$sentinel_filter" --project="$GCP_PROJECT" \
               --limit=50 --format=json --order=asc > migration-logs.json
             if jq -e 'any(.[]; ((.textPayload // .jsonPayload.message // "") | contains("Migrations applied.")))' migration-logs.json >/dev/null; then
               found=true

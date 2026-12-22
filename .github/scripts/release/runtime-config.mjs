@@ -88,6 +88,9 @@ export function serviceConfigErrors(service, { image } = {}) {
     undefined,
     "0",
   ]);
+  if ((spec.containers?.length ?? 0) !== 1) {
+    errors.push("The service must have exactly one container.");
+  }
   checkContainer(errors, spec.containers?.[0], {
     image,
     env: {
@@ -119,6 +122,9 @@ export function jobConfigErrors(job, { image } = {}) {
   }
   integer(errors, "task timeout", pod.timeoutSeconds, 300);
   mismatch(errors, "migration service account", pod.serviceAccountName, RUNTIME_SERVICE_ACCOUNT);
+  if ((pod.containers?.length ?? 0) !== 1) {
+    errors.push("The migration job must have exactly one container.");
+  }
   const container = pod.containers?.[0];
   mismatch(errors, "migration command", JSON.stringify(container?.command), JSON.stringify([
     "/usr/local/bin/skill-trail",
@@ -129,6 +135,33 @@ export function jobConfigErrors(job, { image } = {}) {
     env: { DATABASE_URL: { secret: { name: DATABASE_SECRET } } },
   });
   return errors;
+}
+
+export function rollbackImageDigest(revision, repository) {
+  const ready = revision?.status?.conditions?.find((condition) => condition.type === "Ready");
+  if (ready?.status !== "True") {
+    throw new ConfigError("The rollback target revision is not Ready.");
+  }
+  const prefix = `${repository}@sha256:`;
+  const imageDigest = revision?.status?.imageDigest;
+  if (
+    typeof imageDigest !== "string" ||
+    !imageDigest.startsWith(prefix) ||
+    !/^[0-9a-f]{64}$/.test(imageDigest.slice(prefix.length))
+  ) {
+    throw new ConfigError(
+      "Cloud Run did not report a resolved production Artifact Registry digest.",
+    );
+  }
+  const requested = revision?.spec?.containers?.[0]?.image;
+  if (
+    typeof requested === "string" &&
+    requested.includes("@sha256:") &&
+    requested !== imageDigest
+  ) {
+    throw new ConfigError("The requested image digest and Cloud Run's resolved digest differ.");
+  }
+  return imageDigest;
 }
 
 export function servingRevision(traffic) {
@@ -159,17 +192,24 @@ function failOn(errors) {
 }
 
 function main() {
-  const [mode, file, image] = process.argv.slice(2);
-  if (!["service", "job", "traffic"].includes(mode) || !file) {
-    throw new ConfigError("Usage: runtime-config.mjs service|job|traffic FILE [IMAGE]");
+  const [mode, file, extra] = process.argv.slice(2);
+  if (!["service", "job", "traffic", "rollback-target"].includes(mode) || !file) {
+    throw new ConfigError(
+      "Usage: runtime-config.mjs service|job|traffic FILE [IMAGE] or rollback-target FILE REPOSITORY",
+    );
   }
   const value = JSON.parse(readFileSync(file, "utf8"));
   if (mode === "traffic") {
     console.log(servingRevision(value.status?.traffic));
   } else if (mode === "service") {
-    failOn(serviceConfigErrors(value, { image }));
+    failOn(serviceConfigErrors(value, { image: extra }));
+  } else if (mode === "rollback-target") {
+    if (!extra) {
+      throw new ConfigError("rollback-target requires the production image repository.");
+    }
+    console.log(rollbackImageDigest(value, extra));
   } else {
-    failOn(jobConfigErrors(value, { image }));
+    failOn(jobConfigErrors(value, { image: extra }));
   }
 }
 

@@ -5,6 +5,7 @@ import {
   PUBLIC_ORIGIN,
   RUNTIME_SERVICE_ACCOUNT,
   jobConfigErrors,
+  rollbackImageDigest,
   serviceConfigErrors,
   servingRevision,
 } from "./runtime-config.mjs";
@@ -115,8 +116,14 @@ test("refuses changed concurrency, limits, origin, secret or image", () => {
     "environment names",
     "container image",
   ]) {
-    assert.match(errors, new RegExp(text));
+  assert.match(errors, new RegExp(text));
   }
+});
+
+test("refuses an additional service container", () => {
+  const changed = service();
+  changed.spec.template.spec.containers.push({ image: IMAGE });
+  assert.match(serviceConfigErrors(changed).join("\n"), /exactly one container/);
 });
 
 test("accepts a one-task, no-retry migration job with the database secret", () => {
@@ -144,6 +151,12 @@ test("refuses migration retries, a wrong account, command or plaintext database 
   }
 });
 
+test("refuses an additional migration-job container", () => {
+  const changed = job();
+  changed.spec.template.spec.template.spec.containers.push({ image: IMAGE });
+  assert.match(jobConfigErrors(changed).join("\n"), /exactly one container/);
+});
+
 test("accepts the API omitting a zero retry count but refuses a visible non-zero count", () => {
   const omitted = job();
   delete omitted.spec.template.spec.template.spec.maxRetries;
@@ -169,5 +182,51 @@ test("traffic is attributed to exactly one revision receiving all of it", () => 
         { revisionName: "new", percent: 50 },
       ]),
     /Exactly one revision/,
+  );
+});
+
+function rollbackRevision(requestedImage, resolvedImageDigest = IMAGE) {
+  return {
+    spec: { containers: [{ image: requestedImage }] },
+    status: {
+      conditions: [{ type: "Ready", status: "True" }],
+      imageDigest: resolvedImageDigest,
+    },
+  };
+}
+
+test("rollback accepts a tag-deployed revision by using its resolved immutable digest", () => {
+  const revision = rollbackRevision(
+    "europe-north1-docker.pkg.dev/skill-trail-prod/skill-trail/app:20261221-223303",
+  );
+  assert.equal(rollbackImageDigest(revision, "europe-north1-docker.pkg.dev/skill-trail-prod/skill-trail/app"), IMAGE);
+});
+
+test("rollback accepts a digest-deployed revision only when its requested and resolved digests agree", () => {
+  assert.equal(
+    rollbackImageDigest(rollbackRevision(IMAGE), "europe-north1-docker.pkg.dev/skill-trail-prod/skill-trail/app"),
+    IMAGE,
+  );
+  assert.throws(
+    () =>
+      rollbackImageDigest(
+        rollbackRevision(`europe-north1-docker.pkg.dev/skill-trail-prod/skill-trail/app@sha256:${"b".repeat(64)}`),
+        "europe-north1-docker.pkg.dev/skill-trail-prod/skill-trail/app",
+      ),
+    /differ/,
+  );
+});
+
+test("rollback refuses an unready target or a non-production or missing resolved digest", () => {
+  const unready = rollbackRevision(IMAGE);
+  unready.status.conditions[0].status = "False";
+  assert.throws(() => rollbackImageDigest(unready, "europe-north1-docker.pkg.dev/skill-trail-prod/skill-trail/app"), /not Ready/);
+  assert.throws(
+    () => rollbackImageDigest(rollbackRevision(IMAGE, "other.example/repo@sha256:" + "a".repeat(64)), "europe-north1-docker.pkg.dev/skill-trail-prod/skill-trail/app"),
+    /resolved production/,
+  );
+  assert.throws(
+    () => rollbackImageDigest(rollbackRevision(IMAGE, ""), "europe-north1-docker.pkg.dev/skill-trail-prod/skill-trail/app"),
+    /resolved production/,
   );
 });

@@ -89,19 +89,7 @@ jobs:
           fi
           gcloud run revisions describe "$TARGET_REVISION" \
             --project="$GCP_PROJECT" --region="$GCP_REGION" --format=json > target-revision.json
-          ready="$(jq -r '.status.conditions[]? | select(.type == "Ready") | .status' target-revision.json | tail -n 1)"
-          if [ "$ready" != True ]; then
-            echo "The target revision is not Ready." >&2
-            exit 1
-          fi
-          image="$(jq -r '.spec.containers[0].image // empty' target-revision.json)"
-          case "$image" in
-            "$GCP_IMAGE_REPOSITORY"@sha256:*) ;;
-            *)
-              echo "The target revision is not pinned to a production Artifact Registry digest." >&2
-              exit 1
-              ;;
-          esac
+          image="$(node .github/scripts/release/runtime-config.mjs rollback-target target-revision.json "$GCP_IMAGE_REPOSITORY")"
           gcloud artifacts docker images describe "$image" \
             --project="$GCP_PROJECT" --format=json > /dev/null
           echo "current_revision=$current" >> "$GITHUB_OUTPUT"

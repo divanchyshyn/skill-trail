@@ -66,7 +66,7 @@ Errors have `{error: {code, message}}`: 401 without a valid session or with a ba
 ## Verification
 
 - Rust unit tests cover aggregate arithmetic, rounding inputs, Oslo midnight, streak endings, duplicates, gaps and historical joins. Integration tests use a fresh PostgreSQL database per test (`sqlx::test`) and cover migrations, sign-in, session expiry, password reset, the login throttle, origin checks, role boundaries, validation, persistence, sharing, and progress after a new sign-in.
-- Frontend tests cover formatting, the stopwatch state machine (including pause exclusion and confirmation), dictionaries, child read-only rendering, the gate and language persistence. Playwright runs the full serial acceptance flow and the complete path at 360, 768 and 1280 px on an isolated Compose project with synthetic accounts. CI runs the API, web, image and browser jobs.
+- Frontend tests cover formatting, the stopwatch state machine (including pause exclusion and confirmation), dictionaries, child read-only rendering, the gate and language persistence. Playwright runs the full serial acceptance flow and the complete path at 360, 768 and 1280 px on an isolated Compose project with synthetic accounts. CI runs the API, web, image, browser and release-checks jobs.
 
 ## Deliberate limits
 

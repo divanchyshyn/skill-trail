@@ -69,10 +69,22 @@ test("rollback restoration guards on validation and observed traffic, not switch
   assert.doesNotMatch(workflows.rollback, /steps\.switch\.outcome == 'success'/);
 });
 
+test("rollback validates the resolved digest of a target even when it was deployed by tag", () => {
+  assert.match(
+    workflows.rollback,
+    /runtime-config\.mjs rollback-target target-revision\.json "\$GCP_IMAGE_REPOSITORY"/,
+  );
+  assert.doesNotMatch(workflows.rollback, /\.spec\.containers\[0\]\.image/);
+});
+
 test("migration-status polling waits for a parseable status line, not just any log entry", () => {
   assert.match(workflows.release, /status_filter="\$filter AND textPayload:\\"SKILL_TRAIL_MIGRATION_STATUS\\""/);
   assert.match(workflows.release, /node \.github\/scripts\/release\/migration-status\.mjs migration-status-logs\.json/);
   assert.doesNotMatch(workflows.release, /jq -e 'length > 0'/);
+  assert.match(
+    workflows.release,
+    /sentinel_filter="\$filter AND textPayload:\\"Migrations applied\.\\""/,
+  );
 });
 
 test("rollback evidence distinguishes traffic recovery from database recovery", () => {
