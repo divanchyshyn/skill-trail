@@ -105,11 +105,30 @@ test('signed-out access is only a private gate; the adult can add a book', async
 
   await expect(page.getByRole('heading', { name: 'Reading log' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Books' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'English' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'English' })).toBeVisible()
   await addBook(page, 'Månebok')
   await expect(
     page.getByRole('article', { name: 'Enter a past reading' }).getByLabel('Book'),
   ).toContainText('Månebok')
+})
+
+test('the adult language choice changes the whole workspace and persists', async ({ page }) => {
+  await signInAdult(page)
+  await page.getByRole('button', { name: 'Norsk', exact: true }).click()
+
+  await expect(page.getByRole('heading', { name: 'Leselogg' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Bøker' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Legg til bok' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Reading log' })).toHaveCount(0)
+
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Leselogg' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Bøker' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Start' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'English', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Reading log' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Books' })).toBeVisible()
 })
 
 test('manual readings persist and the summary uses aggregate arithmetic', async ({ page }) => {

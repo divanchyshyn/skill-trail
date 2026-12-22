@@ -21,6 +21,16 @@ interface ReadingFieldsProps {
   cancelLabel?: string
 }
 
+type ReadingFieldError =
+  | 'bookRequired'
+  | 'dateRequired'
+  | 'dateFuture'
+  | 'pagesInvalid'
+  | 'minutesInvalid'
+  | 'secondsInvalid'
+  | 'timeInvalid'
+  | 'saveFailed'
+
 function initialTimeParts(seconds: number): { minutes: string; seconds: string } {
   const safeSeconds = Math.max(0, Math.floor(seconds))
   return {
@@ -55,8 +65,8 @@ export function ReadingFields({
   )
   const [minutes, setMinutes] = useState(initialTime.minutes)
   const [seconds, setSeconds] = useState(initialTime.seconds)
-  const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [error, setError] = useState<ReadingFieldError | null>(null)
+  const [notice, setNotice] = useState(false)
   const [saving, setSaving] = useState(false)
 
   const chosenStillExists = books.some((book) => String(book.id) === chosenBookId)
@@ -65,25 +75,25 @@ export function ReadingFields({
   const errorId = `${uid}-error`
   const noticeId = `${uid}-notice`
 
-  function parseReading(): NewReading | string {
+  function parseReading(): NewReading | ReadingFieldError {
     const bookId = Number(selectedBookId)
-    if (!Number.isInteger(bookId) || bookId <= 0) return copy.adult.bookRequired
-    if (!effectiveDate) return copy.adult.dateRequired
-    if (effectiveDate > today) return copy.adult.dateFuture
+    if (!Number.isInteger(bookId) || bookId <= 0) return 'bookRequired'
+    if (!effectiveDate) return 'dateRequired'
+    if (effectiveDate > today) return 'dateFuture'
 
-    if (!/^\d+$/.test(pages.trim())) return copy.adult.pagesInvalid
+    if (!/^\d+$/.test(pages.trim())) return 'pagesInvalid'
     const pageCount = Number(pages)
-    if (pageCount < 1 || pageCount > 2_147_483_647) return copy.adult.pagesInvalid
+    if (pageCount < 1 || pageCount > 2_147_483_647) return 'pagesInvalid'
 
-    if (!/^\d+$/.test(minutes.trim())) return copy.adult.minutesInvalid
-    if (!/^\d+$/.test(seconds.trim()) || Number(seconds) > 59) return copy.adult.secondsInvalid
+    if (!/^\d+$/.test(minutes.trim())) return 'minutesInvalid'
+    if (!/^\d+$/.test(seconds.trim()) || Number(seconds) > 59) return 'secondsInvalid'
     const totalSeconds = Number(minutes) * 60 + Number(seconds)
     if (
       !Number.isFinite(totalSeconds) ||
       totalSeconds < 1 ||
       totalSeconds > 2_147_483_647
     ) {
-      return copy.adult.timeInvalid
+      return 'timeInvalid'
     }
 
     return {
@@ -100,29 +110,29 @@ export function ReadingFields({
     const result = parseReading()
     if (typeof result === 'string') {
       setError(result)
-      setNotice(null)
+      setNotice(false)
       return
     }
 
     setSaving(true)
     setError(null)
-    setNotice(null)
+    setNotice(false)
     try {
       await onSubmit(result)
       setDate(fixedDefaultDate ?? '')
       setPages('')
       setMinutes('0')
       setSeconds('0')
-      setNotice(copy.adult.readingSaved)
+      setNotice(true)
     } catch (requestError) {
       if (requestError instanceof ApiError && requestError.status === 401) {
         onUnauthorized()
         return
       }
       if (requestError instanceof ApiError && requestError.code === 'validation_error') {
-        setError(requestError.message)
+        setError('saveFailed')
       } else {
-        setError(copy.adult.saveFailed)
+        setError('saveFailed')
       }
     } finally {
       setSaving(false)
@@ -141,7 +151,7 @@ export function ReadingFields({
             value={selectedBookId}
             onChange={(event) => {
               setChosenBookId(event.target.value)
-              setNotice(null)
+              setNotice(false)
             }}
             disabled={books.length === 0 || saving}
           >
@@ -171,7 +181,7 @@ export function ReadingFields({
                   ? ''
                   : event.target.value,
               )
-              setNotice(null)
+              setNotice(false)
             }}
           />
         </div>
@@ -188,7 +198,7 @@ export function ReadingFields({
             disabled={saving}
             onChange={(event) => {
               setPages(event.target.value)
-              setNotice(null)
+              setNotice(false)
             }}
           />
         </div>
@@ -205,7 +215,7 @@ export function ReadingFields({
             disabled={saving}
             onChange={(event) => {
               setMinutes(event.target.value)
-              setNotice(null)
+              setNotice(false)
             }}
           />
         </div>
@@ -223,7 +233,7 @@ export function ReadingFields({
             disabled={saving}
             onChange={(event) => {
               setSeconds(event.target.value)
-              setNotice(null)
+              setNotice(false)
             }}
           />
         </div>
@@ -231,12 +241,12 @@ export function ReadingFields({
 
       {error && (
         <p id={errorId} className="form-error" role="alert">
-          {error}
+          {copy.adult[error]}
         </p>
       )}
       {notice && (
         <p id={noticeId} className="form-success" role="status">
-          {notice}
+          {copy.adult.readingSaved}
         </p>
       )}
 

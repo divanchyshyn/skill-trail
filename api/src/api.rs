@@ -304,16 +304,14 @@ async fn update_language(
     State(state): State<AppState>,
     ApiJson(body): ApiJson<LanguageRequest>,
 ) -> Result<Json<AccountResponse>, ApiError> {
-    if account.role != Role::Child {
-        return Err(ApiError::forbidden_role());
-    }
-    sqlx::query("UPDATE accounts SET language = $1 WHERE role = 'child'")
+    sqlx::query("UPDATE accounts SET language = $1 WHERE role = $2")
         .bind(body.language.as_str())
+        .bind(account.role.as_str())
         .execute(&state.pool)
         .await
         .map_err(database_error)?;
     Ok(Json(AccountResponse {
-        role: Role::Child,
+        role: account.role,
         display_name: account.display_name,
         language: Some(body.language),
     }))

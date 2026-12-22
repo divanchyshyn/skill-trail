@@ -15,6 +15,9 @@ export interface ReadingEditing {
   onUnauthorized: () => void
 }
 
+type ReadingActionError = 'readingMissing' | 'deleteReadingFailed'
+type ReadingActionNotice = 'readingUpdated' | 'readingDeleted'
+
 interface ProgressViewProps {
   progress: Progress
   language: Language
@@ -128,8 +131,8 @@ export function ProgressView({
   const { summary, readings } = progress
   const [editingId, setEditingId] = useState<number | null>(null)
   const [deletingId, setDeletingId] = useState<number | null>(null)
-  const [actionError, setActionError] = useState<string | null>(null)
-  const [actionNotice, setActionNotice] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<ReadingActionError | null>(null)
+  const [actionNotice, setActionNotice] = useState<ReadingActionNotice | null>(null)
   const activeEditingId =
     editingId !== null && readings.some((reading) => reading.id === editingId)
       ? editingId
@@ -158,14 +161,14 @@ export function ProgressView({
       }
       if (error instanceof ApiError && error.status === 404) {
         setEditingId(null)
-        setActionError(copy.adult.readingMissing)
+        setActionError('readingMissing')
         await editing.refresh()
         return
       }
       throw error
     }
     setEditingId(null)
-    setActionNotice(copy.adult.readingUpdated)
+    setActionNotice('readingUpdated')
     await editing.refresh()
   }
 
@@ -182,16 +185,16 @@ export function ProgressView({
         return
       }
       if (error instanceof ApiError && error.status === 404) {
-        setActionError(copy.adult.readingMissing)
+        setActionError('readingMissing')
         await editing.refresh()
         return
       }
-      setActionError(copy.adult.deleteReadingFailed)
+      setActionError('deleteReadingFailed')
       return
     } finally {
       setDeletingId(null)
     }
-    setActionNotice(copy.adult.readingDeleted)
+    setActionNotice('readingDeleted')
     await editing.refresh()
   }
 
@@ -224,12 +227,12 @@ export function ProgressView({
 
       {actionError && (
         <p className="form-error reading-action-message" role="alert">
-          {actionError}
+          {copy.adult[actionError]}
         </p>
       )}
       {actionNotice && (
         <p className="form-success reading-action-message" role="status">
-          {actionNotice}
+          {copy.adult[actionNotice]}
         </p>
       )}
 
