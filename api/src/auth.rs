@@ -100,6 +100,23 @@ impl CurrentAccount {
     }
 }
 
+/// An adult-only extractor that rejects a child before any request body is parsed.
+#[derive(Clone, Debug)]
+pub struct AdultAccount(pub CurrentAccount);
+
+impl FromRequestParts<AppState> for AdultAccount {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(
+        parts: &mut axum::http::request::Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        let account = CurrentAccount::from_request_parts(parts, state).await?;
+        account.require_adult()?;
+        Ok(Self(account))
+    }
+}
+
 impl FromRequestParts<AppState> for CurrentAccount {
     type Rejection = ApiError;
 

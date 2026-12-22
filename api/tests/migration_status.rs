@@ -5,8 +5,14 @@ use sqlx::PgPool;
 async fn status_reports_pending_without_creating_history_or_applying_anything(pool: PgPool) {
     let before = db::migration_status(&pool).await.unwrap();
 
-    assert_eq!(before.pending.len(), 1);
-    assert_eq!(before.pending[0].version, 1);
+    assert_eq!(
+        before
+            .pending
+            .iter()
+            .map(|migration| migration.version)
+            .collect::<Vec<_>>(),
+        vec![1, 2]
+    );
     assert!(before.out_of_order.is_empty());
     assert!(before.is_consistent());
     let history_exists: bool =

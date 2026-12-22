@@ -120,6 +120,20 @@ pub struct ReadingProgress {
     pub seconds_per_page: f64,
 }
 
+impl ReadingProgress {
+    pub fn from_row(row: ReadingRow) -> Self {
+        Self {
+            seconds_per_page: row.active_seconds as f64 / row.pages as f64,
+            id: row.id,
+            book_id: row.book_id,
+            book_title: row.book_title,
+            activity_date: row.activity_date,
+            pages: row.pages,
+            active_seconds: row.active_seconds,
+        }
+    }
+}
+
 pub fn seconds_per_page(seconds: i64, pages: i64) -> Option<f64> {
     (pages > 0).then(|| seconds as f64 / pages as f64)
 }
@@ -130,18 +144,7 @@ pub fn build_progress(today: NaiveDate, mut rows: Vec<ReadingRow>) -> ProgressRe
     let total_pages: i64 = rows.iter().map(|row| i64::from(row.pages)).sum();
     let dates: Vec<NaiveDate> = rows.iter().map(|row| row.activity_date).collect();
 
-    let readings = rows
-        .into_iter()
-        .map(|row| ReadingProgress {
-            seconds_per_page: row.active_seconds as f64 / row.pages as f64,
-            id: row.id,
-            book_id: row.book_id,
-            book_title: row.book_title,
-            activity_date: row.activity_date,
-            pages: row.pages,
-            active_seconds: row.active_seconds,
-        })
-        .collect();
+    let readings = rows.into_iter().map(ReadingProgress::from_row).collect();
 
     ProgressResponse {
         today,

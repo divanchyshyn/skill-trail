@@ -134,7 +134,7 @@ async fn manual_readings_validate_persist_and_are_shared_but_not_child_editable(
             Some(&child),
         )
         .await;
-        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
     }
 
     let logout = api(&app, Method::POST, "/api/auth/logout", None, Some(&adult)).await;

@@ -1,12 +1,26 @@
+import { useState } from 'react'
+
+import { ApiError } from '../api'
 import { dayWord, formatDate, formatDuration, formatNumber, pageWord } from '../format'
 import type { Copy } from '../i18n'
-import type { Language, Progress, Reading } from '../types'
+import type { Book, Language, NewReading, Progress, Reading } from '../types'
+import { ReadingFields } from './ReadingFields'
+
+export interface ReadingEditing {
+  books: Book[]
+  today: string
+  updateReading: (id: number, reading: NewReading) => Promise<void>
+  deleteReading: (id: number) => Promise<void>
+  refresh: () => Promise<void>
+  onUnauthorized: () => void
+}
 
 interface ProgressViewProps {
   progress: Progress
   language: Language
   copy: Copy
   variant: 'adult' | 'child'
+  editing?: ReadingEditing
 }
 
 function ProgressChart({
@@ -104,12 +118,78 @@ function ProgressChart({
   )
 }
 
-export function ProgressView({ progress, language, copy, variant }: ProgressViewProps) {
+export function ProgressView({
+  progress,
+  language,
+  copy,
+  variant,
+  editing,
+}: ProgressViewProps) {
   const { summary, readings } = progress
+  const [editingId, setEditingId] = useState<number | null>(null)
+  const [deletingId, setDeletingId] = useState<number | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [actionNotice, setActionNotice] = useState<string | null>(null)
   const streakValue = `${formatNumber(summary.currentStreakDays, language)} ${dayWord(
     summary.currentStreakDays,
     language,
   )}`
+
+  function beginEdit(reading: Reading) {
+    setEditingId(reading.id)
+    setActionError(null)
+    setActionNotice(null)
+  }
+
+  async function handleUpdate(readingId: number, reading: NewReading) {
+    if (!editing) return
+    setActionError(null)
+    setActionNotice(null)
+    try {
+      await editing.updateReading(readingId, reading)
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        editing.onUnauthorized()
+        return
+      }
+      if (error instanceof ApiError && error.status === 404) {
+        setEditingId(null)
+        setActionError(copy.adult.readingMissing)
+        await editing.refresh()
+        return
+      }
+      throw error
+    }
+    setEditingId(null)
+    setActionNotice(copy.adult.readingUpdated)
+    await editing.refresh()
+  }
+
+  async function handleDelete(reading: Reading) {
+    if (!editing || !window.confirm(copy.adult.deleteReadingConfirm)) return
+    setDeletingId(reading.id)
+    setActionError(null)
+    setActionNotice(null)
+    try {
+      await editing.deleteReading(reading.id)
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        editing.onUnauthorized()
+        return
+      }
+      if (error instanceof ApiError && error.status === 404) {
+        setActionError(copy.adult.readingMissing)
+        await editing.refresh()
+        return
+      }
+      setActionError(copy.adult.deleteReadingFailed)
+      return
+    } finally {
+      setDeletingId(null)
+    }
+    setActionNotice(copy.adult.readingDeleted)
+    await editing.refresh()
+  }
 
   return (
     <section className="progress-section" aria-labelledby="progress-title">
@@ -138,6 +218,17 @@ export function ProgressView({ progress, language, copy, variant }: ProgressView
         </div>
       </div>
 
+      {actionError && (
+        <p className="form-error reading-action-message" role="alert">
+          {actionError}
+        </p>
+      )}
+      {actionNotice && (
+        <p className="form-success reading-action-message" role="status">
+          {actionNotice}
+        </p>
+      )}
+
       {readings.length === 0 ? (
         <div className="empty-card">
           <p>{variant === 'child' ? copy.progress.noReadingsChild : copy.progress.noReadingsAdult}</p>
@@ -153,19 +244,74 @@ export function ProgressView({ progress, language, copy, variant }: ProgressView
           <div className="panel readings-card">
             <h3>{copy.progress.readingsTitle}</h3>
             <ol className="reading-list">
-              {[...readings].reverse().map((reading) => (
-                <li key={reading.id} className="reading-row">
-                  <time className="reading-date" dateTime={reading.activityDate}>
-                    {formatDate(reading.activityDate, language)}
-                  </time>
-                  <span className="reading-book">{reading.bookTitle}</span>
-                  <span className="reading-meta">
-                    {formatNumber(reading.pages, language)} {pageWord(reading.pages, language)} ·{' '}
-                    {formatDuration(reading.activeSeconds)} ·{' '}
-                    {formatDuration(reading.secondsPerPage)} {copy.progress.perPage}
-                  </span>
-                </li>
-              ))}
+              {[...readings].reverse().map((reading) => {
+                if (editing && editingId === reading.id) {
+                  return (
+                    <li key={reading.id} className="reading-row reading-row-editing">
+                      <h4>{copy.adult.editReadingTitle}</h4>
+                      <ReadingFields
+                        uid={`edit-reading-${reading.id}`}
+                        copy={copy}
+                        books={editing.books}
+                        today={editing.today}
+                        initialBookId={reading.bookId}
+                        initialDate={reading.activityDate}
+                        initialPages={reading.pages}
+                        initialSeconds={reading.activeSeconds}
+                        submitLabel={copy.adult.saveChanges}
+                        onSubmit={(nextReading) => handleUpdate(reading.id, nextReading)}
+                        onUnauthorized={editing.onUnauthorized}
+                        onCancel={() => {
+                          setEditingId(null)
+                          setActionError(null)
+                        }}
+                        cancelLabel={copy.adult.cancel}
+                      />
+                    </li>
+                  )
+                }
+
+                return (
+                  <li key={reading.id} className="reading-row">
+                    <div className="reading-summary">
+                      <div className="reading-details">
+                        <time className="reading-date" dateTime={reading.activityDate}>
+                          {formatDate(reading.activityDate, language)}
+                        </time>
+                        <span className="reading-book">{reading.bookTitle}</span>
+                        <span className="reading-meta">
+                          {formatNumber(reading.pages, language)}{' '}
+                          {pageWord(reading.pages, language)} ·{' '}
+                          {formatDuration(reading.activeSeconds)} ·{' '}
+                          {formatDuration(reading.secondsPerPage)} {copy.progress.perPage}
+                        </span>
+                      </div>
+                      {variant === 'adult' && editing && (
+                        <div className="reading-actions">
+                          <button
+                            className="button button-secondary button-small"
+                            type="button"
+                            onClick={() => beginEdit(reading)}
+                            disabled={deletingId !== null || editingId !== null}
+                          >
+                            {copy.adult.editReading}
+                          </button>
+                          <button
+                            className="button button-secondary button-small"
+                            type="button"
+                            onClick={() => void handleDelete(reading)}
+                            disabled={deletingId !== null || editingId !== null}
+                          >
+                            {deletingId === reading.id
+                              ? copy.adult.deleting
+                              : copy.adult.deleteReading}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </li>
+                )
+              })}
             </ol>
           </div>
         </div>

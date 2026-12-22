@@ -10,6 +10,9 @@ interface ReadingFieldsProps {
   books: Book[]
   today: string
   fixedDefaultDate?: string
+  initialBookId?: number
+  initialDate?: string
+  initialPages?: number
   initialSeconds: number
   submitLabel: string
   onSubmit: (reading: NewReading) => Promise<void>
@@ -32,6 +35,9 @@ export function ReadingFields({
   books,
   today,
   fixedDefaultDate,
+  initialBookId,
+  initialDate,
+  initialPages,
   initialSeconds,
   submitLabel,
   onSubmit,
@@ -40,9 +46,13 @@ export function ReadingFields({
   cancelLabel,
 }: ReadingFieldsProps) {
   const initialTime = initialTimeParts(initialSeconds)
-  const [chosenBookId, setChosenBookId] = useState('')
-  const [date, setDate] = useState(fixedDefaultDate ?? '')
-  const [pages, setPages] = useState('')
+  const [chosenBookId, setChosenBookId] = useState(
+    initialBookId === undefined ? '' : String(initialBookId),
+  )
+  const [date, setDate] = useState(fixedDefaultDate ?? initialDate ?? '')
+  const [pages, setPages] = useState(
+    initialPages === undefined ? '' : String(initialPages),
+  )
   const [minutes, setMinutes] = useState(initialTime.minutes)
   const [seconds, setSeconds] = useState(initialTime.seconds)
   const [error, setError] = useState<string | null>(null)
