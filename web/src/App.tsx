@@ -32,9 +32,7 @@ export default function App() {
 
   const role = account?.role
   const uiLanguage: Language = account
-    ? account.role === 'child'
-      ? (account.language ?? 'nb')
-      : 'en'
+    ? (account.language ?? (account.role === 'child' ? 'nb' : 'en'))
     : gateLanguage
   const copy = copyFor(uiLanguage)
 
@@ -240,13 +238,11 @@ export default function App() {
     )
   }
 
-  const canSwitchLanguage = account.role === 'child'
-
   return (
     <AppFrame
       copy={copy}
       language={uiLanguage}
-      canSwitchLanguage={canSwitchLanguage}
+      canSwitchLanguage
       languagePending={languagePending}
       onLanguageChange={handleLanguageChange}
       onSignOut={handleSignOut}
@@ -287,6 +283,7 @@ export default function App() {
           {account.role === 'adult' ? (
             <AdultWorkspace
               copy={copy}
+              language={uiLanguage}
               progress={progress}
               books={books}
               today={todayInOslo}

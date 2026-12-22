@@ -18,7 +18,7 @@ Read [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) before changing anything; it is 
 ## Names
 
 - Product: **Skill Trail**. Repository: `divanchyshyn/skill-trail` (local checkout `D:\Repositories\skill-trail`). Web: `skilltrail.divanchyshyn.com`.
-- Code, identifiers and technical notes are English. The child UI is Norwegian Bokmål (default) or American English; the adult UI is English only. Do not reuse the old `skills…`/`skill-progress` names.
+- Code, identifiers and technical notes are English. The child UI defaults to Norwegian Bokmål and the adult UI to American English; both interfaces support both languages, with the signed-in account's saved choice applied throughout. Do not reuse the old `skills…`/`skill-progress` names.
 
 ## Current layout and stack
 

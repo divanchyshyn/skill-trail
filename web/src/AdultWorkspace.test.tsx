@@ -24,6 +24,7 @@ function renderWorkspace() {
   render(
     <AdultWorkspace
       copy={copyFor('en')}
+      language="en"
       progress={emptyProgress}
       books={[{ id: 1, title: 'Månebok' }]}
       today="2026-12-21"

@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 
 import { ApiError, api } from '../api'
 import type { Copy } from '../i18n'
-import type { Book, NewReading, Progress } from '../types'
+import type { Book, Language, NewReading, Progress } from '../types'
 import { ChildProfilePanel } from './ChildProfilePanel'
 import { ProgressView } from './ProgressView'
 import { ReadingFields } from './ReadingFields'
@@ -12,6 +12,7 @@ const EXPORT_URL_LIFETIME_MS = 1000
 
 interface AdultWorkspaceProps {
   copy: Copy
+  language: Language
   progress: Progress
   books: Book[]
   today: string
@@ -22,6 +23,7 @@ interface AdultWorkspaceProps {
 
 export function AdultWorkspace({
   copy,
+  language,
   progress,
   books,
   today,
@@ -177,7 +179,7 @@ export function AdultWorkspace({
 
       <ProgressView
         progress={progress}
-        language="en"
+        language={language}
         copy={copy}
         variant="adult"
         editing={{

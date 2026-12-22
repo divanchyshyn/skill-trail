@@ -11,7 +11,7 @@ use skill_trail::{app as build_app, auth::hash_session_token, db, domain::Role, 
 use sqlx::PgPool;
 
 #[sqlx::test]
-async fn private_access_has_separate_roles_and_persistent_child_language(pool: PgPool) {
+async fn private_access_has_separate_roles_and_persistent_account_language(pool: PgPool) {
     seed_accounts(&pool).await;
     let app = test_app(pool.clone(), TestClock::default_test());
 
@@ -102,7 +102,17 @@ async fn private_access_has_separate_roles_and_persistent_child_language(pool: P
         Some(&adult),
     )
     .await;
-    assert_eq!(adult_language.status(), StatusCode::FORBIDDEN);
+    assert_eq!(adult_language.status(), StatusCode::OK);
+    let adult_language = json_body(adult_language).await;
+    assert_eq!(adult_language["role"], "adult");
+    assert_eq!(adult_language["language"], "nb");
+
+    let adult_me =
+        json_body(api(&app, Method::GET, "/api/auth/me", None, Some(&adult)).await).await;
+    assert_eq!(adult_me["language"], "nb");
+    let child_me =
+        json_body(api(&app, Method::GET, "/api/auth/me", None, Some(&child)).await).await;
+    assert_eq!(child_me["language"], "en");
 
     let logout = api(&app, Method::POST, "/api/auth/logout", None, Some(&child)).await;
     assert_eq!(logout.status(), StatusCode::NO_CONTENT);
@@ -113,6 +123,13 @@ async fn private_access_has_separate_roles_and_persistent_child_language(pool: P
     let me_again =
         json_body(api(&app, Method::GET, "/api/auth/me", None, Some(&relogin)).await).await;
     assert_eq!(me_again["language"], "en");
+
+    let adult_relogin = login(&app, "adult", ADULT_PASSWORD).await.unwrap();
+    let adult_again = json_body(
+        api(&app, Method::GET, "/api/auth/me", None, Some(&adult_relogin)).await,
+    )
+    .await;
+    assert_eq!(adult_again["language"], "nb");
 }
 
 #[sqlx::test]

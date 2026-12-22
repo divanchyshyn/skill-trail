@@ -10,7 +10,7 @@ It is a **record-and-visualize** tool, not a practice app. It does not supply ex
 
 **Users in the first version**
 
-- **One adult — owner and administrator.** Uses their own credentials. Adds and corrects records, marks books finished, exports data and administers access. The adult interface is English only. The adult observes the work and supplies any judgement in a count.
+- **One adult — owner and administrator.** Uses their own credentials. Adds and corrects records, marks books finished, exports data and administers access. The adult interface supports American English (the default) and Norwegian Bokmål, with the choice saved to the adult account. The adult observes the work and supplies any judgement in a count.
 - **One child — the learner.** A beginning reader who reads slowly, often letter by letter, and can get through roughly two pages of a beginner's book. Uses separate credentials. Sees his progress but cannot add or change records in the first version. He uses it with the adult now; the experience should not prevent him from using it more independently later.
 - No other roles and no public registration.
 
@@ -98,7 +98,7 @@ Streaks are recognized at 7, 14 and 30 days. The exact reward treatment is not y
 - The child-facing interface exists completely in **Norwegian Bokmål** and **American English**.
 - **Norwegian Bokmål is the default.** The preference is stored in the child's profile and remains after signing out and back in. An obvious switch changes the entire child-facing interface at once. Interface copy is never mixed and labels are never repeated in both languages.
 - English is only a second interface language. The child is not meant to practise English in Skill Trail. There is no spoken support in either language.
-- The adult interface is English only in the first version.
+- The adult interface supports American English (the default) and Norwegian Bokmål. Its choice is stored on the adult account and remains after signing out and back in.
 - There is one adult account and one child account, with separate credentials. The adult is the only role that can add, correct or delete data. The child can view progress but not change records. No public registration exists.
 
 ### 3.7 Privacy, retention, export and deletion
@@ -162,7 +162,7 @@ Writing records, marking books finished and counting them, streak milestones, re
 3. **Stopwatch.** Start it. Pause, wait, then resume; the displayed active time does not advance during the pause. Stop it. The confirmation step displays active elapsed time and lets the adult change the time, pages, book and date before confirming. Cancelling leaves no saved record; confirming saves exactly the confirmed values.
 4. **Correct arithmetic.** With recorded sessions of 10:00 for 1 page and 8:00 for 2 pages, the trend shows both results and the summary shows 18:00 total, 3 pages and 6:00 per page—not 7:00. Time is shown in minutes and seconds and persists after reload. No invented score or comparison with others appears.
 5. **Streak.** Records dated today and yesterday show a streak of 2. A second record today still shows 2. A record dated the day before yesterday shows 3. A missing calendar day breaks the run. Adding a historical record can rebuild the current streak.
-6. **Language.** A new child profile starts in Norwegian Bokmål. Switching language changes all child-facing labels to American English with no bilingual labels. The choice is still English after reload and a later sign-in. The adult area remains English only. No audio is present.
+6. **Language.** A new child profile starts in Norwegian Bokmål and an adult without a saved preference starts in American English. Switching language changes all labels for that account to the other language with no bilingual labels. The choice survives reload and a later sign-in and is kept separately for each account. No audio is present.
 7. **Devices.** The complete path—sign in, add a book, enter a reading, see progress—is usable at phone width (360 CSS px), tablet width (768 CSS px) and a desktop width. There is no horizontal page scroll in this flow and the controls are usable by touch.
 8. **Visual character.** The child and adult screens have a coherent modern look and feel built around reading, writing and visible progress rather than a children's-game theme. Child-facing wording and visuals are clear without baby talk, cartoon-mascot-led styling or toy-like decoration. The adult reviews the slice against §3.8 before accepting it.
 

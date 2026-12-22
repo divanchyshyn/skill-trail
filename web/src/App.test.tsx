@@ -113,37 +113,61 @@ describe('Skill Trail application', () => {
     expect(JSON.parse(String(patchCall?.[1]?.body))).toEqual({ language: 'en' })
   })
 
-  it('shows the adult workspace without the child language switch', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input)
-        if (url === '/api/auth/me') return jsonResponse(adult)
-        if (url === '/api/child-profile') return jsonResponse({ displayName: 'Lise' })
-        if (url === '/api/progress') {
-          return jsonResponse({
-            today: '2026-12-21',
-            summary: {
-              totalSeconds: 0,
-              totalPages: 0,
-              secondsPerPage: null,
-              currentStreakDays: 0,
-            },
-            readings: [],
-          })
+  it('lets the adult switch to Norwegian from the default English workspace', async () => {
+    let failLanguage = false
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url === '/api/auth/me') return jsonResponse(adult)
+      if (url === '/api/me/language' && init?.method === 'PATCH') {
+        if (failLanguage) {
+          return jsonResponse({ error: { code: 'request_failed', message: 'failed' } }, 500)
         }
-        if (url === '/api/books') return jsonResponse([])
-        throw new Error(`Unexpected request ${url}`)
-      }),
-    )
+        return jsonResponse({ ...adult, language: 'nb' })
+      }
+      if (url === '/api/child-profile') return jsonResponse({ displayName: 'Lise' })
+      if (url === '/api/progress') {
+        return jsonResponse({
+          today: '2026-12-21',
+          summary: {
+            totalSeconds: 0,
+            totalPages: 0,
+            secondsPerPage: null,
+            currentStreakDays: 0,
+          },
+          readings: [],
+        })
+      }
+      if (url === '/api/books') return jsonResponse([])
+      throw new Error(`Unexpected request ${url}`)
+    })
+    vi.stubGlobal('fetch', fetchMock)
 
     render(<App />)
 
     expect(await screen.findByRole('heading', { name: 'Reading log' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Books' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add book' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'English' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'English' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Norsk' }))
+
+    expect(await screen.findByRole('heading', { name: 'Leselogg' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Bøker' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Reading log' })).not.toBeInTheDocument()
+    expect(document.documentElement.lang).toBe('nb')
+    const patchCall = fetchMock.mock.calls.find(
+      ([url, init]) => String(url) === '/api/me/language' && init?.method === 'PATCH',
+    )
+    expect(patchCall).toBeDefined()
+    expect(JSON.parse(String(patchCall?.[1]?.body))).toEqual({ language: 'nb' })
+
+    failLanguage = true
+    fireEvent.click(screen.getByRole('button', { name: 'English' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Kunne ikke lagre språkvalget. Prøv igjen.',
+    )
+    expect(screen.getByRole('heading', { name: 'Leselogg' })).toBeInTheDocument()
   })
 
   it('keeps the active stopwatch on screen when the midnight refresh fails', async () => {
