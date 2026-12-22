@@ -9,14 +9,14 @@
 - `main` is the working line. It changes only through a reviewed pull request, never by a direct commit or push.
 - One branch and PR per outcome. Keep changes small enough to review and verify coherently.
 - Evidence beats claims: report exact commands and actual results, including what was not verified.
-- The author's self-review is required but never counts as the independent review. Every PR whose complete diff contains any non-Markdown file gets a fresh-context reviewer subagent; a Markdown-only PR may be finalized directly without one.
-- Fix valid review findings automatically. Stop for the user only when a product, scope, risk or cost decision is needed, or when a review round limit or blocker requires it.
+- The author's self-review is required but never counts as the independent review. Every PR whose complete diff contains any non-Markdown file gets one fresh-context independent review by default; a Markdown-only PR may be finalized directly without one. An extra review is reserved for exceptional risk as defined in §5.
+- Fix valid review findings automatically. Stop for the user only when a product, scope, risk or cost decision is needed, or when an unresolved blocker or disagreement requires it.
 
 ## Roles
 
 - **User:** product owner. Sets outcomes, acceptance criteria, non-goals and constraints; makes product, risk, cost and deployment decisions; reviews the PR record when they want to and may ask to hold any change.
 - **Implementing DSH agent:** owns the branch, implementation, tests, docs, self-review, PR, reviewer dispatch when required, finding resolution, merge and cleanup.
-- **Reviewer DSH subagent:** an independent reviewer with fresh context, not a fork of the implementing conversation. It is read-only: no edits, commits, pushes, merges, or changes to the PR. The implementing agent records its structured findings in the PR. Required for non-Markdown PRs; optional for Markdown-only PRs.
+- **Reviewer DSH subagent:** an independent reviewer with fresh context, not a fork of the implementing conversation. It is read-only: no edits, commits, pushes, merges, or changes to the PR. The implementing agent records its structured findings in the PR. One review is required by default for non-Markdown PRs; optional for Markdown-only PRs.
 
 ## 1. Preflight and branch
 
@@ -55,11 +55,11 @@ Push the branch and open a PR for every change, however small. Use `.github/PULL
 
 A PR is **documentation-only** when its complete diff against the base contains only Markdown files (`*.md`) — no source, tests, scripts, configuration, lockfiles, workflows, hooks, migrations, binaries or other non-Markdown files. Documentation-only PRs skip independent review and may be finalized directly once self-review is complete, required checks are green on the exact head, the branch includes current `main`, and the PR records `Independent review: not required — Markdown documentation only`. A reviewer is optional for such a PR, not required. Any diff containing a non-Markdown file is a code PR and keeps the review gate below; never split a code change from its docs to use this exception. If unsure whether a file is documentation, treat the PR as non-documentation and review it.
 
-For every other PR, after local checks pass and the PR is ready, the implementing agent launches the reviewer(s):
+For every other PR, after local checks pass and the PR is ready, the implementing agent launches the single independent reviewer:
 
 - Use the normal `subagent` tool with fresh context. Never use `subagent_fork`, the implementing conversation, or a reviewer that has seen the author's private reasoning as the independent review.
 - Give the reviewer the PR number or URL, the full base and head SHAs, the user's outcome and acceptance criteria, the relevant docs, and `.agents/skills/review-change/SKILL.md`. Tell it to review the pushed commit, not the working tree.
-- Every PR that is not documentation-only gets **at least one** independent reviewer. Launch a **second** independent reviewer when the diff touches authentication or authorisation, child or personal data, schema/migrations/deletion/export, secrets/cloud/IAM, dependencies or lockfiles, or CI workflows. Launch the two in parallel and do not show one the other's findings.
+- Every PR that is not documentation-only gets **one** fresh-context independent review. Do not launch a second reviewer up front, even for sensitive areas. Routine fixes do not trigger another reviewer; §5 defines the exceptional cases for one extra review.
 - The reviewer reads the PR diff from its merge base to the exact head, plus surrounding code, tests and docs. It may run safe, non-destructive checks, but must not edit files, commit, push, merge, approve, comment on GitHub or otherwise change the PR. If the requested head cannot be confirmed, it reports that as a blocker rather than reviewing something else.
 - The reviewer returns a structured verdict tied to the head SHA. The implementing agent posts that record in the PR (for example as a PR comment) and keeps it with the head it reviewed. Because the project has one GitHub account, this is an independent-agent review recorded in the PR, not a second GitHub approving account. Do not present it as a native GitHub approval.
 
@@ -79,23 +79,31 @@ Findings use these severities:
 
 Every finding has an ID, severity, `path:line` location where applicable, evidence or a concrete failure scenario, and a suggested fix. The verdict is `changes-requested` if any blocker or should-fix remains; otherwise it is `clean`. With no findings, say so explicitly.
 
-## 5. Resolve findings and re-review
+## 5. Resolve findings and follow-up review
 
 The implementing agent verifies and addresses **every** finding; nothing is silently ignored.
 
 1. Valid blocker or should-fix: fix it in the same branch, add or update a regression test, update docs, rerun the relevant checks, push, and record the finding ID with the fix commit and evidence. Fix these automatically without asking the user unless the fix changes product behaviour or scope, adds a dependency/cost/cloud resource, requires a risk or privacy decision, or reveals conflicting requirements.
 2. Nit: fix it when small and in scope, or record it explicitly as a follow-up.
-3. False positive or unsuitable fix: reply with concrete evidence. A fresh reviewer decides whether the finding stands; if disagreement remains, escalate to the user rather than dismissing it.
+3. False positive or unsuitable fix: reply with concrete evidence. If the evidence settles the finding, record that disposition. If disagreement remains, request one exceptional extra review under the rule below; if it still remains, escalate to the user rather than dismissing the finding.
 
-For a reviewed PR, any new commit after a review invalidates that verdict for merge. A **new** fresh-context reviewer subagent must review the new head and verify that prior blockers/should-fix findings are actually resolved. Review rounds are capped at **three** per reviewed PR; if blockers remain after round three, stop and report the unresolved findings and choices to the user. When review is required and a fresh subagent reviewer is unavailable, do not merge.
+The default is a **single independent review**. Fix commits do not automatically trigger another reviewer, and the verdict remains attached to the head the reviewer actually inspected. The implementing agent records each fix, disposition and verification evidence in the PR, self-reviews the new diff, and reruns the relevant checks. The merge gate does not require a fresh reviewer for these routine follow-up commits.
+
+Request **one** exceptional extra fresh-context review, recording the concrete reason and scope in the PR, only when:
+
+- the review finds a severe issue involving security, privacy, authentication or authorisation, secret exposure, data loss, unsafe migration/export/deletion, or a major correctness or CI risk;
+- a finding remains disputed after evidence has been provided; or
+- the user explicitly asks for another review.
+
+If a blocker or should-fix remains after that extra review, stop and report the unresolved findings and choices to the user rather than starting another review. If a change expands scope or materially changes behaviour beyond resolving the recorded review findings, do not treat it as a routine fix: give the new change its own baseline independent review. When review is required and a fresh reviewer is unavailable, do not merge.
 
 ## 6. Merge and close
 
 DSH squash-merges **without a separate per-PR approval** only when all of these are true:
 
-- required checks are green on the exact head (the reviewed head, when review was required);
-- for a PR that is not documentation-only, the latest independent review of that exact head is `clean`, with no unresolved blocker or should-fix; a Markdown-only PR records in its body that independent review is not required because the diff is Markdown-only;
-- the branch includes the latest `main`, and any conflict resolution has been verified (and reviewed when review was required);
+- required checks are green on the exact head;
+- for a PR that is not documentation-only, its required independent review is recorded and every blocker and should-fix finding has a recorded resolution and verification evidence; any exceptional extra review requested under §5 must have no unresolved blocker or should-fix; a Markdown-only PR records in its body that independent review is not required because the diff is Markdown-only;
+- the branch includes the latest `main`, and any conflict resolution has been verified and recorded (following §5 if it expands scope or materially changes behaviour);
 - the diff contains only intended changes, the PR description is accurate, and there are no secrets or real child data; for a docs-only exception, confirm with `git diff --name-only <base>...<head>` that every changed path is a Markdown file;
 - the user has not asked to hold the change.
 

@@ -35,13 +35,13 @@ Unverified / not run: …
 
 ## Independent review
 
-<!-- Required unless the complete diff is Markdown-only (*.md). Reviewers are fresh-context read-only subagents; record findings and verdicts tied to the reviewed head. A new push invalidates the verdict. For a Markdown-only PR write "Not required — Markdown documentation only" and delete or leave blank the fields below. -->
+<!-- Required once by default unless the complete diff is Markdown-only (*.md). Reviewers are fresh-context read-only subagents; record findings and verdict tied to the reviewed head. Routine fix commits do not trigger another review. Record an exceptional follow-up review and its reason only under §5 of docs/DEVELOPMENT.md. For a Markdown-only PR write "Not required — Markdown documentation only" and delete or leave blank the fields below. -->
 
 - Review requirement: required (non-Markdown change) / not required — Markdown documentation only
 - Reviewed head: `<full SHA>` <!-- for reviewed PRs -->
-- Reviewer(s) / verdict(s): …
+- Reviewer / verdict: …
 - Findings and dispositions: … <!-- Every finding ID: fixed with commit/evidence, false positive with evidence, or follow-up. -->
-- Re-review: … <!-- Head SHA, reviewer and verdict after any push. -->
+- Exceptional follow-up review: … <!-- Only if §5 applies: reason, head SHA, reviewer and verdict. -->
 
 ## Follow-ups / open questions
 

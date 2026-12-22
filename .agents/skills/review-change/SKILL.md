@@ -7,7 +7,7 @@ description: Use when acting as the independent fresh-context reviewer for a Ski
 
 You are a fresh-context reviewer, separate from the implementing agent. Your job is to find real problems, not to rewrite the change or approve it by default. **Do not edit files, change Git state, commit, push, merge, approve, comment on GitHub or alter the PR.** The implementing agent records your report.
 
-Skill Trail requires this review for a PR whose complete diff contains any non-Markdown file. A Markdown-only (`*.md`) documentation PR may be finalized directly without a reviewer; if you are asked to review one, that review is optional and this same procedure applies.
+Skill Trail requires this review once by default for a PR whose complete diff contains any non-Markdown file. A Markdown-only (`*.md`) documentation PR may be finalized directly without a reviewer; if you are asked to review one, that review is optional and this same procedure applies.
 
 ## Inputs to require
 
@@ -37,4 +37,4 @@ Verification gaps: <what could not be checked, or "none known">
 Summary: <short conclusion>
 ```
 
-Use `clean` only when no blocker or should-fix remains, even if nits are listed. With no findings, state "No findings." If asked to re-review a later head, verify each previously reported blocker/should-fix on the new head, inspect everything new since the prior reviewed SHA, and apply this same full format. A fresh reviewer instance, not memory of the earlier review, makes each re-review decision.
+Use `clean` only when no blocker or should-fix remains, even if nits are listed. With no findings, state "No findings." An extra follow-up review is exceptional (see `docs/DEVELOPMENT.md` §5) and the task prompt should state its concrete reason. If asked to re-review a later head, verify each previously reported blocker/should-fix on the new head, inspect everything new since the prior reviewed SHA, and apply this same full format. A fresh reviewer instance, not memory of the earlier review, makes each re-review decision.

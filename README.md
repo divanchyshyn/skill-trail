@@ -80,7 +80,7 @@ The passwords in that block are disposable test values, not secrets. The browser
 
 ## How changes are delivered
 
-Every change goes through a short-lived feature branch, a pull request and self-review. A PR whose complete diff contains any non-Markdown file gets independent fresh-context review by separate subagents and automatic resolution of findings. A Markdown-only documentation PR skips that review and may be finalized directly after required checks pass; its PR records the docs-only exception. DSH handles the Git/GitHub mechanics and squash-merges at the applicable gate; the user owns product decisions, scope changes and deployment. The repository is public, so no secrets, real child data or unnecessary personal data belong in commits, pull requests, issues or logs.
+Every change goes through a short-lived feature branch, a pull request and self-review. A PR whose complete diff contains any non-Markdown file gets one independent fresh-context review by default and automatic resolution of findings; an extra review is requested only for an exceptional severe risk, an unresolved disagreement or a user request. A Markdown-only documentation PR skips that review and may be finalized directly after required checks pass; its PR records the docs-only exception. DSH handles the Git/GitHub mechanics and squash-merges at the applicable gate; the user owns product decisions, scope changes and deployment. The repository is public, so no secrets, real child data or unnecessary personal data belong in commits, pull requests, issues or logs.
 
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) is the full binding workflow. [AGENTS.md](AGENTS.md) is the short entry point for agents.
 
@@ -91,7 +91,7 @@ Every change goes through a short-lived feature branch, a pull request and self-
 - [docs/OPERATIONS.md](docs/OPERATIONS.md) — current production state, deployment strategy, guarded release setup and use, manual fallback and rollback procedures, troubleshooting and dated records.
 - [docs/ACCOUNT-OPERATIONS.md](docs/ACCOUNT-OPERATIONS.md) — the sensitive operator procedures for production account setup and password reset.
 - [docs/WORKING-AGREEMENT.md](docs/WORKING-AGREEMENT.md) — working constraints, code ownership, how DSH is used and the optional Rust-familiarity approach.
-- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — the delivery contract: branches, PRs, independent fresh-context review for non-Markdown changes, the docs-only exception, automatic finding resolution, merge gates and CI.
+- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — the delivery contract: branches, PRs, one independent fresh-context review by default for non-Markdown changes with exceptional follow-ups only, the docs-only exception, automatic finding resolution, merge gates and CI.
 - [spikes/cloud-run-neon/RESULTS.md](spikes/cloud-run-neon/RESULTS.md) — what the disposable hosting spike proved, its raw evidence, limitations and cleanup. It used US regions and a different Google account; those are historical and must not be reused for production. Real child data must be hosted in Europe.
 - [docs/LEARNING.md](docs/LEARNING.md) — optional running notes for tools, crates and syntax encountered in the project.
 - [AGENTS.md](AGENTS.md) — the project rules that guide DSH in this repository.
