@@ -796,7 +796,7 @@ finally {
   --project=$env:ST_GCP_PROJECT --quiet
 if ($LASTEXITCODE -ne 0) { throw 'Could not let the operator identity read the reset secret.' }
 
-$jobName = 'skill-trail-account-reset-' + (Get-Date).ToUniversalTime().ToString('yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
+$jobName = 'skill-trail-reset-' + (Get-Date).ToUniversalTime().ToString('yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
 $stdinScript = "exec /usr/local/bin/skill-trail accounts reset-password $resetRole --stdin < /mnt/skill-trail/account-input"
 $secretMapping = "DATABASE_URL=skill-trail-database-url:latest,/mnt/skill-trail/account-input=${inputSecretName}:${inputSecretVersion}"
 & $gcloud run jobs create $jobName `
@@ -807,6 +807,8 @@ $secretMapping = "DATABASE_URL=skill-trail-database-url:latest,/mnt/skill-trail/
   "--set-secrets=$secretMapping" --quiet
 if ($LASTEXITCODE -ne 0) { throw 'Reset job creation failed; no password changed.' }
 ```
+
+If creating the reset secret returns an error, it may nevertheless have created the secret or version. Do not continue to the access binding or job creation, and do not retry with the same name. Inspect that exact `$inputSecretName`. If version 1 exists, run the pre-execution cleanup branch above while `$jobName` is still `$null`: it destroys the version, checks `DESTROYED`, deletes the secret and verifies absence. If the secret exists without a version, delete that empty secret and verify its absence. If the lookup says the secret does not exist, distinguish that from a failed lookup before concluding anything was created. Once the name is confirmed absent, re-enter the new password into a new secret with a new random name.
 
 If the access binding or reset job creation fails before execution, use the pre-execution cleanup branch above with the current reset variables. It destroys the input version, verifies that state, removes the secret and removes any partially created job.
 
