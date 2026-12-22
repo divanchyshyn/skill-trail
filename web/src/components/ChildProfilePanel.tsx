@@ -5,6 +5,11 @@ import type { Copy } from '../i18n'
 
 const CONTROL_CHARACTER = /\p{Cc}/u
 
+type ChildProfileError =
+  | 'childNameRequired'
+  | 'childNameInvalid'
+  | 'childNameSaveFailed'
+
 interface ChildProfilePanelProps {
   copy: Copy
   onUnauthorized: () => void
@@ -15,8 +20,8 @@ export function ChildProfilePanel({ copy, onUnauthorized }: ChildProfilePanelPro
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [loadError, setLoadError] = useState(false)
-  const [saveError, setSaveError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<ChildProfileError | null>(null)
+  const [notice, setNotice] = useState(false)
   const [loadAttempt, setLoadAttempt] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
   const retryButtonRef = useRef<HTMLButtonElement>(null)
@@ -58,32 +63,32 @@ export function ChildProfilePanel({ copy, onUnauthorized }: ChildProfilePanelPro
     if (saving) return
     const trimmed = draft.trim()
     if (!trimmed) {
-      setSaveError(copy.adult.childNameRequired)
-      setNotice(null)
+      setSaveError('childNameRequired')
+      setNotice(false)
       return
     }
     const codePoints = Array.from(trimmed)
     if (codePoints.length > 60 || codePoints.some((char) => CONTROL_CHARACTER.test(char))) {
-      setSaveError(copy.adult.childNameInvalid)
-      setNotice(null)
+      setSaveError('childNameInvalid')
+      setNotice(false)
       return
     }
     setSaving(true)
     setSaveError(null)
-    setNotice(null)
+    setNotice(false)
     try {
       const profile = await api.renameChild(trimmed)
       setDraft(profile.displayName)
-      setNotice(copy.adult.childNameUpdated)
+      setNotice(true)
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         onUnauthorized()
         return
       }
       if (error instanceof ApiError && error.code === 'validation_error') {
-        setSaveError(copy.adult.childNameInvalid)
+        setSaveError('childNameInvalid')
       } else {
-        setSaveError(copy.adult.childNameSaveFailed)
+        setSaveError('childNameSaveFailed')
       }
     } finally {
       setSaving(false)
@@ -134,7 +139,7 @@ export function ChildProfilePanel({ copy, onUnauthorized }: ChildProfilePanelPro
               onChange={(event) => {
                 setDraft(event.target.value)
                 setSaveError(null)
-                setNotice(null)
+                setNotice(false)
               }}
             />
           </div>
@@ -145,12 +150,12 @@ export function ChildProfilePanel({ copy, onUnauthorized }: ChildProfilePanelPro
       )}
       {saveError && (
         <p className="form-error profile-message" role="alert">
-          {saveError}
+          {copy.adult[saveError]}
         </p>
       )}
       {notice && (
         <p className="form-success profile-message" role="status">
-          {notice}
+          {copy.adult.childNameUpdated}
         </p>
       )}
     </section>

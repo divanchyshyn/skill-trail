@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import App from './App'
@@ -122,7 +122,11 @@ describe('Skill Trail application', () => {
         if (failLanguage) {
           return jsonResponse({ error: { code: 'request_failed', message: 'failed' } }, 500)
         }
-        return jsonResponse({ ...adult, language: 'nb' })
+        const next = JSON.parse(String(init.body)) as { language: 'nb' | 'en' }
+        return jsonResponse({ ...adult, language: next.language })
+      }
+      if (url === '/api/auth/logout' && init?.method === 'POST') {
+        return new Response(null, { status: 204 })
       }
       if (url === '/api/child-profile') return jsonResponse({ displayName: 'Lise' })
       if (url === '/api/progress') {
@@ -155,7 +159,7 @@ describe('Skill Trail application', () => {
     expect(await screen.findByRole('heading', { name: 'Leselogg' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Bøker' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Reading log' })).not.toBeInTheDocument()
-    expect(document.documentElement.lang).toBe('nb')
+    await waitFor(() => expect(document.documentElement.lang).toBe('nb'))
     const patchCall = fetchMock.mock.calls.find(
       ([url, init]) => String(url) === '/api/me/language' && init?.method === 'PATCH',
     )
@@ -168,6 +172,12 @@ describe('Skill Trail application', () => {
       'Kunne ikke lagre språkvalget. Prøv igjen.',
     )
     expect(screen.getByRole('heading', { name: 'Leselogg' })).toBeInTheDocument()
+
+    failLanguage = false
+    fireEvent.click(screen.getByRole('button', { name: 'English' }))
+    expect(await screen.findByRole('heading', { name: 'Reading log' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+    expect(await screen.findByRole('heading', { name: 'Hvem vil inn?' })).toBeInTheDocument()
   })
 
   it('keeps the active stopwatch on screen when the midnight refresh fails', async () => {

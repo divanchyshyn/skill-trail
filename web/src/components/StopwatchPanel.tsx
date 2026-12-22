@@ -36,7 +36,7 @@ export function StopwatchPanel({
 }: StopwatchPanelProps) {
   const [stopwatch, setStopwatch] = useState<StopwatchState>(IDLE_STOPWATCH)
   const [now, setNow] = useState(() => Date.now())
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNotice] = useState(false)
   const [confirmationDate, setConfirmationDate] = useState(today)
   const previousPhase = useRef<StopwatchState['phase']>('idle')
   const stopwatchHeadingRef = useRef<HTMLHeadingElement>(null)
@@ -92,7 +92,7 @@ export function StopwatchPanel({
   function begin() {
     const at = Date.now()
     setNow(at)
-    setNotice(null)
+    setNotice(false)
     setStopwatch(startStopwatch(at))
   }
 
@@ -118,7 +118,7 @@ export function StopwatchPanel({
 
   function cancel() {
     setStopwatch(cancelStopwatch())
-    setNotice(null)
+    setNotice(false)
   }
 
   if (stopwatch.phase === 'confirming') {
@@ -139,7 +139,7 @@ export function StopwatchPanel({
           onSubmit={async (reading) => {
             await onSubmit(reading)
             setStopwatch(cancelStopwatch())
-            setNotice(copy.adult.readingSaved)
+            setNotice(true)
           }}
           onUnauthorized={onUnauthorized}
           onCancel={cancel}
@@ -219,7 +219,7 @@ export function StopwatchPanel({
       )}
       {notice && (
         <p className="form-success" role="status">
-          {notice}
+          {copy.adult.readingSaved}
         </p>
       )}
     </article>

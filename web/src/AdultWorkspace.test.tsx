@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, api } from './api'
 import { AdultWorkspace } from './components/AdultWorkspace'
 import { copyFor } from './i18n'
-import type { Progress } from './types'
+import type { Language, Progress } from './types'
 
 const emptyProgress: Progress = {
   today: '2026-12-21',
@@ -17,23 +17,26 @@ const emptyProgress: Progress = {
   readings: [],
 }
 
-function renderWorkspace() {
+function renderWorkspace(language: Language = 'en') {
   vi.spyOn(api, 'childProfile').mockReturnValue(new Promise(() => undefined))
   const onRefresh = vi.fn(async () => undefined)
   const onUnauthorized = vi.fn()
-  render(
+  const props = {
+    progress: emptyProgress,
+    books: [{ id: 1, title: 'Månebok' }],
+    today: '2026-12-21',
+    onRefresh,
+    onUnauthorized,
+    onStopwatchActiveChange: vi.fn(),
+  }
+  const view = render(
     <AdultWorkspace
-      copy={copyFor('en')}
-      language="en"
-      progress={emptyProgress}
-      books={[{ id: 1, title: 'Månebok' }]}
-      today="2026-12-21"
-      onRefresh={onRefresh}
-      onUnauthorized={onUnauthorized}
-      onStopwatchActiveChange={vi.fn()}
+      {...props}
+      copy={copyFor(language)}
+      language={language}
     />,
   )
-  return { onRefresh, onUnauthorized }
+  return { onRefresh, onUnauthorized, view, props }
 }
 
 const originalCreateObjectURL = URL.createObjectURL
@@ -106,6 +109,51 @@ describe('correcting a book title', () => {
 
     expect(screen.getByText('Enter a book title.')).toHaveAttribute('role', 'alert')
     expect(renameBook).not.toHaveBeenCalled()
+  })
+})
+
+describe('language changes with existing feedback', () => {
+  it('shows a book-added notice in the newly selected language', async () => {
+    vi.spyOn(api, 'addBook').mockResolvedValue({ id: 2, title: 'Nattboken' })
+    const { view, props } = renderWorkspace()
+
+    fireEvent.change(screen.getByLabelText('Book title'), {
+      target: { value: 'Nattboken' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add book' }))
+    expect(await screen.findByText('Book added.')).toBeInTheDocument()
+
+    view.rerender(
+      <AdultWorkspace {...props} copy={copyFor('nb')} language="nb" />,
+    )
+
+    expect(screen.getByText('Boka er lagt til.')).toBeInTheDocument()
+    expect(screen.queryByText('Book added.')).not.toBeInTheDocument()
+  })
+
+  it('replaces a server validation message with localized text', async () => {
+    vi.spyOn(api, 'addBook').mockRejectedValue(
+      new ApiError(
+        422,
+        'validation_error',
+        'Book titles must contain 1 to 200 characters and no control characters.',
+      ),
+    )
+    renderWorkspace('nb')
+
+    fireEvent.change(screen.getByLabelText('Boktittel'), {
+      target: { value: 'Gyldig tittel' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Legg til bok' }))
+
+    expect(
+      await screen.findByText('Bruk 1 til 200 tegn uten kontrolltegn.'),
+    ).toHaveAttribute('role', 'alert')
+    expect(
+      screen.queryByText(
+        'Book titles must contain 1 to 200 characters and no control characters.',
+      ),
+    ).not.toBeInTheDocument()
   })
 })
 

@@ -181,7 +181,9 @@ export default function App() {
       try {
         const updated = await api.setLanguage(language)
         setAccount(updated)
-        setGateLanguage(language)
+        if (updated.role === 'child') {
+          setGateLanguage(updated.language ?? language)
+        }
       } catch (error: unknown) {
         if (error instanceof ApiError && error.status === 401) {
           expireSession()

@@ -10,6 +10,22 @@ import { StopwatchPanel } from './StopwatchPanel'
 
 const EXPORT_URL_LIFETIME_MS = 1000
 
+type BookError =
+  | 'bookTitleRequired'
+  | 'bookTitleInvalid'
+  | 'bookExists'
+  | 'bookSaveFailed'
+  | 'bookRenameFailed'
+type BookNotice = 'bookAdded' | 'bookTitleUpdated'
+type BookTitleProblem = 'bookTitleRequired' | 'bookTitleInvalid' | null
+
+function bookTitleProblem(title: string): BookTitleProblem {
+  const length = Array.from(title).length
+  if (length === 0) return 'bookTitleRequired'
+  if (length > 200 || /\p{Cc}/u.test(title)) return 'bookTitleInvalid'
+  return null
+}
+
 interface AdultWorkspaceProps {
   copy: Copy
   language: Language
@@ -32,17 +48,17 @@ export function AdultWorkspace({
   onStopwatchActiveChange,
 }: AdultWorkspaceProps) {
   const [title, setTitle] = useState('')
-  const [bookError, setBookError] = useState<string | null>(null)
-  const [bookNotice, setBookNotice] = useState<string | null>(null)
+  const [bookError, setBookError] = useState<BookError | null>(null)
+  const [bookNotice, setBookNotice] = useState<BookNotice | null>(null)
   const [savingBook, setSavingBook] = useState(false)
   const [editingBookId, setEditingBookId] = useState<number | null>(null)
   const [editBookTitle, setEditBookTitle] = useState('')
-  const [bookRenameError, setBookRenameError] = useState<string | null>(null)
-  const [bookRenameNotice, setBookRenameNotice] = useState<string | null>(null)
+  const [bookRenameError, setBookRenameError] = useState<BookError | null>(null)
+  const [bookRenameNotice, setBookRenameNotice] = useState<BookNotice | null>(null)
   const [savingBookId, setSavingBookId] = useState<number | null>(null)
   const [exporting, setExporting] = useState(false)
-  const [exportError, setExportError] = useState<string | null>(null)
-  const [exportNotice, setExportNotice] = useState<string | null>(null)
+  const [exportError, setExportError] = useState(false)
+  const [exportNotice, setExportNotice] = useState(false)
 
   async function saveReading(reading: NewReading) {
     await api.addReading(reading)
@@ -53,8 +69,9 @@ export function AdultWorkspace({
     event.preventDefault()
     if (savingBook) return
     const trimmed = title.trim()
-    if (!trimmed) {
-      setBookError(copy.adult.bookTitleRequired)
+    const titleProblem = bookTitleProblem(trimmed)
+    if (titleProblem) {
+      setBookError(titleProblem)
       setBookNotice(null)
       return
     }
@@ -64,7 +81,7 @@ export function AdultWorkspace({
     try {
       await api.addBook(trimmed)
       setTitle('')
-      setBookNotice(copy.adult.bookAdded)
+      setBookNotice('bookAdded')
       await onRefresh()
     } catch (requestError) {
       if (requestError instanceof ApiError && requestError.status === 401) {
@@ -72,14 +89,14 @@ export function AdultWorkspace({
         return
       }
       if (requestError instanceof ApiError && requestError.code === 'book_exists') {
-        setBookError(copy.adult.bookExists)
+        setBookError('bookExists')
       } else if (
         requestError instanceof ApiError &&
         requestError.code === 'validation_error'
       ) {
-        setBookError(requestError.message)
+        setBookError('bookTitleInvalid')
       } else {
-        setBookError(copy.adult.bookSaveFailed)
+        setBookError('bookSaveFailed')
       }
     } finally {
       setSavingBook(false)
@@ -100,8 +117,9 @@ export function AdultWorkspace({
     event.preventDefault()
     if (savingBookId !== null) return
     const trimmed = editBookTitle.trim()
-    if (!trimmed) {
-      setBookRenameError(copy.adult.bookTitleRequired)
+    const titleProblem = bookTitleProblem(trimmed)
+    if (titleProblem) {
+      setBookRenameError(titleProblem)
       setBookRenameNotice(null)
       return
     }
@@ -112,7 +130,7 @@ export function AdultWorkspace({
       await api.renameBook(bookId, trimmed)
       setEditingBookId(null)
       setEditBookTitle('')
-      setBookRenameNotice(copy.adult.bookTitleUpdated)
+      setBookRenameNotice('bookTitleUpdated')
       await onRefresh()
     } catch (requestError) {
       if (requestError instanceof ApiError && requestError.status === 401) {
@@ -120,14 +138,14 @@ export function AdultWorkspace({
         return
       }
       if (requestError instanceof ApiError && requestError.code === 'book_exists') {
-        setBookRenameError(copy.adult.bookExists)
+        setBookRenameError('bookExists')
       } else if (
         requestError instanceof ApiError &&
         requestError.code === 'validation_error'
       ) {
-        setBookRenameError(requestError.message)
+        setBookRenameError('bookTitleInvalid')
       } else {
-        setBookRenameError(copy.adult.bookRenameFailed)
+        setBookRenameError('bookRenameFailed')
       }
     } finally {
       setSavingBookId(null)
@@ -137,8 +155,8 @@ export function AdultWorkspace({
   async function handleExport() {
     if (exporting) return
     setExporting(true)
-    setExportError(null)
-    setExportNotice(null)
+    setExportError(false)
+    setExportNotice(false)
     try {
       const archive = await api.downloadExport()
       const url = URL.createObjectURL(archive)
@@ -157,13 +175,13 @@ export function AdultWorkspace({
           URL.revokeObjectURL(url)
         }, EXPORT_URL_LIFETIME_MS)
       }
-      setExportNotice(copy.adult.exportStarted)
+      setExportNotice(true)
     } catch (requestError) {
       if (requestError instanceof ApiError && requestError.status === 401) {
         onUnauthorized()
         return
       }
-      setExportError(copy.adult.exportFailed)
+      setExportError(true)
     } finally {
       setExporting(false)
     }
@@ -227,12 +245,12 @@ export function AdultWorkspace({
         </form>
         {bookError && (
           <p className="form-error" role="alert">
-            {bookError}
+            {copy.adult[bookError]}
           </p>
         )}
         {bookNotice && (
           <p className="form-success" role="status">
-            {bookNotice}
+            {copy.adult[bookNotice]}
           </p>
         )}
         {books.length > 0 && (
@@ -305,12 +323,12 @@ export function AdultWorkspace({
             </ul>
             {bookRenameError && (
               <p className="form-error" role="alert">
-                {bookRenameError}
+                {copy.adult[bookRenameError]}
               </p>
             )}
             {bookRenameNotice && (
               <p className="form-success" role="status">
-                {bookRenameNotice}
+                {copy.adult[bookRenameNotice]}
               </p>
             )}
           </div>
@@ -365,12 +383,12 @@ export function AdultWorkspace({
         </div>
         {exportError && (
           <p className="form-error" role="alert">
-            {exportError}
+            {copy.adult.exportFailed}
           </p>
         )}
         {exportNotice && (
           <p className="form-success" role="status">
-            {exportNotice}
+            {copy.adult.exportStarted}
           </p>
         )}
       </section>
