@@ -126,7 +126,14 @@ async fn private_access_has_separate_roles_and_persistent_account_language(pool:
 
     let adult_relogin = login(&app, "adult", ADULT_PASSWORD).await.unwrap();
     let adult_again = json_body(
-        api(&app, Method::GET, "/api/auth/me", None, Some(&adult_relogin)).await,
+        api(
+            &app,
+            Method::GET,
+            "/api/auth/me",
+            None,
+            Some(&adult_relogin),
+        )
+        .await,
     )
     .await;
     assert_eq!(adult_again["language"], "nb");
