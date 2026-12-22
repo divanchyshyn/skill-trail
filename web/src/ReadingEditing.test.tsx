@@ -49,7 +49,7 @@ function editing(overrides: Partial<ReadingEditing> = {}): ReadingEditing {
 }
 
 function renderAdult(actions = editing()) {
-  render(
+  const view = render(
     <ProgressView
       progress={progress}
       language="en"
@@ -58,7 +58,19 @@ function renderAdult(actions = editing()) {
       editing={actions}
     />,
   )
-  return actions
+  return {
+    actions,
+    rerender: (nextProgress: Progress) =>
+      view.rerender(
+        <ProgressView
+          progress={nextProgress}
+          language="en"
+          copy={copyFor('en')}
+          variant="adult"
+          editing={actions}
+        />,
+      ),
+  }
 }
 
 afterEach(() => {
@@ -67,7 +79,7 @@ afterEach(() => {
 
 describe('editing recorded readings', () => {
   it('prefills an adult edit and saves exactly the changed fields', async () => {
-    const actions = renderAdult()
+    const { actions } = renderAdult()
     const latest = screen.getAllByRole('listitem')[0]
 
     fireEvent.click(within(latest).getByRole('button', { name: 'Edit' }))
@@ -99,7 +111,7 @@ describe('editing recorded readings', () => {
     const updateReading = vi.fn(async () => {
       throw new ApiError(404, 'reading_not_found', 'That reading was not found.')
     })
-    const actions = renderAdult(editing({ updateReading }))
+    const { actions } = renderAdult(editing({ updateReading }))
     fireEvent.click(within(screen.getAllByRole('listitem')[0]).getByRole('button', { name: 'Edit' }))
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
@@ -111,7 +123,7 @@ describe('editing recorded readings', () => {
   })
 
   it('asks before deleting and keeps the reading when the confirmation is cancelled', async () => {
-    const actions = renderAdult()
+    const { actions } = renderAdult()
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     const latest = screen.getAllByRole('listitem')[0]
 
@@ -126,7 +138,7 @@ describe('editing recorded readings', () => {
 
   it('deletes after confirmation, refreshes, and reports a failure', async () => {
     const deleteReading = vi.fn(async () => undefined)
-    const actions = renderAdult(editing({ deleteReading }))
+    const { actions } = renderAdult(editing({ deleteReading }))
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     const latest = screen.getAllByRole('listitem')[0]
 
@@ -155,5 +167,18 @@ describe('editing recorded readings', () => {
 
     expect(screen.queryByRole('button', { name: 'Endre' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Slett' })).not.toBeInTheDocument()
+  })
+
+  it('does not leave the remaining rows locked when the edited reading disappears', () => {
+    const { rerender } = renderAdult()
+    fireEvent.click(within(screen.getAllByRole('listitem')[0]).getByRole('button', { name: 'Edit' }))
+    expect(screen.getByRole('heading', { name: 'Edit reading' })).toBeInTheDocument()
+
+    rerender({ ...progress, readings: [progress.readings[0]] })
+
+    expect(screen.queryByRole('heading', { name: 'Edit reading' })).not.toBeInTheDocument()
+    const remainingEdit = screen.getByRole('button', { name: 'Edit' })
+    expect(remainingEdit).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled()
   })
 })

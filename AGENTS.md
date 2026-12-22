@@ -22,7 +22,7 @@ Read [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) before changing anything; it is 
 
 ## Current layout and stack
 
-The first reading loop is implemented, independently reviewed and merged; the user accepted the rendered screens on 2026-12-21. The Cloud Run service is live in the approved European regions at <https://skilltrail.divanchyshyn.com/> with the migrated production database. There are still no family accounts or real child data, and export and deletion safeguards are missing; it is not production-ready. See [docs/OPERATIONS.md](docs/OPERATIONS.md). Current layout:
+The first reading loop is implemented, independently reviewed and merged; the user accepted the rendered screens on 2026-12-21. The Cloud Run service is live in the approved European regions at <https://skilltrail.divanchyshyn.com/> with the migrated production database. There are still no family accounts or real child data. Reading correction and soft deletion now exist; adult export and other first-version safeguards are still missing, and soft deletion is not backup erasure. It is not production-ready. See [docs/OPERATIONS.md](docs/OPERATIONS.md). Current layout:
 
 ```text
 .agents/skills/          delivery and independent-review skills

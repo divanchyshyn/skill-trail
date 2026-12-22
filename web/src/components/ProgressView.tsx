@@ -130,6 +130,10 @@ export function ProgressView({
   const [deletingId, setDeletingId] = useState<number | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [actionNotice, setActionNotice] = useState<string | null>(null)
+  const activeEditingId =
+    editingId !== null && readings.some((reading) => reading.id === editingId)
+      ? editingId
+      : null
   const streakValue = `${formatNumber(summary.currentStreakDays, language)} ${dayWord(
     summary.currentStreakDays,
     language,
@@ -245,7 +249,7 @@ export function ProgressView({
             <h3>{copy.progress.readingsTitle}</h3>
             <ol className="reading-list">
               {[...readings].reverse().map((reading) => {
-                if (editing && editingId === reading.id) {
+                if (editing && activeEditingId === reading.id) {
                   return (
                     <li key={reading.id} className="reading-row reading-row-editing">
                       <h4>{copy.adult.editReadingTitle}</h4>
@@ -292,7 +296,7 @@ export function ProgressView({
                             className="button button-secondary button-small"
                             type="button"
                             onClick={() => beginEdit(reading)}
-                            disabled={deletingId !== null || editingId !== null}
+                            disabled={deletingId !== null || activeEditingId !== null}
                           >
                             {copy.adult.editReading}
                           </button>
@@ -300,7 +304,7 @@ export function ProgressView({
                             className="button button-secondary button-small"
                             type="button"
                             onClick={() => void handleDelete(reading)}
-                            disabled={deletingId !== null || editingId !== null}
+                            disabled={deletingId !== null || activeEditingId !== null}
                           >
                             {deletingId === reading.id
                               ? copy.adult.deleting
