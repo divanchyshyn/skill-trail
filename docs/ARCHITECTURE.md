@@ -8,6 +8,7 @@
 - `web/` is React + TypeScript + Vite. It has no state library, router, CSS framework or chart library. The progress chart is an inline SVG, paired with the readable reading list.
 - During local development `compose.yaml` runs Postgres, the API and the Vite dev server. Vite proxies `/api` to the API; the browser sees one origin. The release image builds `web/` and `api/` and the same Rust service serves the built frontend and `/api/*`. A missing client route returns `index.html` with 200; unknown API paths are JSON 404; missing `/assets/*` files are 404.
 - Configuration is environment-driven: `DATABASE_URL` (required), `PUBLIC_ORIGIN` (required), `COOKIE_SECURE` (default true), `BIND_ADDR` (default `127.0.0.1:8080`), `STATIC_DIR` (optional) and `RUST_LOG`. `.env.example` is local and non-secret. The server does not migrate at startup.
+- The `skill-trail migrate-status` operator command compares the compiled migration list and checksums with SQLx history without writing. An absent history means all compiled migrations are pending; a failed, changed, out-of-order or unknown applied migration makes it exit unsuccessfully. It is not an HTTP endpoint and is used by the guarded release workflow, not at server startup.
 
 ## Data
 
@@ -65,7 +66,7 @@ Errors have `{error: {code, message}}`: 401 without a valid session or with a ba
 ## Verification
 
 - Rust unit tests cover aggregate arithmetic, rounding inputs, Oslo midnight, streak endings, duplicates, gaps and historical joins. Integration tests use a fresh PostgreSQL database per test (`sqlx::test`) and cover migrations, sign-in, session expiry, password reset, the login throttle, origin checks, role boundaries, validation, persistence, sharing, and progress after a new sign-in.
-- Frontend tests cover formatting, the stopwatch state machine (including pause exclusion and confirmation), dictionaries, child read-only rendering, the gate and language persistence. Playwright runs the full serial acceptance flow and the complete path at 360, 768 and 1280 px on an isolated Compose project with synthetic accounts. CI runs the API, web, image and browser jobs.
+- Frontend tests cover formatting, the stopwatch state machine (including pause exclusion and confirmation), dictionaries, child read-only rendering, the gate and language persistence. Playwright runs the full serial acceptance flow and the complete path at 360, 768 and 1280 px on an isolated Compose project with synthetic accounts. CI runs the API, web, image, browser and release-checks jobs.
 
 ## Deliberate limits
 

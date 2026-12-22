@@ -50,9 +50,10 @@ All commands below were run from the repository root. Rust runs in Linux, never 
 | Frontend tests | `docker compose run --rm --no-deps web pnpm test` |
 | Frontend production build | `docker compose run --rm --no-deps web pnpm build` |
 | Release Docker build | `docker build --target runtime -t skill-trail:local .` |
+| Release policy tests | `node --test .github/scripts/release/*.test.mjs` |
 | Browser acceptance tests | see below; CI runs them in the `browser` job |
 
-The CI workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs the `api`, `web`, `image` and `browser` jobs on pull requests and on `main`. It uses a throwaway local Postgres service, an isolated local Compose project and no repository or cloud secrets. The active `main` ruleset requires all four checks. Passing CI does not release a change: the workflow has no cloud identity and does not publish its image. Releases use the separate manual procedure in [docs/OPERATIONS.md](docs/OPERATIONS.md#manual-release).
+The CI workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs the `api`, `web`, `image`, `browser` and `release-checks` jobs on pull requests and on `main`. It uses a throwaway local Postgres service, an isolated local Compose project and no repository or cloud secrets. The active `main` ruleset requires all five checks once the release-policy job exists on `main`. Passing CI does not release a change: CI has no cloud identity and does not publish its image. On `main` it keeps the CI-built image for the separately dispatched, protected workflow in [docs/OPERATIONS.md](docs/OPERATIONS.md#automated-release); setup is in [Automated release setup](docs/OPERATIONS.md#automated-release-setup).
 
 ### Browser acceptance tests
 
@@ -85,7 +86,7 @@ Every change goes through a short-lived feature branch, a pull request and self-
 
 - [docs/PRODUCT.md](docs/PRODUCT.md) — the accepted first-version product definition: behaviour, rules, scope, non-goals, first slice and open decisions.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — the local slice's data model, access rules, API, calculation rules and stopwatch decisions.
-- [docs/OPERATIONS.md](docs/OPERATIONS.md) — current production state, deployment strategy, manual release and rollback procedures, troubleshooting and dated records.
+- [docs/OPERATIONS.md](docs/OPERATIONS.md) — current production state, deployment strategy, guarded release setup and use, manual fallback and rollback procedures, troubleshooting and dated records.
 - [docs/ACCOUNT-OPERATIONS.md](docs/ACCOUNT-OPERATIONS.md) — the sensitive operator procedures for production account setup and password reset.
 - [docs/WORKING-AGREEMENT.md](docs/WORKING-AGREEMENT.md) — working constraints, code ownership, how DSH is used and the optional Rust-familiarity approach.
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — the delivery contract: branches, PRs, independent fresh-context review for non-Markdown changes, the docs-only exception, automatic finding resolution, merge gates and CI.

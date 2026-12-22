@@ -1,0 +1,160 @@
+name: Roll back production traffic
+
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: >-
+          An existing Ready Cloud Run revision that previously served successfully
+          and is compatible with the current database schema.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: skill-trail-production-traffic
+  cancel-in-progress: false
+
+env:
+  GCP_PROJECT: skill-trail-prod
+  GCP_REGION: europe-north1
+  GCP_SERVICE: skill-trail
+  GCP_IMAGE_REPOSITORY: europe-north1-docker.pkg.dev/skill-trail-prod/skill-trail/app
+  GCP_RUNTIME_SERVICE_ACCOUNT: skill-trail-run@skill-trail-prod.iam.gserviceaccount.com
+  GCP_RELEASE_SERVICE_ACCOUNT: skill-trail-release@skill-trail-prod.iam.gserviceaccount.com
+  PUBLIC_ORIGIN: https://skilltrail.divanchyshyn.com
+
+jobs:
+  rollback:
+    name: Move production traffic to a recorded revision
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: https://skilltrail.divanchyshyn.com
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - name: Refuse a rollback workflow dispatched from another branch
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "A production rollback must use the workflow on main." >&2
+            exit 1
+          fi
+      - uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
+        with:
+          version: 596.0.1
+          project_id: skill-trail-prod
+      - name: Authenticate with short-lived Workload Identity credentials
+        id: gcp-auth
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ env.GCP_RELEASE_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+          export_environment_variables: true
+      - name: Validate the target and capture the serving revision
+        id: validate
+        env:
+          TARGET_REVISION: ${{ inputs.revision }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TARGET_REVISION" =~ ^[a-z][a-z0-9-]{0,62}$ ]]; then
+            echo "The revision name is not a Cloud Run revision name." >&2
+            exit 1
+          fi
+          gcloud run services describe "$GCP_SERVICE" \
+            --project="$GCP_PROJECT" --region="$GCP_REGION" --format=json > service-current.json
+          node .github/scripts/release/runtime-config.mjs service service-current.json
+          current="$(node .github/scripts/release/runtime-config.mjs traffic service-current.json)"
+          if [ "$TARGET_REVISION" = "$current" ]; then
+            echo "That revision already receives all production traffic." >&2
+            exit 1
+          fi
+          gcloud run revisions list --service="$GCP_SERVICE" \
+            --project="$GCP_PROJECT" --region="$GCP_REGION" \
+            --format='value(metadata.name)' > service-revisions.txt
+          if ! grep -Fxq "$TARGET_REVISION" service-revisions.txt; then
+            echo "The target revision does not belong to this service." >&2
+            exit 1
+          fi
+          gcloud run revisions describe "$TARGET_REVISION" \
+            --project="$GCP_PROJECT" --region="$GCP_REGION" --format=json > target-revision.json
+          image="$(node .github/scripts/release/runtime-config.mjs rollback-target target-revision.json "$GCP_IMAGE_REPOSITORY")"
+          gcloud artifacts docker images describe "$image" \
+            --project="$GCP_PROJECT" --format=json > /dev/null
+          echo "current_revision=$current" >> "$GITHUB_OUTPUT"
+          echo "The current revision is $current; the target is $TARGET_REVISION."
+      - name: Move 100% of production traffic to the target revision
+        id: switch
+        env:
+          TARGET_REVISION: ${{ inputs.revision }}
+        run: |
+          set -euo pipefail
+          gcloud run services update-traffic "$GCP_SERVICE" \
+            --project="$GCP_PROJECT" --region="$GCP_REGION" \
+            --to-revisions="$TARGET_REVISION=100" --quiet
+          gcloud run services describe "$GCP_SERVICE" \
+            --project="$GCP_PROJECT" --region="$GCP_REGION" --format=json > service-rollback.json
+          serving="$(node .github/scripts/release/runtime-config.mjs traffic service-rollback.json)"
+          if [ "$serving" != "$TARGET_REVISION" ]; then
+            echo "The target revision is not receiving all traffic." >&2
+            exit 1
+          fi
+      - name: Check the restored service through HTTPS
+        id: smoke
+        run: |
+          set -euo pipefail
+          service_url="$(gcloud run services describe "$GCP_SERVICE" \
+            --project="$GCP_PROJECT" --region="$GCP_REGION" --format='value(status.url)' | tail -n 1 | tr -d '\r')"
+          node .github/scripts/release/smoke.mjs "$PUBLIC_ORIGIN" "$service_url"
+      - name: Return to the previous revision if the rollback check fails
+        if: always() && steps.validate.outcome == 'success' && steps.smoke.outcome != 'success'
+        env:
+          PREVIOUS_REVISION: ${{ steps.validate.outputs.current_revision }}
+          TARGET_REVISION: ${{ inputs.revision }}
+        run: |
+          set -euo pipefail
+          gcloud run services describe "$GCP_SERVICE" \
+            --project="$GCP_PROJECT" --region="$GCP_REGION" --format=json > service-check.json
+          serving="$(node .github/scripts/release/runtime-config.mjs traffic service-check.json)"
+          if [ "$serving" != "$TARGET_REVISION" ]; then
+            echo "The target is not serving; no automatic traffic change is needed."
+            exit 0
+          fi
+          gcloud run services update-traffic "$GCP_SERVICE" \
+            --project="$GCP_PROJECT" --region="$GCP_REGION" \
+            --to-revisions="$PREVIOUS_REVISION=100" --quiet
+          gcloud run services describe "$GCP_SERVICE" \
+            --project="$GCP_PROJECT" --region="$GCP_REGION" --format=json > service-restored.json
+          restored="$(node .github/scripts/release/runtime-config.mjs traffic service-restored.json)"
+          if [ "$restored" != "$PREVIOUS_REVISION" ]; then
+            echo "The previous revision did not receive the restored traffic." >&2
+            exit 1
+          fi
+          service_url="$(gcloud run services describe "$GCP_SERVICE" \
+            --project="$GCP_PROJECT" --region="$GCP_REGION" --format='value(status.url)' | tail -n 1 | tr -d '\r')"
+          node .github/scripts/release/smoke.mjs "$PUBLIC_ORIGIN" "$service_url"
+      - name: Record the traffic rollback
+        if: success()
+        env:
+          TARGET_REVISION: ${{ inputs.revision }}
+          PREVIOUS_REVISION: ${{ steps.validate.outputs.current_revision }}
+        run: |
+          {
+            echo "## Production traffic rollback"
+            echo
+            echo "- Previous traffic: \`$PREVIOUS_REVISION\`"
+            echo "- Restored traffic: \`$TARGET_REVISION\`"
+            echo "- The database and its migrations were not changed or restored."
+            echo "- The repository change still needs a revert PR; this workflow changes traffic only."
+          } >> "$GITHUB_STEP_SUMMARY"
