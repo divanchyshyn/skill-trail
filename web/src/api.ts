@@ -64,5 +64,19 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(reading),
     }),
+  updateReading: (id: number, reading: NewReading) =>
+    request<Reading>(`/api/readings/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(reading),
+    }),
+  deleteReading: (id: number) =>
+    request<void>(`/api/readings/${id}`, {
+      method: 'DELETE',
+    }),
+  renameBook: (id: number, title: string) =>
+    request<Book>(`/api/books/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ title }),
+    }),
   progress: () => request<Progress>('/api/progress'),
 }

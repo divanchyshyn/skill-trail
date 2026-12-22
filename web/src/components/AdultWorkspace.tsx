@@ -30,6 +30,11 @@ export function AdultWorkspace({
   const [bookError, setBookError] = useState<string | null>(null)
   const [bookNotice, setBookNotice] = useState<string | null>(null)
   const [savingBook, setSavingBook] = useState(false)
+  const [editingBookId, setEditingBookId] = useState<number | null>(null)
+  const [editBookTitle, setEditBookTitle] = useState('')
+  const [bookRenameError, setBookRenameError] = useState<string | null>(null)
+  const [bookRenameNotice, setBookRenameNotice] = useState<string | null>(null)
+  const [savingBookId, setSavingBookId] = useState<number | null>(null)
 
   async function saveReading(reading: NewReading) {
     await api.addReading(reading)
@@ -73,6 +78,54 @@ export function AdultWorkspace({
     }
   }
 
+  function beginBookEdit(book: Book) {
+    setEditingBookId(book.id)
+    setEditBookTitle(book.title)
+    setBookRenameError(null)
+    setBookRenameNotice(null)
+  }
+
+  async function handleRenameBook(
+    event: FormEvent<HTMLFormElement>,
+    bookId: number,
+  ) {
+    event.preventDefault()
+    if (savingBookId !== null) return
+    const trimmed = editBookTitle.trim()
+    if (!trimmed) {
+      setBookRenameError(copy.adult.bookTitleRequired)
+      setBookRenameNotice(null)
+      return
+    }
+    setSavingBookId(bookId)
+    setBookRenameError(null)
+    setBookRenameNotice(null)
+    try {
+      await api.renameBook(bookId, trimmed)
+      setEditingBookId(null)
+      setEditBookTitle('')
+      setBookRenameNotice(copy.adult.bookTitleUpdated)
+      await onRefresh()
+    } catch (requestError) {
+      if (requestError instanceof ApiError && requestError.status === 401) {
+        onUnauthorized()
+        return
+      }
+      if (requestError instanceof ApiError && requestError.code === 'book_exists') {
+        setBookRenameError(copy.adult.bookExists)
+      } else if (
+        requestError instanceof ApiError &&
+        requestError.code === 'validation_error'
+      ) {
+        setBookRenameError(requestError.message)
+      } else {
+        setBookRenameError(copy.adult.bookRenameFailed)
+      }
+    } finally {
+      setSavingBookId(null)
+    }
+  }
+
   return (
     <>
       <header className="page-heading">
@@ -81,7 +134,24 @@ export function AdultWorkspace({
         <p className="lede">{copy.adult.intro}</p>
       </header>
 
-      <ProgressView progress={progress} language="en" copy={copy} variant="adult" />
+      <ProgressView
+        progress={progress}
+        language="en"
+        copy={copy}
+        variant="adult"
+        editing={{
+          books,
+          today,
+          updateReading: async (id, reading) => {
+            await api.updateReading(id, reading)
+          },
+          deleteReading: async (id) => {
+            await api.deleteReading(id)
+          },
+          refresh: onRefresh,
+          onUnauthorized,
+        }}
+      />
 
       <section className="panel books-panel" aria-labelledby="books-title">
         <div className="section-heading">
@@ -121,6 +191,86 @@ export function AdultWorkspace({
           <p className="form-success" role="status">
             {bookNotice}
           </p>
+        )}
+        {books.length > 0 && (
+          <div className="book-list-region">
+            <ul className="book-list" aria-label={copy.adult.bookListLabel}>
+              {books.map((book) =>
+                editingBookId === book.id ? (
+                  <li key={book.id} className="book-row book-row-editing">
+                    <form
+                      className="book-rename-form"
+                      onSubmit={(event) => handleRenameBook(event, book.id)}
+                      noValidate
+                    >
+                      <div className="field">
+                        <label htmlFor={`book-rename-${book.id}`}>
+                          {copy.adult.newBookTitleLabel}
+                        </label>
+                        <input
+                          id={`book-rename-${book.id}`}
+                          type="text"
+                          autoComplete="off"
+                          autoFocus
+                          maxLength={200}
+                          value={editBookTitle}
+                          disabled={savingBookId !== null}
+                          onChange={(event) => {
+                            setEditBookTitle(event.target.value)
+                            setBookRenameError(null)
+                          }}
+                        />
+                      </div>
+                      <div className="form-actions">
+                        <button
+                          className="button button-primary button-small"
+                          type="submit"
+                          disabled={savingBookId !== null}
+                        >
+                          {savingBookId === book.id
+                            ? copy.adult.saving
+                            : copy.adult.saveBookTitle}
+                        </button>
+                        <button
+                          className="button button-secondary button-small"
+                          type="button"
+                          onClick={() => {
+                            setEditingBookId(null)
+                            setBookRenameError(null)
+                          }}
+                          disabled={savingBookId !== null}
+                        >
+                          {copy.adult.cancel}
+                        </button>
+                      </div>
+                    </form>
+                  </li>
+                ) : (
+                  <li key={book.id} className="book-row">
+                    <span className="book-name">{book.title}</span>
+                    <button
+                      className="button button-secondary button-small"
+                      type="button"
+                      onClick={() => beginBookEdit(book)}
+                      disabled={savingBookId !== null || savingBook}
+                    >
+                      {copy.adult.editBookTitle}
+                    </button>
+                  </li>
+                ),
+              )}
+            </ul>
+            {bookRenameError && (
+              <p className="form-error" role="alert">
+                {bookRenameError}
+              </p>
+            )}
+            {bookRenameNotice && (
+              <p className="form-success" role="status">
+                {bookRenameNotice}
+              </p>
+            )}
+          </div>
         )}
       </section>
 

@@ -18,8 +18,10 @@ async function signInChild(page: Page) {
   await page.getByLabel('Barn').check()
   await page.getByLabel('Passord').fill(CHILD_PASSWORD)
   await page.getByRole('button', { name: 'Logg inn' }).click()
-  await expect(page.getByRole('heading', { name: 'Hei, Testleser' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Framgang i lesing' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^(Hei|Hi), Testleser$/ })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: /^(Framgang i lesing|Reading progress)$/ }),
+  ).toBeVisible()
 }
 
 function stat(page: Page, label: string) {
@@ -385,4 +387,63 @@ test('a long child name wraps without sideways scrolling at phone width', async 
     )
   expect(chartLabelHeights.length).toBeGreaterThan(0)
   expect(Math.min(...chartLabelHeights)).toBeGreaterThanOrEqual(13)
+})
+
+test('the adult can correct a book and reading, then delete the reading', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 900 })
+  await signInAdult(page)
+  const today = await todayFromServer(page)
+  const originalTitle = 'Endrebok'
+  const correctedTitle = 'Endrebok, rettet'
+
+  await addBook(page, originalTitle)
+  const bookList = page.getByRole('list', { name: 'Book list' })
+  await bookList
+    .getByRole('listitem')
+    .filter({ hasText: originalTitle })
+    .getByRole('button', { name: 'Edit title' })
+    .click()
+  await page.getByLabel('New book title').fill(correctedTitle)
+  await page.getByRole('button', { name: 'Save title' }).click()
+  await expect(page.getByText('Book title updated.', { exact: true })).toBeVisible()
+  await expect(bookList.getByText(correctedTitle, { exact: true })).toBeVisible()
+
+  await addManualReading(page, {
+    book: correctedTitle,
+    date: today,
+    pages: 1,
+    minutes: 5,
+    seconds: 0,
+  })
+  const reading = page.locator('.reading-row').filter({ hasText: correctedTitle })
+  await expect(reading).toHaveCount(1)
+  await reading.getByRole('button', { name: 'Edit' }).click()
+
+  const editRow = page.locator('.reading-row-editing')
+  await expect(editRow.getByRole('heading', { name: 'Edit reading' })).toBeVisible()
+  await expect(editRow.getByLabel('Whole pages')).toHaveValue('1')
+  await editRow.getByLabel('Whole pages').fill('3')
+  await editRow.getByLabel('Minutes').fill('9')
+  await editRow.getByRole('button', { name: 'Save changes' }).click()
+  await expect(page.getByText('Reading updated.', { exact: true })).toBeVisible()
+  await expect(reading).toContainText('3 pages')
+  await expect(reading).toContainText('3:00 per page')
+  await expectNoHorizontalOverflow(page)
+  await expectTouchTargets(page)
+
+  page.once('dialog', async (dialog) => {
+    expect(dialog.message()).toContain('Delete this reading?')
+    await dialog.accept()
+  })
+  await reading.getByRole('button', { name: 'Delete' }).click()
+  await expect(page.getByText('Reading deleted.', { exact: true })).toBeVisible()
+  await expect(page.locator('.reading-row').filter({ hasText: correctedTitle })).toHaveCount(0)
+  await page.reload()
+  await expect(page.locator('.reading-row').filter({ hasText: correctedTitle })).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await signInChild(page)
+  await expect(page.locator('.reading-actions')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Edit|Delete|Endre|Slett/ })).toHaveCount(0)
+  await expect(page.locator('.book-list')).toHaveCount(0)
 })

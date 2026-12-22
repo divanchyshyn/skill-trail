@@ -71,6 +71,14 @@ impl ApiError {
         )
     }
 
+    pub fn reading_not_found() -> Self {
+        Self::new(
+            StatusCode::NOT_FOUND,
+            "reading_not_found",
+            "That reading was not found.",
+        )
+    }
+
     pub fn book_exists() -> Self {
         Self::new(
             StatusCode::CONFLICT,

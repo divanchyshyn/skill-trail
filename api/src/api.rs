@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use axum::{
     Json, Router,
-    extract::{DefaultBodyLimit, FromRequest, Request, State},
+    extract::{DefaultBodyLimit, FromRequest, Path, Request, State},
     http::{
         HeaderMap, HeaderValue, Method, StatusCode,
         header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, ORIGIN, SET_COOKIE},
@@ -19,7 +19,7 @@ use tower_http::services::{ServeDir, ServeFile};
 
 use crate::{
     auth::{
-        CurrentAccount, SESSION_TTL_DAYS, clear_session_cookie, hash_session_token,
+        AdultAccount, CurrentAccount, SESSION_TTL_DAYS, clear_session_cookie, hash_session_token,
         new_session_token, session_cookie, session_token, verify_password,
     },
     domain::{
@@ -55,7 +55,12 @@ pub fn app(state: AppState, static_dir: Option<PathBuf>) -> Router {
         .route("/api/auth/me", get(me))
         .route("/api/me/language", patch(update_language))
         .route("/api/books", get(list_books).post(create_book))
+        .route("/api/books/{id}", patch(update_book))
         .route("/api/readings", post(create_reading))
+        .route(
+            "/api/readings/{id}",
+            patch(update_reading).delete(delete_reading),
+        )
         .route("/api/progress", get(get_progress))
         .route("/api", any(api_not_found))
         .route("/api/", any(api_not_found))
@@ -339,11 +344,10 @@ fn normalize_title(input: &str) -> Result<String, ApiError> {
 }
 
 async fn create_book(
-    account: CurrentAccount,
+    _account: AdultAccount,
     State(state): State<AppState>,
     ApiJson(body): ApiJson<CreateBookRequest>,
 ) -> Result<(StatusCode, Json<Book>), ApiError> {
-    account.require_adult()?;
     let title = normalize_title(&body.title)?;
     let result =
         sqlx::query_as::<_, Book>("INSERT INTO books (title) VALUES ($1) RETURNING id, title")
@@ -357,16 +361,37 @@ async fn create_book(
     }
 }
 
+async fn update_book(
+    _account: AdultAccount,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    ApiJson(body): ApiJson<CreateBookRequest>,
+) -> Result<Json<Book>, ApiError> {
+    let title = normalize_title(&body.title)?;
+    let result =
+        sqlx::query_as::<_, Book>("UPDATE books SET title = $2 WHERE id = $1 RETURNING id, title")
+            .bind(id)
+            .bind(title)
+            .fetch_optional(&state.pool)
+            .await;
+    match result {
+        Ok(Some(book)) => Ok(Json(book)),
+        Ok(None) => Err(ApiError::book_not_found()),
+        Err(error) if is_unique_violation(&error) => Err(ApiError::book_exists()),
+        Err(error) => Err(database_error(error)),
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct CreateReadingRequest {
+struct ReadingRequest {
     book_id: i64,
     activity_date: NaiveDate,
     pages: i32,
     active_seconds: i32,
 }
 
-fn validate_reading(body: &CreateReadingRequest, today: NaiveDate) -> Result<(), ApiError> {
+fn validate_reading(body: &ReadingRequest, today: NaiveDate) -> Result<(), ApiError> {
     if body.pages <= 0 {
         return Err(ApiError::validation(
             "Pages must be a positive whole number.",
@@ -386,11 +411,10 @@ fn validate_reading(body: &CreateReadingRequest, today: NaiveDate) -> Result<(),
 }
 
 async fn create_reading(
-    account: CurrentAccount,
+    _account: AdultAccount,
     State(state): State<AppState>,
-    ApiJson(body): ApiJson<CreateReadingRequest>,
+    ApiJson(body): ApiJson<ReadingRequest>,
 ) -> Result<(StatusCode, Json<ReadingProgress>), ApiError> {
-    account.require_adult()?;
     validate_reading(&body, oslo_today(state.clock.now()))?;
 
     let result = sqlx::query_as::<_, ReadingRow>(
@@ -410,21 +434,70 @@ async fn create_reading(
     .fetch_one(&state.pool)
     .await;
     match result {
-        Ok(row) => Ok((
-            StatusCode::CREATED,
-            Json(ReadingProgress {
-                seconds_per_page: f64::from(row.active_seconds) / f64::from(row.pages),
-                id: row.id,
-                book_id: row.book_id,
-                book_title: row.book_title,
-                activity_date: row.activity_date,
-                pages: row.pages,
-                active_seconds: row.active_seconds,
-            }),
-        )),
+        Ok(row) => Ok((StatusCode::CREATED, Json(ReadingProgress::from_row(row)))),
         Err(error) if is_foreign_key_violation(&error) => Err(ApiError::book_not_found()),
         Err(error) => Err(database_error(error)),
     }
+}
+
+async fn update_reading(
+    _account: AdultAccount,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    ApiJson(body): ApiJson<ReadingRequest>,
+) -> Result<Json<ReadingProgress>, ApiError> {
+    validate_reading(&body, oslo_today(state.clock.now()))?;
+
+    let result = sqlx::query_as::<_, ReadingRow>(
+        "WITH changed AS (
+             UPDATE reading_records
+             SET book_id = $2,
+                 activity_date = $3,
+                 pages = $4,
+                 active_seconds = $5,
+                 updated_at = $6
+             WHERE id = $1 AND deleted_at IS NULL
+             RETURNING id, book_id, activity_date, pages, active_seconds
+         )
+         SELECT c.id, c.book_id, b.title AS book_title, c.activity_date, c.pages, c.active_seconds
+         FROM changed c
+         JOIN books b ON b.id = c.book_id",
+    )
+    .bind(id)
+    .bind(body.book_id)
+    .bind(body.activity_date)
+    .bind(body.pages)
+    .bind(body.active_seconds)
+    .bind(state.clock.now())
+    .fetch_optional(&state.pool)
+    .await;
+    match result {
+        Ok(Some(row)) => Ok(Json(ReadingProgress::from_row(row))),
+        Ok(None) => Err(ApiError::reading_not_found()),
+        Err(error) if is_foreign_key_violation(&error) => Err(ApiError::book_not_found()),
+        Err(error) => Err(database_error(error)),
+    }
+}
+
+async fn delete_reading(
+    _account: AdultAccount,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    let deleted = sqlx::query(
+        "UPDATE reading_records
+         SET deleted_at = $2, updated_at = $2
+         WHERE id = $1 AND deleted_at IS NULL",
+    )
+    .bind(id)
+    .bind(state.clock.now())
+    .execute(&state.pool)
+    .await
+    .map_err(database_error)?;
+    if deleted.rows_affected() == 0 {
+        return Err(ApiError::reading_not_found());
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn get_progress(
@@ -435,6 +508,7 @@ async fn get_progress(
         "SELECT r.id, r.book_id, b.title AS book_title, r.activity_date, r.pages, r.active_seconds
          FROM reading_records r
          JOIN books b ON b.id = r.book_id
+         WHERE r.deleted_at IS NULL
          ORDER BY r.activity_date, r.id",
     )
     .fetch_all(&state.pool)
