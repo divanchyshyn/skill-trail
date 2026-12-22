@@ -8,7 +8,7 @@ At the last recorded check on 2026-12-21, the service was live at <https://skill
 
 The live revision predates the data-safety changes now on `main`. The service is **not ready for real child history**: do not initialize accounts or load real data until a release containing the family access gate, adult export and a tested deletion path is live. Product requirements are in [PRODUCT.md](PRODUCT.md). There is no automated backup or restore path: take a Neon manual snapshot before a risky schema change and never edit an applied migration.
 
-The repository now contains a guarded release workflow and a separate traffic-rollback workflow. They do not enable themselves: an operator must complete [Automated release setup](#automated-release-setup) first. At the time this design was added, no production release had used the workflow and no Google Cloud or GitHub permissions were changed by adding it. Completing that setup is a separate production action.
+The repository contains a guarded release workflow and a separate traffic-rollback workflow. The operator completed [Automated release setup](#automated-release-setup) on 2026-12-22. No production release has used the guarded workflow or the rollback workflow yet, so the live GitHub-to-Google credential exchange, candidate checks and deployment path remain unproven until the first no-data rehearsal or release.
 
 ## Deployment model
 
@@ -276,6 +276,18 @@ $py = & $gcloud components copy-bundled-python
 $env:CLOUDSDK_PYTHON = ($py | Select-Object -Last 1).Trim()
 & $gcloud components install beta --quiet
 ```
+
+## Dated setup records
+
+### 2026-12-22 — automated release setup completed
+
+The operator completed the one-time [Automated release setup](#automated-release-setup) on 2026-12-22. This changed production IAM and GitHub protection only; it did not dispatch a release or rollback workflow.
+
+- GitHub environment `production` has one required reviewer, the operator, and a custom deployment branch policy allowing only `main`. “Prevent self-review” is off because there is one GitHub account. The environment has no secrets or variables. Repository Actions variable `GCP_WORKLOAD_IDENTITY_PROVIDER` holds the provider's full resource name for `github-skill-trail`/`skill-trail-production`; it is a variable, not a secret.
+- The IAM, Security Token Service and IAM Service Account Credentials APIs are enabled. The release service account `skill-trail-release@skill-trail-prod.iam.gserviceaccount.com`, global pool `github-skill-trail` and OIDC provider `skill-trail-production` are active. The provider restricts the GitHub issuer token to repository `divanchyshyn/skill-trail`, ref `refs/heads/main` and environment `production`.
+- The release identity has the seven documented grants: `roles/iam.workloadIdentityUser` on the release account for the pool's environment-`production` principal set; `roles/artifactregistry.writer` on the `skill-trail` repository; `roles/run.developer` on the `skill-trail` service and `skill-trail-migrate` job; `roles/iam.serviceAccountUser` on the runtime account; `roles/secretmanager.viewer` on the database-secret metadata; and `roles/logging.viewer` at project scope. Policy readback found exactly these new bindings, with all pre-existing bindings preserved. No user-managed key was created, and the release identity has no Secret Manager Secret Accessor grant.
+- Readback confirmed that the serving revision remains `skill-trail-00001-vv6` at 100% traffic, the service generation and configuration are unchanged, and the latest migration execution remains `skill-trail-migrate-f4xsw` from 2026-12-21. No job was executed and the database secret payload was not read.
+- No release or rollback workflow run exists. The actual GitHub OIDC exchange, Google impersonation, candidate checks and deployment path have not yet been exercised; a separately requested no-data rehearsal or release is still required before relying on them.
 
 ## Dated deployment records
 
