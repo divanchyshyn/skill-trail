@@ -4,11 +4,11 @@ This is the entry point for operating the live service. The procedures below are
 
 ## Current state and gates
 
-At the last recorded check on 2026-12-21, the service was live at <https://skilltrail.divanchyshyn.com/> in `europe-north1`, with a valid certificate and its Neon database in `aws-eu-central-1`. There were no family accounts and no real child data. The recorded service limits were 1 vCPU, 512 MiB, concurrency 20, a minimum of 0 and a maximum of 1 instance.
+At the last recorded check on 2026-12-22 after the first successful guarded release, the service was live at <https://skilltrail.divanchyshyn.com/> in `europe-north1`, with its Neon database in `aws-eu-central-1`. The canonical page returned HTTP 200 and `/api/health` reported the database up. The serving revision was `skill-trail-00002-los` at 100% traffic, with 1 vCPU, 512 MiB, concurrency 20, a minimum of 0 and a maximum of 1 instance. The release did not initialize family accounts or enter real child data.
 
-The live revision predates the data-safety changes now on `main`. The service is **not ready for real child history**: do not initialize accounts or load real data until a release containing the family access gate, adult export and a tested deletion path is live. Product requirements are in [PRODUCT.md](PRODUCT.md). There is no automated backup or restore path: take a Neon manual snapshot before a risky schema change and never edit an applied migration.
+The live release contains the family access gate, adult export and a tested deletion path, so the earlier precondition for real child history is met. Initializing family accounts and entering real data remain separate deliberate operator actions, not deployment tests. There is still no automated backup or restore path: take a Neon manual snapshot before a risky schema change and never edit an applied migration. Product requirements are in [PRODUCT.md](PRODUCT.md). Writing, finished books and milestone recognition are still missing, and soft deletion is not backup erasure.
 
-The repository contains a guarded release workflow and a separate traffic-rollback workflow. The operator completed [Automated release setup](#automated-release-setup) on 2026-12-22. The first guarded release attempt on 2026-12-22 reached Cloud Run through Workload Identity and published its candidate image, but was refused at the read-only migration-history check; see the dated deployment record below. No production release has completed through the guarded workflow yet, so candidate checks, traffic cutover and rollback remain unexercised.
+The repository contains a guarded release workflow and a separate traffic-rollback workflow. The operator completed [Automated release setup](#automated-release-setup) on 2026-12-22. The first guarded production release completed on 2026-12-22 after the migration-checksum fix; the dated release record below has the commit, digests, migration and checks. The traffic-rollback workflow has not been exercised yet.
 
 ## Deployment model
 
@@ -291,6 +291,27 @@ The operator completed the one-time [Automated release setup](#automated-release
 - At setup completion, no release or rollback workflow run existed. The later first release attempt exercised the GitHub OIDC exchange, Google impersonation and image publication but was refused before candidate creation; see the dated deployment record below.
 
 ## Dated deployment records
+
+### 2026-12-22 — first successful guarded production release
+
+`Release to production` ([run 51170655716](https://github.com/divanchyshyn/skill-trail/actions/runs/51170655716)) completed successfully from `main` at `6f905ee66a6ca274a134454da8aa62c0ec4b6cee`. It used the green [CI run 51167554823](https://github.com/divanchyshyn/skill-trail/actions/runs/51167554823) for that exact commit and promoted its image artifact. The workflow applied migration 2 after schema confirmation, created and smoke-tested candidate revision `skill-trail-00002-los` with no production traffic, switched 100% of traffic from `skill-trail-00001-vv6`, and passed its canonical HTTPS, database-health, traffic and post-cutover error-log checks. No rollback was needed.
+
+Earlier dispatches were refused before any schema write. The original run failed at the read-only migration-history check recorded below. After the CRLF fix merged as PR #19 at `6f905ee66a6ca274a134454da8aa62c0ec4b6cee`, default-input retries confirmed the history was consistent and stopped at the explicit pending-schema confirmation because migration 2 was pending. Before the final dispatch, the operator reported taking a manual Neon snapshot of branch `main` at `2026-12-22 21:09:44 UTC`; the workflow's non-secret snapshot reference was `main-2026-12-22T21:09:44Z-manual`. Migration 2 adds only nullable `updated_at` and `deleted_at` columns to `reading_records`; the previous revision's explicit SQL column lists remained compatible.
+
+| Item | Recorded value |
+| --- | --- |
+| Google Cloud project / region | `skill-trail-prod` / `europe-north1` |
+| Deployed commit | `6f905ee66a6ca274a134454da8aa62c0ec4b6cee` on `main`, after PR #19 |
+| CI run | [51167554823](https://github.com/divanchyshyn/skill-trail/actions/runs/51167554823), with all five jobs successful |
+| Published index digest | `europe-north1-docker.pkg.dev/skill-trail-prod/skill-trail/app@sha256:19411707adb318b5fa083713714fcc55149c54b66c7a53940ad70a301efe7db9` |
+| Cloud Run revision image digest | `europe-north1-docker.pkg.dev/skill-trail-prod/skill-trail/app@sha256:ab08faf03dd6d095817aa5f0516c14c14446742bf52dc165651da33c4169d9c7` |
+| Serving revision | `skill-trail-00002-los`, `Ready=True`, created `2026-12-22T21:12:47.861986Z`; 100% traffic |
+| Previous serving revision | `skill-trail-00001-vv6` |
+| Migration execution | `skill-trail-migrate-8cwk6`, created `2026-12-22T21:12:21.363023Z` and completed `2026-12-22T21:12:30.244204Z`; 1 succeeded, no failed task; `Migrations applied.` |
+| Snapshot reference | Operator-reported manual Neon snapshot of branch `main` at `2026-12-22 21:09:44 UTC`; workflow reference `main-2026-12-22T21:09:44Z-manual` (the workflow cannot verify the snapshot) |
+| Runtime settings | 1 vCPU, 512 MiB, concurrency 20, request timeout 60 seconds, minimum 0, maximum 1; runtime account `skill-trail-run@skill-trail-prod.iam.gserviceaccount.com` |
+
+A subsequent read-only `migrate-status` execution `skill-trail-migrate-klgz2` succeeded with no pending migrations and no consistency flags. The canonical page returned HTTP 200, `/api/health` returned `{"db":"up","ok":true}`, and the new revision had no error-level log entries in Cloud Logging during the 30-minute check. The migration job still passed the one-task, no-retry configuration check. No accounts were initialized and no real child data was entered.
 
 ### 2026-12-22 — first guarded release refused before migration
 
