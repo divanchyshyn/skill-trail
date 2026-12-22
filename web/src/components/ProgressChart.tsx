@@ -6,9 +6,10 @@ interface ProgressChartProps {
   readings: Reading[]
   language: Language
   copy: Copy
+  label?: string
 }
 
-export function ProgressChart({ readings, language, copy }: ProgressChartProps) {
+export function ProgressChart({ readings, language, copy, label }: ProgressChartProps) {
   const width = 720
   const height = 250
   const left = 18
@@ -46,7 +47,7 @@ export function ProgressChart({ readings, language, copy }: ProgressChartProps) 
         className="progress-chart"
         viewBox={`0 0 ${width} ${height}`}
         role="img"
-        aria-label={copy.progress.chartLabel}
+        aria-label={label ?? copy.progress.chartLabel}
       >
         <line
           className="chart-guide"

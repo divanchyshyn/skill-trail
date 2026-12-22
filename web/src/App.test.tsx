@@ -104,6 +104,11 @@ describe('Skill Trail application', () => {
 
     expect(await screen.findByRole('heading', { name: 'Hi, Lise' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Reading progress' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('img', {
+        name: 'Time per page for each recorded reading, from earliest to latest.',
+      }),
+    ).toBeInTheDocument()
     expect(screen.queryByText('Framgang i lesing')).not.toBeInTheDocument()
     expect(document.documentElement.lang).toBe('en')
     const patchCall = fetchMock.mock.calls.find(
@@ -177,6 +182,18 @@ describe('Skill Trail application', () => {
     failLanguage = false
     fireEvent.click(screen.getByRole('button', { name: 'English' }))
     expect(await screen.findByRole('heading', { name: 'Record a reading' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('link', { name: 'Progress' }))
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Reading progress' }),
+    ).toHaveFocus()
+    fireEvent.click(screen.getByRole('link', { name: 'Skip to content' }))
+    expect(screen.getByRole('main')).toHaveFocus()
+    expect(window.location.hash).toBe('#/progress')
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Reading progress' }),
+    ).toBeInTheDocument()
+
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
     expect(await screen.findByRole('heading', { name: 'Hvem vil inn?' })).toBeInTheDocument()
   })

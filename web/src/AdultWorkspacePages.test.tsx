@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from './api'
 import { AdultWorkspace } from './components/AdultWorkspace'
 import { copyFor } from './i18n'
-import type { Book, Progress, Reading } from './types'
+import type { Book, Language, Progress, Reading } from './types'
 
 function shiftDate(isoDate: string, days: number): string {
   const date = new Date(`${isoDate}T00:00:00Z`)
@@ -37,12 +37,16 @@ function progressWith(readings: Reading[]): Progress {
   }
 }
 
-function renderWorkspace(progress: Progress, books: Book[] = [{ id: 1, title: 'Månebok' }]) {
+function renderWorkspace(
+  progress: Progress,
+  books: Book[] = [{ id: 1, title: 'Månebok' }],
+  language: Language = 'en',
+) {
   vi.spyOn(api, 'childProfile').mockReturnValue(new Promise(() => undefined))
   render(
     <AdultWorkspace
-      copy={copyFor('en')}
-      language="en"
+      copy={copyFor(language)}
+      language={language}
       progress={progress}
       books={books}
       today="2026-12-21"
@@ -54,10 +58,7 @@ function renderWorkspace(progress: Progress, books: Book[] = [{ id: 1, title: 'M
 }
 
 function navLink(name: string): HTMLElement {
-  return within(screen.getByRole('navigation', { name: 'Adult sections' })).getByRole(
-    'link',
-    { name },
-  )
+  return within(screen.getByRole('navigation')).getByRole('link', { name })
 }
 
 afterEach(() => {
@@ -87,6 +88,14 @@ describe('adult page navigation', () => {
     expect(window.location.hash).toBe('#/progress')
     expect(screen.queryByRole('button', { name: 'Start' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Download export' })).not.toBeInTheDocument()
+
+    act(() => {
+      window.history.replaceState(null, '', '#main')
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Reading progress' }),
+    ).toBeInTheDocument()
 
     act(() => {
       window.history.replaceState(null, '', '#/history')
@@ -160,6 +169,22 @@ describe('the stopwatch across pages', () => {
 })
 
 describe('navigation for many readings', () => {
+  it('uses singular reading counts in both languages', () => {
+    renderWorkspace(progressWith([makeReading(1, '2026-12-21')]))
+    fireEvent.click(navLink('Progress'))
+    expect(screen.getByText('1 reading')).toBeInTheDocument()
+    fireEvent.click(navLink('History'))
+    expect(screen.getByText('1 reading')).toBeInTheDocument()
+  })
+
+  it('uses the Norwegian singular reading count', () => {
+    renderWorkspace(progressWith([makeReading(1, '2026-12-21')]), undefined, 'nb')
+    fireEvent.click(navLink('Framgang'))
+    expect(screen.getByText('1 lesing')).toBeInTheDocument()
+    fireEvent.click(navLink('Historikk'))
+    expect(screen.getByText('1 lesing')).toBeInTheDocument()
+  })
+
   it('pages the chart and History independently and resets the chart page on a period change', () => {
     const readings = Array.from({ length: 25 }, (_, index) =>
       makeReading(index + 1, shiftDate('2026-12-21', index - 24)),

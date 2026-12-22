@@ -1,7 +1,13 @@
 import { useState } from 'react'
 
 import { ApiError, api } from '../api'
-import { formatDate, formatDuration, formatNumber, pageWord } from '../format'
+import {
+  formatDate,
+  formatDuration,
+  formatNumber,
+  pageWord,
+  readingWord,
+} from '../format'
 import type { Copy } from '../i18n'
 import {
   HISTORY_PAGE_SIZE,
@@ -156,6 +162,17 @@ export function HistoryPage({
         </article>
       )}
 
+      {actionError && (
+        <p className="form-error reading-action-message" role="alert">
+          {copy.adult[actionError]}
+        </p>
+      )}
+      {actionNotice && (
+        <p className="form-success reading-action-message" role="status">
+          {copy.adult[actionNotice]}
+        </p>
+      )}
+
       {readings.length === 0 ? (
         <div className="empty-card">
           <p>{copy.adult.historyEmpty}</p>
@@ -163,16 +180,6 @@ export function HistoryPage({
       ) : (
         <section className="panel readings-card history-list-card" aria-labelledby="history-list-title">
           <h2 id="history-list-title">{copy.progress.readingsTitle}</h2>
-          {actionError && (
-            <p className="form-error reading-action-message" role="alert">
-              {copy.adult[actionError]}
-            </p>
-          )}
-          {actionNotice && (
-            <p className="form-success reading-action-message" role="status">
-              {copy.adult[actionNotice]}
-            </p>
-          )}
           <ol className="reading-list">
             {visible.map((reading) => {
               if (activeEditingId === reading.id) {
@@ -264,7 +271,8 @@ export function HistoryPage({
             </button>
           </div>
           <p className="pager-range">
-            {readings.length} {copy.adult.readingsCount}
+            {formatNumber(readings.length, language)}{' '}
+            {readingWord(readings.length, language)}
           </p>
         </section>
       )}

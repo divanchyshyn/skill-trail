@@ -1,4 +1,11 @@
-import { dayWord, formatDate, formatDuration, formatNumber, pageWord } from '../format'
+import {
+  dayWord,
+  formatDate,
+  formatDuration,
+  formatNumber,
+  pageWord,
+  readingWord,
+} from '../format'
 import type { Copy } from '../i18n'
 import {
   CHART_PAGE_SIZE,
@@ -104,7 +111,8 @@ export function ProgressPage({
               ))}
             </div>
             <p className="chart-count" role="status" aria-live="polite">
-              {matching.length} {copy.adult.readingsCount}
+              {formatNumber(matching.length, language)}{' '}
+              {readingWord(matching.length, language)}
             </p>
           </div>
 
@@ -121,7 +129,12 @@ export function ProgressPage({
             </div>
           ) : (
             <>
-              <ProgressChart readings={visible} language={language} copy={copy} />
+              <ProgressChart
+                readings={visible}
+                language={language}
+                copy={copy}
+                label={copy.adult.chartLabel}
+              />
               <p className="form-note">{copy.progress.trendNote}</p>
               <div className="pager" role="group" aria-label={copy.progress.trendTitle}>
                 <button

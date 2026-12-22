@@ -34,7 +34,7 @@ export function AdultWorkspace({
   onStopwatchActiveChange,
 }: AdultWorkspaceProps) {
   const [page, setPage] = useState<AdultPage>(() =>
-    adultPageFromHash(window.location.hash),
+    adultPageFromHash(window.location.hash) ?? 'record',
   )
   const [historyPage, setHistoryPage] = useState(0)
   const [chartRange, setChartRange] = useState<ChartRange>('all')
@@ -43,7 +43,10 @@ export function AdultWorkspace({
   const firstPage = useRef(true)
 
   useEffect(() => {
-    const syncFromLocation = () => setPage(adultPageFromHash(window.location.hash))
+    const syncFromLocation = () => {
+      const next = adultPageFromHash(window.location.hash)
+      if (next) setPage(next)
+    }
     window.addEventListener('hashchange', syncFromLocation)
     window.addEventListener('popstate', syncFromLocation)
     return () => {

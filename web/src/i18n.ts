@@ -45,7 +45,7 @@ const en = {
     trendTitle: 'Time per page over time',
     trendNote:
       'Each point is one reading, in date order. Lower means faster recorded reading, not a score.',
-    chartLabel: 'Time per page for the readings shown, from earliest to latest.',
+    chartLabel: 'Time per page for each recorded reading, from earliest to latest.',
     readingsTitle: 'Recorded readings',
     noReadingsAdult: 'No readings yet. Add a book, then record the first reading.',
     noReadingsChild: 'No readings yet. They will show up here.',
@@ -71,6 +71,7 @@ const en = {
     progressIntro:
       'All-time totals and the time-per-page trend. Use the controls to look at earlier periods.',
     chartPeriod: 'Chart period',
+    chartLabel: 'Time per page for the readings shown, from earliest to latest.',
     allDates: 'All dates',
     last30Days: '30 days',
     last3Months: '3 months',
@@ -82,7 +83,6 @@ const en = {
     older: 'Older',
     page: 'Page',
     of: 'of',
-    readingsCount: 'readings',
     booksIntro: 'Add books here, then choose one when recording a reading.',
     settingsTitle: 'Settings',
     settingsIntro: 'Rarely used controls for the child profile and your data.',
@@ -167,7 +167,7 @@ const en = {
     stop: 'Stop',
     activeTime: 'Active time',
     stopwatchLeaveHint:
-      'The stopwatch is kept only on this page. Leaving or reloading discards it.',
+      'Switching sections keeps the stopwatch. Reloading or closing the page discards it.',
     stopwatchSignOutConfirm:
       'The stopwatch is still active. Sign out and discard it?',
     confirmationTitle: 'Check the reading before saving',
@@ -227,7 +227,7 @@ const nb: Copy = {
     trendTitle: 'Tid per side over tid',
     trendNote:
       'Hvert punkt er én lesing, i datoorden. Lavere betyr raskere registrert lesing, ikke en poengsum.',
-    chartLabel: 'Tid per side for lesingene som vises, fra tidligst til senest.',
+    chartLabel: 'Tid per side for hver registrerte lesing, fra tidligst til senest.',
     readingsTitle: 'Registrerte lesinger',
     noReadingsAdult: 'Ingen lesinger ennå. Legg til en bok og registrer den første lesingen.',
     noReadingsChild: 'Ingen lesinger ennå. De vises her når de er lagt inn.',
@@ -253,6 +253,7 @@ const nb: Copy = {
     progressIntro:
       'Totalt for hele historikken og utviklingen i tid per side. Bruk kontrollene for å se tidligere perioder.',
     chartPeriod: 'Periode for diagrammet',
+    chartLabel: 'Tid per side for lesingene som vises, fra tidligst til senest.',
     allDates: 'Alle datoer',
     last30Days: '30 dager',
     last3Months: '3 måneder',
@@ -264,7 +265,6 @@ const nb: Copy = {
     older: 'Eldre',
     page: 'Side',
     of: 'av',
-    readingsCount: 'lesinger',
     booksIntro: 'Legg til bøker her, og velg én når du registrerer en lesing.',
     settingsTitle: 'Innstillinger',
     settingsIntro: 'Sjeldne valg for barnets profil og dataene dine.',
@@ -349,7 +349,7 @@ const nb: Copy = {
     stop: 'Stopp',
     activeTime: 'Aktiv tid',
     stopwatchLeaveHint:
-      'Stoppeklokka finnes bare på denne sida. Forlater eller laster du sida på nytt, blir den borte.',
+      'Stoppeklokka beholdes når du bytter seksjon. Den blir borte hvis du laster sida på nytt eller lukker den.',
     stopwatchSignOutConfirm:
       'Stoppeklokka er fortsatt aktiv. Vil du logge ut og forkaste den?',
     confirmationTitle: 'Se over lesinga før du lagrer',

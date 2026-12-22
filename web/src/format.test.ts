@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { dayWord, formatDate, formatDuration, pageWord } from './format'
+import { dayWord, formatDate, formatDuration, pageWord, readingWord } from './format'
 
 describe('duration formatting', () => {
   it('shows recorded and aggregate values as minutes and seconds', () => {
@@ -28,6 +28,10 @@ describe('local wording and dates', () => {
     expect(pageWord(2, 'nb')).toBe('sider')
     expect(pageWord(1, 'en')).toBe('page')
     expect(pageWord(2, 'en')).toBe('pages')
+    expect(readingWord(1, 'nb')).toBe('lesing')
+    expect(readingWord(2, 'nb')).toBe('lesinger')
+    expect(readingWord(1, 'en')).toBe('reading')
+    expect(readingWord(2, 'en')).toBe('readings')
   })
 
   it('keeps date-only values on their calendar day', () => {

@@ -147,6 +147,36 @@ describe('editing recorded readings', () => {
     )
   })
 
+  it('keeps the delete success message after the last reading is removed', async () => {
+    vi.spyOn(api, 'deleteReading').mockResolvedValue(undefined)
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const { rerender } = renderHistory([progress.readings[1]])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('Reading deleted.')).toHaveAttribute('role', 'status')
+    rerender([])
+
+    expect(screen.getByText('Reading deleted.')).toBeInTheDocument()
+  })
+
+  it('keeps a missing-reading alert after a stale last row empties the list', async () => {
+    vi.spyOn(api, 'deleteReading').mockRejectedValue(
+      new ApiError(404, 'reading_not_found', 'That reading was not found.'),
+    )
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const { rerender } = renderHistory([progress.readings[1]])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(
+      await screen.findByText('That reading is no longer available. The list has been refreshed.'),
+    ).toHaveAttribute('role', 'alert')
+    rerender([])
+
+    expect(
+      screen.getByText('That reading is no longer available. The list has been refreshed.'),
+    ).toBeInTheDocument()
+  })
+
   it('does not show editing controls to the child', () => {
     render(
       <ProgressView
