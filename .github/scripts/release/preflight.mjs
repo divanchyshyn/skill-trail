@@ -93,7 +93,8 @@ export async function preflight({
     fail("The release commit is not a full Git commit SHA.");
   }
 
-  const main = await githubJson(fetchImpl, apiUrl, token, "/git/ref/heads/main");
+  const repoPath = `/repos/${repository}`;
+  const main = await githubJson(fetchImpl, apiUrl, token, `${repoPath}/git/ref/heads/main`);
   if (main.object?.sha !== sha) {
     fail("main has moved since this release was requested. Start a new release for the current main.");
   }
@@ -108,21 +109,21 @@ export async function preflight({
     fetchImpl,
     apiUrl,
     token,
-    `/actions/workflows/ci.yml/runs?${query}`,
+    `${repoPath}/actions/workflows/ci.yml/runs?${query}`,
   );
   const run = selectVerifiedRun(runsResponse.workflow_runs ?? [], sha, repository);
   const jobsResponse = await githubJson(
     fetchImpl,
     apiUrl,
     token,
-    `/actions/runs/${run.id}/jobs?per_page=100`,
+    `${repoPath}/actions/runs/${run.id}/jobs?per_page=100`,
   );
   assertRequiredJobs(jobsResponse.jobs ?? [], requiredJobs);
   const artifactsResponse = await githubJson(
     fetchImpl,
     apiUrl,
     token,
-    `/actions/runs/${run.id}/artifacts?per_page=100`,
+    `${repoPath}/actions/runs/${run.id}/artifacts?per_page=100`,
   );
   const artifact = selectArtifact(artifactsResponse.artifacts ?? [], sha);
 

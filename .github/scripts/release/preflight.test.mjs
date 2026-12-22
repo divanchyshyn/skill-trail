@@ -97,17 +97,18 @@ test("rejects missing or expired image artifacts", () => {
 });
 
 test("preflight rechecks main and requires the exact run's jobs and artifact", async () => {
+  const repo = `/repos/${REPOSITORY}`;
   const responses = new Map([
-    ["/git/ref/heads/main", { object: { sha: SHA } }],
+    [`${repo}/git/ref/heads/main`, { object: { sha: SHA } }],
     [
-      "/actions/workflows/ci.yml/runs?event=push&branch=main&head_sha=" +
+      `${repo}/actions/workflows/ci.yml/runs?event=push&branch=main&head_sha=` +
         SHA +
         "&per_page=100",
       { workflow_runs: [run()] },
     ],
-    ["/actions/runs/17/jobs?per_page=100", { jobs: successfulJobs() }],
+    [`${repo}/actions/runs/17/jobs?per_page=100`, { jobs: successfulJobs() }],
     [
-      "/actions/runs/17/artifacts?per_page=100",
+      `${repo}/actions/runs/17/artifacts?per_page=100`,
       { artifacts: [artifact(`skill-trail-image-${SHA}-1`)] },
     ],
   ]);
@@ -127,7 +128,12 @@ test("preflight rechecks main and requires the exact run's jobs and artifact", a
   });
   assert.equal(result.ci_run_id, "17");
   assert.equal(result.artifact_name, `skill-trail-image-${SHA}-1`);
-  assert.equal(calls[0], "/git/ref/heads/main");
+  assert.deepEqual(calls, [
+    `${repo}/git/ref/heads/main`,
+    `${repo}/actions/workflows/ci.yml/runs?event=push&branch=main&head_sha=${SHA}&per_page=100`,
+    `${repo}/actions/runs/17/jobs?per_page=100`,
+    `${repo}/actions/runs/17/artifacts?per_page=100`,
+  ]);
 });
 
 test("preflight refuses when main moved after dispatch", async () => {
