@@ -120,6 +120,7 @@ test('signed-out access is only a private gate; the adult can add a book', async
     page.getByRole('heading', { level: 1, name: 'Record a reading' }),
   ).toBeVisible()
   await expect(page.locator('body')).toHaveClass(/adult-theme/)
+  await expect(page.locator('.brand-mark')).toHaveCSS('background-color', 'rgb(23, 99, 198)')
   await expect(page.getByRole('navigation', { name: 'Adult sections' }).getByRole('link')).toHaveCount(5)
   await expect(page.locator('.stat-card')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'English' })).toBeVisible()
@@ -356,6 +357,8 @@ test('the child reads shared progress only and the language choice persists', as
 
   await signInChild(page)
   await expect(page.locator('body')).not.toHaveClass(/adult-theme/)
+  await expect(page.locator('.adult-shell')).toHaveCount(0)
+  await expect(page.locator('.stat-streak')).toHaveCSS('background-color', 'rgb(31, 90, 74)')
   await expect(stat(page, 'Tid med lesing')).toHaveText('24:05')
   await expect(stat(page, 'Sider lest')).toHaveText('6')
   await expect(stat(page, 'Dager på rad')).toHaveText('3 dager')

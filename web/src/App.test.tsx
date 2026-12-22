@@ -157,6 +157,7 @@ describe('Skill Trail application', () => {
 
     expect(await screen.findByRole('heading', { name: 'Record a reading' })).toBeInTheDocument()
     expect(document.body).toHaveClass('adult-theme')
+    expect(document.documentElement).toHaveClass('adult-theme')
     expect(screen.getByRole('link', { name: 'Books' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Use the stopwatch' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'English' })).toBeInTheDocument()
@@ -200,6 +201,7 @@ describe('Skill Trail application', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
     expect(await screen.findByRole('heading', { name: 'Hvem vil inn?' })).toBeInTheDocument()
     expect(document.body).not.toHaveClass('adult-theme')
+    expect(document.documentElement).not.toHaveClass('adult-theme')
   })
 
   it('keeps the active stopwatch on screen when the midnight refresh fails', async () => {

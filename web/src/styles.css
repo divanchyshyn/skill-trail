@@ -1287,6 +1287,10 @@ a {
 }
 
 /* The light-blue identity is scoped to the adult workspace. */
+html.adult-theme {
+  background: #f3f7fc;
+}
+
 body.adult-theme {
   color: #14243a;
   background:
@@ -1296,13 +1300,13 @@ body.adult-theme {
 }
 
 .adult-shell {
-  width: min(100%, 82rem);
   --paper: #f3f7fc;
   --paper-strong: #ffffff;
   --paper-dim: #e8f0f8;
   --ink: #14243a;
   --ink-soft: #52657a;
   --line: #cbd9e8;
+  --control-line: #7b8fa4;
   --green: #1763c6;
   --green-deep: #0f4fa3;
   --green-soft: #e8f1fb;
@@ -1376,13 +1380,13 @@ body.adult-theme {
 
 .adult-shell .field input,
 .adult-shell .field select {
-  border-color: var(--line);
+  border-color: var(--control-line);
   color: var(--ink);
   background: #fff;
 }
 
 .adult-shell .field input::placeholder {
-  color: #7c8da1;
+  color: var(--ink-soft);
 }
 
 .adult-shell .field input:disabled,
