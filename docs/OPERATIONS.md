@@ -35,7 +35,7 @@ The protected-environment approval is a deliberate confirmation, not independent
 These are the non-secret production facts known from the setup and deployment records:
 
 - Google Cloud project `skill-trail-prod` in `europe-north1`, using the dedicated production account rather than the historical spike's account. Do not put account addresses or billing IDs in the repository.
-- Billing is linked and the required APIs are enabled: Cloud Run, Artifact Registry, Secret Manager, Search Console site verification and Cloud Billing Budgets. The Neon project is on the Free plan.
+- Billing is linked. The earlier setup enabled Cloud Run, Artifact Registry, Secret Manager, Search Console site verification and Cloud Billing Budgets. Workload Identity Federation also requires the IAM, Security Token Service and IAM Service Account Credentials APIs, which are not part of that earlier recorded list; the release setup below enables or verifies them. The Neon project is on the Free plan.
 - Artifact Registry Docker repository `skill-trail` in `europe-north1`, holding the `app` images.
 - Cloud Run service `skill-trail`, with a runtime service account `skill-trail-run@skill-trail-prod.iam.gserviceaccount.com`. That identity has no user-managed JSON key.
 - Neon project `Skill Trail` in `aws-eu-central-1`, database `skill_trail`.
@@ -65,7 +65,7 @@ If the mapping reports `MappingAlreadyExists` or "already in use elsewhere", sto
 This is a one-time operator action. It changes production IAM and GitHub protection settings, so it needs its own explicit authorization; adding the workflow files to the repository does not do it. Work from a trusted machine with the production Google account already selected. Do not put an account address, billing ID, credential or token in a command argument, repository variable, workflow or log.
 
 1. In the GitHub repository, create the environment `production`. Allow deployments only from the `main` branch and require the operator as a reviewer. Deploying jobs then wait for approval. Also protect `main` as already required by [DEVELOPMENT.md](DEVELOPMENT.md#enforcement). A successful CI run for the exact commit and the protected-environment approval are different gates.
-2. Create a dedicated release service account and a GitHub Workload Identity pool/provider. The provider condition accepts only this repository, a `main` ref and the `production` environment; the service account binding uses the mapped environment attribute. These are non-secret identifiers. Set the resulting provider resource name as the GitHub **repository variable** `GCP_WORKLOAD_IDENTITY_PROVIDER`; do not create a GitHub secret for it. Run steps 2 and 3 in the same PowerShell session (or redefine their shared variables before step 3).
+2. Create a dedicated release service account and a GitHub Workload Identity pool/provider. The command block first enables the IAM, Security Token Service and IAM Service Account Credentials APIs needed for the OIDC exchange and service-account impersonation. The provider condition accepts only this repository, a `main` ref and the `production` environment; the service account binding uses the mapped environment attribute. These are non-secret identifiers. Set the resulting provider resource name as the GitHub **repository variable** `GCP_WORKLOAD_IDENTITY_PROVIDER`; do not create a GitHub secret for it. Run steps 2 and 3 in the same PowerShell session (or redefine their shared variables before step 3), and allow a few minutes for new IAM/WIF configuration to propagate before a rehearsal.
 
    ```powershell
    $gcloud = Join-Path $env:LOCALAPPDATA 'Google\Cloud SDK\google-cloud-sdk\bin\gcloud.cmd'
@@ -79,6 +79,7 @@ This is a one-time operator action. It changes production IAM and GitHub protect
    $member = "serviceAccount:$releaseSa"
    $condition = "assertion.repository == 'divanchyshyn/skill-trail' && assertion.ref == 'refs/heads/main' && assertion.environment == 'production'"
 
+   & $gcloud services enable iam.googleapis.com sts.googleapis.com iamcredentials.googleapis.com --project=$project
    & $gcloud iam service-accounts create skill-trail-release --project=$project `
      --display-name='Skill Trail production releases'
    & $gcloud iam workload-identity-pools create $pool --project=$project `

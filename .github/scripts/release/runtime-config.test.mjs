@@ -202,18 +202,14 @@ test("rollback accepts a tag-deployed revision by using its resolved immutable d
   assert.equal(rollbackImageDigest(revision, "europe-north1-docker.pkg.dev/skill-trail-prod/skill-trail/app"), IMAGE);
 });
 
-test("rollback accepts a digest-deployed revision only when its requested and resolved digests agree", () => {
+test("rollback accepts an index-deployed revision whose resolved platform digest differs", () => {
+  const index = `sha256:${"b".repeat(64)}`;
   assert.equal(
-    rollbackImageDigest(rollbackRevision(IMAGE), "europe-north1-docker.pkg.dev/skill-trail-prod/skill-trail/app"),
+    rollbackImageDigest(
+      rollbackRevision(`europe-north1-docker.pkg.dev/skill-trail-prod/skill-trail/app@${index}`),
+      "europe-north1-docker.pkg.dev/skill-trail-prod/skill-trail/app",
+    ),
     IMAGE,
-  );
-  assert.throws(
-    () =>
-      rollbackImageDigest(
-        rollbackRevision(`europe-north1-docker.pkg.dev/skill-trail-prod/skill-trail/app@sha256:${"b".repeat(64)}`),
-        "europe-north1-docker.pkg.dev/skill-trail-prod/skill-trail/app",
-      ),
-    /differ/,
   );
 });
 

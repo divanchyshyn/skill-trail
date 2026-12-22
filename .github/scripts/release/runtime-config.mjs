@@ -153,14 +153,6 @@ export function rollbackImageDigest(revision, repository) {
       "Cloud Run did not report a resolved production Artifact Registry digest.",
     );
   }
-  const requested = revision?.spec?.containers?.[0]?.image;
-  if (
-    typeof requested === "string" &&
-    requested.includes("@sha256:") &&
-    requested !== imageDigest
-  ) {
-    throw new ConfigError("The requested image digest and Cloud Run's resolved digest differ.");
-  }
   return imageDigest;
 }
 
