@@ -104,6 +104,7 @@ async function expectTouchTargets(page: Page) {
 test('signed-out access is only a private gate; the adult can add a book', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Hvem vil inn?' })).toBeVisible()
+  await expect(page.locator('body')).not.toHaveClass(/adult-theme/)
   await expect(page.locator('.stat-card')).toHaveCount(0)
   await expect(page.getByText('Månebok')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /create|sign up|opprett/i })).toHaveCount(0)
@@ -118,6 +119,7 @@ test('signed-out access is only a private gate; the adult can add a book', async
   await expect(
     page.getByRole('heading', { level: 1, name: 'Record a reading' }),
   ).toBeVisible()
+  await expect(page.locator('body')).toHaveClass(/adult-theme/)
   await expect(page.getByRole('navigation', { name: 'Adult sections' }).getByRole('link')).toHaveCount(5)
   await expect(page.locator('.stat-card')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'English' })).toBeVisible()
@@ -353,6 +355,7 @@ test('the child reads shared progress only and the language choice persists', as
   await expect(page.getByText('Månebok')).toHaveCount(0)
 
   await signInChild(page)
+  await expect(page.locator('body')).not.toHaveClass(/adult-theme/)
   await expect(stat(page, 'Tid med lesing')).toHaveText('24:05')
   await expect(stat(page, 'Sider lest')).toHaveText('6')
   await expect(stat(page, 'Dager på rad')).toHaveText('3 dager')

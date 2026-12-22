@@ -66,6 +66,7 @@ describe('Skill Trail application', () => {
     expect(
       await screen.findByRole('heading', { name: 'Hvem vil inn?' }),
     ).toBeInTheDocument()
+    expect(document.body).not.toHaveClass('adult-theme')
     expect(screen.queryByRole('heading', { name: 'Framgang i lesing' })).not.toBeInTheDocument()
     expect(screen.queryByText('Månebok')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /opprett|create account/i })).not.toBeInTheDocument()
@@ -95,6 +96,7 @@ describe('Skill Trail application', () => {
     expect(
       await screen.findByRole('heading', { name: 'Hei, Lise' }),
     ).toBeInTheDocument()
+    expect(document.body).not.toHaveClass('adult-theme')
     expect(screen.getByText('18:00')).toBeInTheDocument()
     expect(screen.getByText('6:00')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Start' })).not.toBeInTheDocument()
@@ -154,6 +156,7 @@ describe('Skill Trail application', () => {
     render(<App />)
 
     expect(await screen.findByRole('heading', { name: 'Record a reading' })).toBeInTheDocument()
+    expect(document.body).toHaveClass('adult-theme')
     expect(screen.getByRole('link', { name: 'Books' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Use the stopwatch' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'English' })).toBeInTheDocument()
@@ -196,6 +199,7 @@ describe('Skill Trail application', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
     expect(await screen.findByRole('heading', { name: 'Hvem vil inn?' })).toBeInTheDocument()
+    expect(document.body).not.toHaveClass('adult-theme')
   })
 
   it('keeps the active stopwatch on screen when the midnight refresh fails', async () => {

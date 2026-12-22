@@ -41,6 +41,14 @@ export default function App() {
   }, [uiLanguage])
 
   useEffect(() => {
+    const adult = account?.role === 'adult'
+    document.body.classList.toggle('adult-theme', adult)
+    return () => {
+      if (adult) document.body.classList.remove('adult-theme')
+    }
+  }, [account?.role])
+
+  useEffect(() => {
     let active = true
     api
       .me()
