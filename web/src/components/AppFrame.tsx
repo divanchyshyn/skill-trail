@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useRef, type MouseEvent, type ReactNode } from 'react'
 
 import type { Copy } from '../i18n'
 import type { Language } from '../types'
@@ -14,6 +14,7 @@ interface AppFrameProps {
   onSignOut: () => void
   signingOut: boolean
   logoutError: boolean
+  variant?: 'adult' | 'child'
   children: ReactNode
 }
 
@@ -26,11 +27,21 @@ export function AppFrame({
   onSignOut,
   signingOut,
   logoutError,
+  variant = 'child',
   children,
 }: AppFrameProps) {
+  const mainRef = useRef<HTMLElement>(null)
+
+  function skipToMain(event: MouseEvent<HTMLAnchorElement>) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    mainRef.current?.focus()
+    mainRef.current?.scrollIntoView?.()
+  }
+
   return (
-    <div className="app-shell">
-      <a className="skip-link" href="#main">
+    <div className={variant === 'adult' ? 'app-shell adult-shell' : 'app-shell'}>
+      <a className="skip-link" href="#main" onClick={skipToMain}>
         {copy.common.skipToContent}
       </a>
       <header className="topbar">
@@ -59,7 +70,7 @@ export function AppFrame({
           {copy.common.logoutFailed}
         </p>
       )}
-      <main id="main" className="page">
+      <main id="main" className="page" ref={mainRef} tabIndex={-1}>
         {children}
       </main>
     </div>

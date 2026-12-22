@@ -21,6 +21,8 @@ interface StopwatchPanelProps {
   copy: Copy
   books: Book[]
   today: string
+  compact?: boolean
+  onOpen?: () => void
   onSubmit: (reading: NewReading) => Promise<void>
   onUnauthorized: () => void
   onActiveChange: (active: boolean) => void
@@ -30,6 +32,8 @@ export function StopwatchPanel({
   copy,
   books,
   today,
+  compact = false,
+  onOpen,
   onSubmit,
   onUnauthorized,
   onActiveChange,
@@ -121,8 +125,9 @@ export function StopwatchPanel({
     setNotice(false)
   }
 
-  if (stopwatch.phase === 'confirming') {
-    return (
+  const activeSeconds = elapsedWholeSeconds(elapsedMs(stopwatch, now))
+  const full =
+    stopwatch.phase === 'confirming' ? (
       <article className="entry-card entry-card-confirm" aria-labelledby="stopwatch-confirm-title">
         <h3 id="stopwatch-confirm-title" ref={confirmationHeadingRef} tabIndex={-1}>
           {copy.adult.confirmationTitle}
@@ -146,82 +151,109 @@ export function StopwatchPanel({
           cancelLabel={copy.adult.cancel}
         />
       </article>
-    )
-  }
+    ) : (
+      <article className="entry-card" aria-labelledby="stopwatch-title">
+        <h3 id="stopwatch-title" ref={stopwatchHeadingRef} tabIndex={-1}>
+          {copy.adult.stopwatchTitle}
+        </h3>
+        <p className="form-note">{copy.adult.stopwatchIntro}</p>
 
-  const activeSeconds = elapsedWholeSeconds(elapsedMs(stopwatch, now))
-
-  return (
-    <article className="entry-card" aria-labelledby="stopwatch-title">
-      <h3 id="stopwatch-title" ref={stopwatchHeadingRef} tabIndex={-1}>
-        {copy.adult.stopwatchTitle}
-      </h3>
-      <p className="form-note">{copy.adult.stopwatchIntro}</p>
-
-      <div className="stopwatch-clock">
-        <span className="stopwatch-label">{copy.adult.activeTime}</span>
-        <output
-          className="stopwatch-time"
-          role="timer"
-          aria-live="off"
-          aria-label={copy.adult.activeTime}
-        >
-          {formatDuration(activeSeconds)}
-        </output>
-      </div>
-
-      <div className="stopwatch-controls">
-        {stopwatch.phase === 'idle' && (
-          <button
-            className="button button-primary"
-            type="button"
-            onClick={begin}
-            disabled={books.length === 0}
+        <div className="stopwatch-clock">
+          <span className="stopwatch-label">{copy.adult.activeTime}</span>
+          <output
+            className="stopwatch-time"
+            role="timer"
+            aria-live="off"
+            aria-label={copy.adult.activeTime}
           >
-            {copy.adult.start}
-          </button>
-        )}
-        {stopwatch.phase === 'running' && (
-          <>
+            {formatDuration(activeSeconds)}
+          </output>
+        </div>
+
+        <div className="stopwatch-controls">
+          {stopwatch.phase === 'idle' && (
             <button
-              ref={pauseButtonRef}
-              className="button button-secondary"
-              type="button"
-              onClick={pause}
-            >
-              {copy.adult.pause}
-            </button>
-            <button className="button button-stop" type="button" onClick={stop}>
-              {copy.adult.stop}
-            </button>
-          </>
-        )}
-        {stopwatch.phase === 'paused' && (
-          <>
-            <button
-              ref={resumeButtonRef}
               className="button button-primary"
               type="button"
-              onClick={resume}
+              onClick={begin}
+              disabled={books.length === 0}
             >
-              {copy.adult.resume}
+              {copy.adult.start}
             </button>
-            <button className="button button-stop" type="button" onClick={stop}>
-              {copy.adult.stop}
-            </button>
-          </>
-        )}
-      </div>
+          )}
+          {stopwatch.phase === 'running' && (
+            <>
+              <button
+                ref={pauseButtonRef}
+                className="button button-secondary"
+                type="button"
+                onClick={pause}
+              >
+                {copy.adult.pause}
+              </button>
+              <button className="button button-stop" type="button" onClick={stop}>
+                {copy.adult.stop}
+              </button>
+            </>
+          )}
+          {stopwatch.phase === 'paused' && (
+            <>
+              <button
+                ref={resumeButtonRef}
+                className="button button-primary"
+                type="button"
+                onClick={resume}
+              >
+                {copy.adult.resume}
+              </button>
+              <button className="button button-stop" type="button" onClick={stop}>
+                {copy.adult.stop}
+              </button>
+            </>
+          )}
+        </div>
 
-      {books.length === 0 && <p className="form-note">{copy.adult.booksEmpty}</p>}
-      {stopwatch.phase !== 'idle' && (
-        <p className="form-note">{copy.adult.stopwatchLeaveHint}</p>
+        {books.length === 0 && <p className="form-note">{copy.adult.booksEmpty}</p>}
+        {stopwatch.phase !== 'idle' && (
+          <p className="form-note">{copy.adult.stopwatchLeaveHint}</p>
+        )}
+        {notice && (
+          <p className="form-success" role="status">
+            {copy.adult.readingSaved}
+          </p>
+        )}
+      </article>
+    )
+
+  const dockLabel =
+    stopwatch.phase === 'running'
+      ? copy.adult.stopwatchRunning
+      : stopwatch.phase === 'paused'
+        ? copy.adult.stopwatchPaused
+        : copy.adult.stopwatchWaiting
+
+  return (
+    <>
+      <div className="stopwatch-persistent" hidden={compact}>
+        {full}
+      </div>
+      {compact && stopwatch.phase !== 'idle' && (
+        <div className="stopwatch-dock" aria-label={copy.adult.stopwatchDockLabel}>
+          <span className="stopwatch-dock-label">{dockLabel}</span>
+          <span className="stopwatch-dock-time">{formatDuration(activeSeconds)}</span>
+          <a
+            className="button button-secondary button-small"
+            href="#/record"
+            onClick={(event) => {
+              if (!onOpen) return
+              event.preventDefault()
+              onOpen()
+            }}
+          >
+            {copy.adult.returnToStopwatch}
+          </a>
+        </div>
       )}
-      {notice && (
-        <p className="form-success" role="status">
-          {copy.adult.readingSaved}
-        </p>
-      )}
-    </article>
+    </>
   )
 }

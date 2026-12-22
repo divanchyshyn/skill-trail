@@ -250,6 +250,7 @@ export default function App() {
       onSignOut={handleSignOut}
       signingOut={signingOut}
       logoutError={logoutError}
+      variant={account.role === 'adult' ? 'adult' : 'child'}
     >
       {languageError && (
         <p className="shell-alert" role="alert">

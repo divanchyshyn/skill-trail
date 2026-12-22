@@ -35,3 +35,8 @@ export function pageWord(count: number, language: Language): string {
   if (language === 'nb') return count === 1 ? 'side' : 'sider'
   return count === 1 ? 'page' : 'pages'
 }
+
+export function readingWord(count: number, language: Language): string {
+  if (language === 'nb') return count === 1 ? 'lesing' : 'lesinger'
+  return count === 1 ? 'reading' : 'readings'
+}
