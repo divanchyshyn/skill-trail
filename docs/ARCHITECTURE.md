@@ -81,7 +81,7 @@ Errors have `{error: {code, message}}`: 401 without a valid session or with a ba
   - `books.csv` — `book_id,title`.
   - `reading_records.csv` — `reading_id,activity_date,book_id,book_title,pages,active_seconds,seconds_per_page`; the derived ratio is rounded to three decimals for display, while the JSON keeps the computed value.
 - CSV files start with a UTF-8 byte-order mark, use CRLF line endings, quote text fields and double embedded quotes. Text cells beginning with a spreadsheet formula marker (`=`, `+`, `-`, `@`, tab or carriage return) are prefixed with an apostrophe before quoting, so an imported book title cannot become a formula. The raw title remains unchanged in the JSON.
-- The adult UI fetches the archive, creates a temporary object URL, clicks a hidden download link and revokes the URL. It shows pending, failure, session-expiry and start notices; the child workspace has no export control. The route is a read, so it has no unsafe-method origin requirement.
+- The adult UI fetches the archive, creates a temporary object URL, clicks a hidden download link and releases the link and URL in a short later task, after Safari has had time to start the download. It shows pending, failure, session-expiry and start notices; the child workspace has no export control. The route is a read, so it has no unsafe-method origin requirement.
 - Writing records and finish dates are not modelled yet. The format is versioned so they can be added when those features exist; this slice does not call the archive a complete first-version backup in advance.
 
 ## Stopwatch and interface
@@ -94,7 +94,7 @@ Errors have `{error: {code, message}}`: 401 without a valid session or with a ba
 
 ## Verification
 
-- Rust unit tests cover aggregate arithmetic, rounding inputs, Oslo midnight, streak endings, duplicates, gaps, historical joins and CSV escaping. Integration tests use a fresh PostgreSQL database per test (`sqlx::test`) and cover migrations, sign-in, session expiry, password reset, the login throttle, origin checks, role boundaries, validation, persistence, sharing, corrections, book-title changes, soft deletion, direct-SQL recovery, export contents/exclusion and progress after a new sign-in.
+- Rust unit tests cover aggregate arithmetic, rounding inputs, Oslo midnight, streak endings, duplicates, gaps, historical joins and CSV escaping. Integration tests use a fresh PostgreSQL database per test (`sqlx::test`) and cover migrations, sign-in, session expiry, password reset, the login throttle, origin checks, role boundaries, validation, persistence, sharing, corrections, book-title changes, soft deletion, direct-SQL recovery, export contents/exclusion, the read-only repeatable-read snapshot, credential exclusion and progress after a new sign-in.
 - Frontend tests cover formatting, the stopwatch state machine (including pause exclusion and confirmation), dictionaries, child read-only rendering, the gate and language persistence, adult inline corrections and deletion, book-title correction and export download/error handling. Playwright runs the full serial acceptance flow, including an actual archive download, and the complete path at 360, 768 and 1280 px on an isolated Compose project with synthetic accounts. CI runs the API, web, image, browser and release-checks jobs.
 
 ## Deliberate limits

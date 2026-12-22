@@ -7,6 +7,8 @@ import { ProgressView } from './ProgressView'
 import { ReadingFields } from './ReadingFields'
 import { StopwatchPanel } from './StopwatchPanel'
 
+const EXPORT_URL_LIFETIME_MS = 1000
+
 interface AdultWorkspaceProps {
   copy: Copy
   progress: Progress
@@ -142,9 +144,16 @@ export function AdultWorkspace({
       link.download = 'skill-trail-export.zip'
       link.style.display = 'none'
       document.body.append(link)
-      link.click()
-      link.remove()
-      URL.revokeObjectURL(url)
+      try {
+        link.click()
+      } finally {
+        // Safari may start a blob download after this task. Keep the URL alive
+        // long enough for the browser to read the archive, then release both.
+        window.setTimeout(() => {
+          link.remove()
+          URL.revokeObjectURL(url)
+        }, EXPORT_URL_LIFETIME_MS)
+      }
       setExportNotice(copy.adult.exportStarted)
     } catch (requestError) {
       if (requestError instanceof ApiError && requestError.status === 401) {

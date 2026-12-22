@@ -3,7 +3,7 @@ use std::io::{Cursor, Write};
 use anyhow::{Context, Result};
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde::Serialize;
-use sqlx::FromRow;
+use sqlx::{FromRow, PgPool, Postgres, Transaction};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
@@ -48,6 +48,19 @@ impl From<ReadingRow> for ExportReading {
     }
 }
 
+#[derive(Debug)]
+pub struct ExportSnapshot {
+    pub profile: ExportProfile,
+    pub books: Vec<ExportBook>,
+    pub readings: Vec<ExportReading>,
+}
+
+#[derive(FromRow)]
+struct ProfileRow {
+    display_name: String,
+    language: Option<String>,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ExportDocument<'a> {
@@ -62,7 +75,7 @@ fn csv_text(value: &str) -> String {
     let mut safe = value.to_owned();
     if matches!(
         safe.chars().next(),
-        Some('=' | '+' | '-' | '@' | '\t' | '\r')
+        Some('=' | '+' | '-' | '@' | '\t' | '\r' | '\n')
     ) {
         safe.insert(0, '\'');
     }
@@ -94,6 +107,75 @@ fn readings_csv(readings: &[ExportReading]) -> String {
         ));
     }
     output
+}
+
+/// Start the read-only transaction used for one export and establish its snapshot.
+pub async fn begin_export_snapshot(pool: &PgPool) -> Result<Transaction<'_, Postgres>> {
+    let mut transaction = pool.begin().await.context("start export snapshot")?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        .execute(&mut *transaction)
+        .await
+        .context("set export snapshot isolation")?;
+    // PostgreSQL takes the repeatable-read snapshot at the first query.
+    sqlx::query("SELECT 1")
+        .execute(&mut *transaction)
+        .await
+        .context("establish export snapshot")?;
+    Ok(transaction)
+}
+
+pub async fn read_export_snapshot(
+    transaction: &mut Transaction<'_, Postgres>,
+) -> Result<ExportSnapshot> {
+    let profile = sqlx::query_as::<_, ProfileRow>(
+        "SELECT display_name, language FROM accounts WHERE role = 'child'",
+    )
+    .fetch_optional(&mut **transaction)
+    .await
+    .context("read child profile for export")?
+    .ok_or_else(|| anyhow::anyhow!("child profile is missing"))?;
+    let language = profile
+        .language
+        .as_deref()
+        .and_then(Language::from_db)
+        .ok_or_else(|| anyhow::anyhow!("child profile language is missing"))?;
+    let profile = ExportProfile {
+        display_name: profile.display_name,
+        language,
+    };
+
+    let books = sqlx::query_as::<_, ExportBook>("SELECT id, title FROM books ORDER BY id")
+        .fetch_all(&mut **transaction)
+        .await
+        .context("read books for export")?;
+    let readings = sqlx::query_as::<_, ReadingRow>(
+        "SELECT r.id, r.book_id, b.title AS book_title, r.activity_date, r.pages, r.active_seconds
+         FROM reading_records r
+         JOIN books b ON b.id = r.book_id
+         WHERE r.deleted_at IS NULL
+         ORDER BY r.activity_date, r.id",
+    )
+    .fetch_all(&mut **transaction)
+    .await
+    .context("read readings for export")?
+    .into_iter()
+    .map(ExportReading::from)
+    .collect();
+    Ok(ExportSnapshot {
+        profile,
+        books,
+        readings,
+    })
+}
+
+pub async fn load_export_snapshot(pool: &PgPool) -> Result<ExportSnapshot> {
+    let mut transaction = begin_export_snapshot(pool).await?;
+    let snapshot = read_export_snapshot(&mut transaction).await?;
+    transaction
+        .commit()
+        .await
+        .context("commit export snapshot")?;
+    Ok(snapshot)
 }
 
 pub fn build_archive(
@@ -151,5 +233,6 @@ mod tests {
         assert_eq!(csv_text("@SUM(A1:A2)"), "\"'@SUM(A1:A2)\"");
         assert_eq!(csv_text("\t=1+1"), "\"'\t=1+1\"");
         assert_eq!(csv_text("\r=1+1"), "\"'\r=1+1\"");
+        assert_eq!(csv_text("\n=1+1"), "\"'\n=1+1\"");
     }
 }

@@ -29,7 +29,7 @@ use crate::{
         Language, ProgressResponse, ReadingProgress, ReadingRow, Role, build_progress, oslo_today,
     },
     error::ApiError,
-    export::{ExportBook, ExportProfile, ExportReading, build_archive},
+    export::{build_archive, load_export_snapshot},
     state::AppState,
 };
 
@@ -523,63 +523,24 @@ async fn get_progress(
     Ok(Json(build_progress(today, rows)))
 }
 
-#[derive(FromRow)]
-struct ChildProfileRow {
-    display_name: String,
-    language: Option<String>,
-}
-
 async fn export_data(
     _account: AdultAccount,
     State(state): State<AppState>,
 ) -> Result<Response, ApiError> {
-    let mut transaction = state.pool.begin().await.map_err(database_error)?;
-    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
-        .execute(&mut *transaction)
-        .await
-        .map_err(database_error)?;
-
-    let profile = sqlx::query_as::<_, ChildProfileRow>(
-        "SELECT display_name, language FROM accounts WHERE role = 'child'",
+    let snapshot = load_export_snapshot(&state.pool).await.map_err(|error| {
+        tracing::error!(%error, "load export snapshot");
+        ApiError::internal()
+    })?;
+    let archive = build_archive(
+        state.clock.now(),
+        &snapshot.profile,
+        &snapshot.books,
+        &snapshot.readings,
     )
-    .fetch_optional(&mut *transaction)
-    .await
-    .map_err(database_error)?
-    .ok_or_else(ApiError::internal)?;
-    let language = profile
-        .language
-        .as_deref()
-        .and_then(Language::from_db)
-        .ok_or_else(ApiError::internal)?;
-    let profile = ExportProfile {
-        display_name: profile.display_name,
-        language,
-    };
-
-    let books = sqlx::query_as::<_, ExportBook>("SELECT id, title FROM books ORDER BY id")
-        .fetch_all(&mut *transaction)
-        .await
-        .map_err(database_error)?;
-    let readings = sqlx::query_as::<_, ReadingRow>(
-        "SELECT r.id, r.book_id, b.title AS book_title, r.activity_date, r.pages, r.active_seconds
-         FROM reading_records r
-         JOIN books b ON b.id = r.book_id
-         WHERE r.deleted_at IS NULL
-         ORDER BY r.activity_date, r.id",
-    )
-    .fetch_all(&mut *transaction)
-    .await
-    .map_err(database_error)?
-    .into_iter()
-    .map(ExportReading::from)
-    .collect::<Vec<_>>();
-    transaction.commit().await.map_err(database_error)?;
-
-    let archive =
-        build_archive(state.clock.now(), &profile, &books, &readings).map_err(|error| {
-            tracing::error!(%error, "build export archive");
-            ApiError::internal()
-        })?;
+    .map_err(|error| {
+        tracing::error!(%error, "build export archive");
+        ApiError::internal()
+    })?;
     let mut response = archive.into_response();
     response
         .headers_mut()

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError, api } from './api'
@@ -38,6 +38,7 @@ const originalCreateObjectURL = URL.createObjectURL
 const originalRevokeObjectURL = URL.revokeObjectURL
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   if (originalCreateObjectURL) {
     URL.createObjectURL = originalCreateObjectURL
@@ -108,6 +109,7 @@ describe('correcting a book title', () => {
 
 describe('exporting data', () => {
   it('downloads the returned archive with a predictable filename', async () => {
+    vi.useFakeTimers()
     const archive = new Blob(['PK test'], { type: 'application/zip' })
     const downloadExport = vi.spyOn(api, 'downloadExport').mockResolvedValue(archive)
     const createObjectURL = vi.fn(() => 'blob:export')
@@ -122,14 +124,23 @@ describe('exporting data', () => {
     })
     renderWorkspace()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Download export' }))
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Download export' }))
+    })
 
-    expect(await screen.findByText('Export download started.')).toBeInTheDocument()
+    expect(screen.getByText('Export download started.')).toBeInTheDocument()
     expect(downloadExport).toHaveBeenCalledTimes(1)
     expect(createObjectURL).toHaveBeenCalledWith(archive)
     expect(clicked.anchor).not.toBeNull()
     expect(clicked.anchor?.getAttribute('download')).toBe('skill-trail-export.zip')
     expect(clicked.anchor?.getAttribute('href')).toBe('blob:export')
+    expect(revokeObjectURL).not.toHaveBeenCalled()
+    expect(document.body.querySelector('a[download]')).not.toBeNull()
+
+    await act(async () => {
+      vi.advanceTimersByTime(1000)
+    })
+
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:export')
     expect(document.body.querySelector('a[download]')).toBeNull()
   })
