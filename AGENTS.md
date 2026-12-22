@@ -4,7 +4,7 @@
 
 Skill Trail is a private, family-only web app for recording and visualizing one child's reading and writing progress. It is a record-and-visualize tool, not a practice or teaching app. [docs/PRODUCT.md](docs/PRODUCT.md) is the accepted first-version definition of behaviour, scope, non-goals and open decisions; do not silently settle an open point. Cut the first slice rather than invent details.
 
-At the start of build work, read [RUNBOOK.md](RUNBOOK.md), [docs/PRODUCT.md](docs/PRODUCT.md), [docs/WORKING-AGREEMENT.md](docs/WORKING-AGREEMENT.md) and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). The repository is durable memory; chat is not.
+At the start of build work, read [docs/PRODUCT.md](docs/PRODUCT.md), [docs/WORKING-AGREEMENT.md](docs/WORKING-AGREEMENT.md) and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). For production work, read [docs/OPERATIONS.md](docs/OPERATIONS.md); read [docs/ACCOUNT-OPERATIONS.md](docs/ACCOUNT-OPERATIONS.md) only for account operations. The repository is durable memory; chat is not.
 
 ## Delivery workflow — mandatory
 
@@ -22,7 +22,7 @@ Read [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) before changing anything; it is 
 
 ## Current layout and stack
 
-The first reading loop is implemented, independently reviewed and merged; RUNBOOK §3 is complete after the user accepted the rendered screens on 2026-12-21. RUNBOOK §§4–6 are complete in the approved European regions: the Cloud Run service is reachable at <https://skilltrail.divanchyshyn.com/> with the migrated production database. There are still no family accounts or real child data, and export and deletion safeguards are missing; it is not production-ready. See [docs/OPERATIONS.md](docs/OPERATIONS.md). Current layout:
+The first reading loop is implemented, independently reviewed and merged; the user accepted the rendered screens on 2026-12-21. The Cloud Run service is live in the approved European regions at <https://skilltrail.divanchyshyn.com/> with the migrated production database. There are still no family accounts or real child data, and export and deletion safeguards are missing; it is not production-ready. See [docs/OPERATIONS.md](docs/OPERATIONS.md). Current layout:
 
 ```text
 .agents/skills/          delivery and independent-review skills
@@ -34,11 +34,10 @@ compose.yaml             local Postgres, API and frontend dev server
 Dockerfile               development/check stages and the single release image
 docs/                    product, working agreement, learning notes and later docs
 spikes/cloud-run-neon/   historical spike — evidence, not the app skeleton
-RUNBOOK.md               operator procedures
 AGENTS.md                these project rules
 ```
 
-One Rust service (Axum, Tokio, SQLx, Postgres) serves both the frontend production build and `/api/*`; there is no Worker proxy or separate frontend host by default. During local development Vite runs in the web container and proxies `/api` to the API container. The hosting direction is Cloud Run + Neon. Production hosting must be in Europe and follow RUNBOOK §4; the spike's US regions are not approved for real child data.
+One Rust service (Axum, Tokio, SQLx, Postgres) serves both the frontend production build and `/api/*`; there is no Worker proxy or separate frontend host by default. During local development Vite runs in the web container and proxies `/api` to the API container. Production uses Cloud Run + Neon in Europe as recorded in [docs/OPERATIONS.md](docs/OPERATIONS.md); the historical spike's US regions are not approved for real child data.
 
 ## Code ownership and explanations
 
@@ -57,15 +56,15 @@ One Rust service (Axum, Tokio, SQLx, Postgres) serves both the frontend producti
 - The repository is public. Secrets never enter Git, chat or images, and agents do not get production secrets. Do not read production secrets locally; use disposable test/build credentials and revoke temporary logins. Only placeholder examples may be committed. If a secret leaks, rotate it; deleting a message is not enough.
 - Production uses a different Google account from the spike. Never reuse the spike's account, project, resources, billing identity or credentials; put no account addresses or billing IDs in the repo.
 - Stay independent from learn-and-play: separate repo, data, accounts, cloud resources and credentials. Only the `divanchyshyn.com` domain on Cloudflare is shared.
-- Never add a Windows Application Control exception for Cargo. Run Rust checks and builds in the Linux toolchain container per RUNBOOK §3.3; never disable the security feature.
+- Never add a Windows Application Control exception for Cargo. Run Rust checks and builds in the Linux toolchain container as described in [README.md](README.md#checks); never disable the security feature.
 - Local disk hygiene is part of done on this PC: the checkout is on D:, but Docker Desktop, Playwright and build caches consume C:. Before build-heavy work, record `Get-PSDrive C` and `docker system df`; if C: has less than 10 GB free, tell the user and clean or stop before building, and never start with less than 5 GB free. At handoff, follow [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#local-disk-and-resource-hygiene): stop only stacks this session started, remove only session-owned images, volumes, generated browser downloads and temporary output explicitly, never blanket-prune or delete shared learn-and-play resources, and report measured free space plus whether Docker was left running. Do not silently leave disk growth for the user to discover.
 
 ## Commands
 
-These are the real commands, run from the repository root; [README.md](README.md) has the full startup, migration, account and browser-test detail. Keep this section, the README and RUNBOOK in step when commands change.
+These are the real commands, run from the repository root; [README.md](README.md) has the full startup, migration, account and browser-test detail. Keep this section, the README and the relevant production documentation in step when commands change.
 
 - Start: copy `.env.example` to `.env`, `docker compose up -d --build`, then one-time `docker compose run --rm api skill-trail accounts init` (applies migrations, prompts without echo). Use <http://127.0.0.1:5173/>; health is <http://127.0.0.1:8080/api/health>. Later schema: `docker compose run --rm api skill-trail migrate`. Operator password reset: `docker compose run --rm api skill-trail accounts reset-password adult|child`.
-- Production accounts: use the one-off Cloud Run Job procedure in RUNBOOK §7; the local account commands above are for the local stack only. Never put account passwords in command arguments, environment variables, logs or Git, and never use the serving image as an account-operation endpoint.
+- Production accounts: use the one-off Cloud Run Job procedure in [docs/ACCOUNT-OPERATIONS.md](docs/ACCOUNT-OPERATIONS.md); the local account commands above are for the local stack only. Never put account passwords in command arguments, environment variables, logs or Git, and never use the serving image as an account-operation endpoint.
 - API: `docker compose run --rm --no-deps api cargo fmt --all --check`; `docker compose run --rm --no-deps api cargo clippy --all-targets --all-features --locked -- -D warnings`; `docker compose --profile test run --rm api-test cargo test --locked`.
 - Web: `docker compose run --rm --no-deps web pnpm typecheck`; `... web pnpm lint`; `... web pnpm test`; `... web pnpm build`.
 - Release image: `docker build --target runtime -t skill-trail:local .`.

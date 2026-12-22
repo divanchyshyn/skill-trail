@@ -6,7 +6,7 @@ The first version is for one adult and one child, used in a browser on a phone, 
 
 ## Status
 
-**First reading loop complete; production service live at its custom domain — RUNBOOK §§3–6 completed 2026-12-21.** The local slice now has the private family gate, separate adult and child passwords, books, manual readings, the stopwatch and confirmation step, shared progress with the aggregate time-per-page calculation and reading streak, and the child's saved Bokmål/English choice. It was independently reviewed and merged after the required checks passed; the user accepted the rendered adult and child screens. It is not production-ready: no family accounts have been initialized for production, and export and deletion safeguards do not exist yet.
+**First reading loop complete; production service live at its custom domain.** The local slice now has the private family gate, separate adult and child passwords, books, manual readings, the stopwatch and confirmation step, shared progress with the aggregate time-per-page calculation and reading streak, and the child's saved Bokmål/English choice. It was independently reviewed and merged after the required checks passed; the user accepted the rendered adult and child screens. It is not production-ready: no family accounts have been initialized for production, and export and deletion safeguards do not exist yet. Current production state and procedures are in [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
 Writing records, finished books, milestone recognition, export and deletion are not in this slice. Use only synthetic local data: export and deletion safeguards do not exist yet. The production service is live in the European regions at <https://skilltrail.divanchyshyn.com/> as recorded in [docs/OPERATIONS.md](docs/OPERATIONS.md); no family accounts have been initialized and no real child data is stored.
 
@@ -34,7 +34,7 @@ docker compose run --rm api skill-trail migrate
 
 An operator can reset one account's password with `docker compose run --rm api skill-trail accounts reset-password adult` (or `child`). That also signs out the account's existing sessions. There is no self-service recovery screen.
 
-The local commands above are not the production procedure. For the live Cloud Run service, follow “Run account operations in production” in [RUNBOOK.md](RUNBOOK.md). It runs the same CLI in a one-off Cloud Run Job, supplies credentials through a short-lived mounted Secret Manager file rather than an argument, environment variable or log, and removes the temporary resources. Do not point the local commands at production or add an account-creation HTTP route.
+The local commands above are not the production procedure. For the live Cloud Run service, follow [production account operations](docs/ACCOUNT-OPERATIONS.md). It runs the same CLI in a one-off Cloud Run Job, supplies credentials through a short-lived mounted Secret Manager file rather than an argument, environment variable or log, and removes the temporary resources. Do not point the local commands at production or add an account-creation HTTP route.
 
 ## Checks
 
@@ -52,7 +52,7 @@ All commands below were run from the repository root. Rust runs in Linux, never 
 | Release Docker build | `docker build --target runtime -t skill-trail:local .` |
 | Browser acceptance tests | see below; CI runs them in the `browser` job |
 
-The CI workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs the `api`, `web`, `image` and `browser` jobs on pull requests and on `main`. It uses a throwaway local Postgres service, an isolated local Compose project and no repository or cloud secrets. The active `main` ruleset requires all four checks.
+The CI workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs the `api`, `web`, `image` and `browser` jobs on pull requests and on `main`. It uses a throwaway local Postgres service, an isolated local Compose project and no repository or cloud secrets. The active `main` ruleset requires all four checks. Passing CI does not release a change: the workflow has no cloud identity and does not publish its image. Releases use the separate manual procedure in [docs/OPERATIONS.md](docs/OPERATIONS.md#manual-release).
 
 ### Browser acceptance tests
 
@@ -79,14 +79,14 @@ The passwords in that block are disposable test values, not secrets. The browser
 
 Every change goes through a short-lived feature branch, a pull request and self-review. A PR whose complete diff contains any non-Markdown file gets independent fresh-context review by separate subagents and automatic resolution of findings. A Markdown-only documentation PR skips that review and may be finalized directly after required checks pass; its PR records the docs-only exception. DSH handles the Git/GitHub mechanics and squash-merges at the applicable gate; the user owns product decisions, scope changes and deployment. The repository is public, so no secrets, real child data or unnecessary personal data belong in commits, pull requests, issues or logs.
 
-[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) is the full binding workflow. [AGENTS.md](AGENTS.md) is the short entry point for agents; the workflow is also recorded in [RUNBOOK.md](RUNBOOK.md) §3.4.
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) is the full binding workflow. [AGENTS.md](AGENTS.md) is the short entry point for agents.
 
 ## Project documents
 
-- [RUNBOOK.md](RUNBOOK.md) — the operator procedures and current next steps.
 - [docs/PRODUCT.md](docs/PRODUCT.md) — the accepted first-version product definition: behaviour, rules, scope, non-goals, first slice and open decisions.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — the local slice's data model, access rules, API, calculation rules and stopwatch decisions.
-- [docs/OPERATIONS.md](docs/OPERATIONS.md) — dated production deployment records and verified service state.
+- [docs/OPERATIONS.md](docs/OPERATIONS.md) — current production state, deployment strategy, manual release and rollback procedures, troubleshooting and dated records.
+- [docs/ACCOUNT-OPERATIONS.md](docs/ACCOUNT-OPERATIONS.md) — the sensitive operator procedures for production account setup and password reset.
 - [docs/WORKING-AGREEMENT.md](docs/WORKING-AGREEMENT.md) — working constraints, code ownership, how DSH is used and the optional Rust-familiarity approach.
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — the delivery contract: branches, PRs, independent fresh-context review for non-Markdown changes, the docs-only exception, automatic finding resolution, merge gates and CI.
 - [spikes/cloud-run-neon/RESULTS.md](spikes/cloud-run-neon/RESULTS.md) — what the disposable hosting spike proved, its raw evidence, limitations and cleanup. It used US regions and a different Google account; those are historical and must not be reused for production. Real child data must be hosted in Europe.
