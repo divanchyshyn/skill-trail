@@ -39,6 +39,10 @@ function renderWorkspace(language: Language = 'en') {
   return { onRefresh, onUnauthorized, view, props }
 }
 
+function openPage(name: string) {
+  fireEvent.click(screen.getByRole('link', { name }))
+}
+
 const originalCreateObjectURL = URL.createObjectURL
 const originalRevokeObjectURL = URL.revokeObjectURL
 
@@ -63,6 +67,7 @@ describe('correcting a book title', () => {
       .spyOn(api, 'renameBook')
       .mockResolvedValue({ id: 1, title: 'Måneboka' })
     const { onRefresh } = renderWorkspace()
+    openPage('Books')
     const bookList = screen.getByRole('list', { name: 'Book list' })
 
     fireEvent.click(within(bookList).getByRole('button', { name: 'Edit title' }))
@@ -84,6 +89,7 @@ describe('correcting a book title', () => {
       new ApiError(409, 'book_exists', 'A book with that title already exists.'),
     )
     renderWorkspace()
+    openPage('Books')
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit title' }))
     fireEvent.change(screen.getByLabelText('New book title'), {
@@ -102,6 +108,7 @@ describe('correcting a book title', () => {
   it('rejects an empty title before making a request', () => {
     const renameBook = vi.spyOn(api, 'renameBook')
     renderWorkspace()
+    openPage('Books')
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit title' }))
     fireEvent.change(screen.getByLabelText('New book title'), { target: { value: '   ' } })
@@ -116,6 +123,7 @@ describe('language changes with existing feedback', () => {
   it('shows a book-added notice in the newly selected language', async () => {
     vi.spyOn(api, 'addBook').mockResolvedValue({ id: 2, title: 'Nattboken' })
     const { view, props } = renderWorkspace()
+    openPage('Books')
 
     fireEvent.change(screen.getByLabelText('Book title'), {
       target: { value: 'Nattboken' },
@@ -140,6 +148,7 @@ describe('language changes with existing feedback', () => {
       ),
     )
     renderWorkspace('nb')
+    openPage('Bøker')
 
     fireEvent.change(screen.getByLabelText('Boktittel'), {
       target: { value: 'Gyldig tittel' },
@@ -173,6 +182,7 @@ describe('exporting data', () => {
       clicked.anchor = this
     })
     renderWorkspace()
+    openPage('Settings')
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Download export' }))
@@ -198,6 +208,7 @@ describe('exporting data', () => {
   it('shows export failure and handles an expired session', async () => {
     vi.spyOn(api, 'downloadExport').mockRejectedValueOnce(new Error('offline'))
     const { onUnauthorized } = renderWorkspace()
+    openPage('Settings')
     fireEvent.click(screen.getByRole('button', { name: 'Download export' }))
     expect(await screen.findByText('Could not create the export. Try again.')).toHaveAttribute(
       'role',

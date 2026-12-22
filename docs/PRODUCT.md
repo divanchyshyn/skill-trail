@@ -115,6 +115,12 @@ Streaks are recognized at 7, 14 and 30 days. The exact reward treatment is not y
 
 Skill Trail should look modern, considered and pleasant to use. It is a tool for a learner who does not like very childish things, so the child view must not be infantile: clarity for a beginning reader is not a reason for baby talk, cartoon mascots or toy-like decoration. Take the visual identity from the domain—books, reading, writing, time and visible progress—and make progress feel worth looking at. The child view can be simpler than the adult view, but it should feel like a real product for the child, not a preschool game. This applies to wording, illustration, colour, typography and reward treatments.
 
+### 3.9 Adult workspace
+
+- The adult workspace has five destinations: **Record**, **Progress**, **History**, **Books** and **Settings**. Record is the default and puts the stopwatch first. The language switch and sign-out remain in the global top bar.
+- The stopwatch continues to count while the adult moves between these destinations, and an unfinished confirmation keeps its draft. It is still discarded on reload or close, as in §3.2. Correcting an existing reading and entering a past reading happen in History; the export and the child's display name live in Settings.
+- Large reading histories stay navigable without changing what the totals mean. The all-time summary always covers all active readings. The chart can be filtered by period (all dates, 30 days, 3 months or 1 year) and shows windows of up to 12 readings; History shows up to 20 readings per page. Both expose their current page, and the chart exposes the same detail as readable text for touch and assistive technology.
+
 ## 4. Scope and explicit non-goals
 
 **First-version scope**

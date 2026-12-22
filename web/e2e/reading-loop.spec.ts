@@ -12,8 +12,13 @@ async function signInAdult(page: Page) {
   await page.getByLabel('Voksen').check()
   await page.getByLabel('Passord').fill(ADULT_PASSWORD)
   await page.getByRole('button', { name: 'Logg inn' }).click()
-  await expect(page.getByRole('heading', { name: 'Reading log' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Books' })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Record a reading' }),
+  ).toBeVisible()
+}
+
+async function openPage(page: Page, name: string) {
+  await page.locator('nav.adult-nav').getByRole('link', { name, exact: true }).click()
 }
 
 async function signInChild(page: Page) {
@@ -44,6 +49,8 @@ function shiftDate(isoDate: string, days: number): string {
 }
 
 async function addBook(page: Page, title: string) {
+  await openPage(page, 'Books')
+  await expect(page.getByRole('heading', { level: 1, name: 'Books' })).toBeVisible()
   await page.getByLabel('Book title').fill(title)
   await page.getByRole('button', { name: 'Add book' }).click()
   await expect(page.getByText('Book added.', { exact: true })).toBeVisible()
@@ -53,7 +60,12 @@ async function addManualReading(
   page: Page,
   values: { book: string; date: string; pages: number; minutes: number; seconds: number },
 ) {
+  await openPage(page, 'History')
   const manual = page.getByRole('article', { name: 'Enter a past reading' })
+  if (!(await manual.isVisible())) {
+    await page.getByRole('button', { name: 'Add a past reading' }).click()
+  }
+  await expect(manual).toBeVisible()
   await manual.getByLabel('Book').selectOption({ label: values.book })
   await manual.getByLabel('Date').fill(values.date)
   await manual.getByLabel('Whole pages').fill(String(values.pages))
@@ -76,7 +88,7 @@ async function expectNoHorizontalOverflow(page: Page) {
 async function expectTouchTargets(page: Page) {
   const tooSmall = await page
     .locator(
-      'button:visible, input:not([type="radio"]):not([type="checkbox"]):visible, select:visible, .role-option:visible',
+      'button:visible, input:not([type="radio"]):not([type="checkbox"]):visible, select:visible, .role-option:visible, .adult-nav-link:visible, .range-option:visible, .chart-data summary:visible',
     )
     .evaluateAll((elements) =>
       elements
@@ -103,10 +115,15 @@ test('signed-out access is only a private gate; the adult can add a book', async
   await page.getByLabel('Password').fill(ADULT_PASSWORD)
   await page.getByRole('button', { name: 'Sign in' }).click()
 
-  await expect(page.getByRole('heading', { name: 'Reading log' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Books' })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Record a reading' }),
+  ).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Adult sections' }).getByRole('link')).toHaveCount(5)
+  await expect(page.locator('.stat-card')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'English' })).toBeVisible()
   await addBook(page, 'Månebok')
+  await openPage(page, 'History')
+  await page.getByRole('button', { name: 'Add a past reading' }).click()
   await expect(
     page.getByRole('article', { name: 'Enter a past reading' }).getByLabel('Book'),
   ).toContainText('Månebok')
@@ -116,19 +133,18 @@ test('the adult language choice changes the whole workspace and persists', async
   await signInAdult(page)
   await page.getByRole('button', { name: 'Norsk', exact: true }).click()
 
-  await expect(page.getByRole('heading', { name: 'Leselogg' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Bøker' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Legg til bok' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Registrer en lesing' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Reading log' })).toHaveCount(0)
+  await openPage(page, 'Bøker')
+  await expect(page.getByRole('heading', { level: 1, name: 'Bøker' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Legg til bok' })).toBeVisible()
 
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Leselogg' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Bøker' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Start' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Bøker' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Legg til bok' })).toBeVisible()
 
   await page.getByRole('button', { name: 'English', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Reading log' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Books' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Books' })).toBeVisible()
 })
 
 test('manual readings persist and the summary uses aggregate arithmetic', async ({ page }) => {
@@ -142,6 +158,7 @@ test('manual readings persist and the summary uses aggregate arithmetic', async 
     minutes: 10,
     seconds: 0,
   })
+  await openPage(page, 'Progress')
   await expect(stat(page, 'Time spent reading')).toHaveText('10:00')
   await expect(stat(page, 'Pages read')).toHaveText('1')
   await expect(stat(page, 'Time per page')).toHaveText('10:00')
@@ -154,22 +171,27 @@ test('manual readings persist and the summary uses aggregate arithmetic', async 
     minutes: 8,
     seconds: 0,
   })
+  await openPage(page, 'Progress')
   await expect(stat(page, 'Time spent reading')).toHaveText('18:00')
   await expect(stat(page, 'Pages read')).toHaveText('3')
   await expect(stat(page, 'Time per page')).toHaveText('6:00')
   await expect(stat(page, 'Days in a row')).toHaveText('1 day')
+  await openPage(page, 'History')
   await expect(page.locator('.reading-row')).toHaveCount(2)
   await expect(page.locator('.reading-row').filter({ hasText: '10:00 per page' })).toHaveCount(1)
   await expect(page.locator('.reading-row').filter({ hasText: '4:00 per page' })).toHaveCount(1)
 
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Reading log' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Reading history' })).toBeVisible()
+  await openPage(page, 'Progress')
   await expect(stat(page, 'Time spent reading')).toHaveText('18:00')
+  await openPage(page, 'History')
   const firstReading = page.locator('.reading-row').filter({ hasText: '10:00 per page' })
   await expect(firstReading).toContainText('Månebok')
   await expect(firstReading).toContainText('1 page')
   await expect(firstReading.locator('time')).toHaveAttribute('datetime', today)
 
+  await page.getByRole('button', { name: 'Add a past reading' }).click()
   const manual = page.getByRole('article', { name: 'Enter a past reading' })
   await manual.getByLabel('Date').fill(today)
   await manual.getByLabel('Whole pages').fill('1.5')
@@ -193,6 +215,7 @@ test('a streak counts each day once and historical entries can extend it', async
     minutes: 1,
     seconds: 0,
   })
+  await openPage(page, 'Progress')
   await expect(stat(page, 'Days in a row')).toHaveText('2 days')
 
   await addManualReading(page, {
@@ -202,6 +225,7 @@ test('a streak counts each day once and historical entries can extend it', async
     minutes: 1,
     seconds: 0,
   })
+  await openPage(page, 'Progress')
   await expect(stat(page, 'Days in a row')).toHaveText('3 days')
   await expect(stat(page, 'Time spent reading')).toHaveText('20:00')
   await expect(stat(page, 'Pages read')).toHaveText('5')
@@ -214,10 +238,16 @@ test('the stopwatch excludes pause time and saves exactly the confirmed edits', 
   await signInAdult(page)
   const today = await todayFromServer(page)
   await addBook(page, 'Nattboken')
+  await openPage(page, 'Record')
   const stopwatch = page.getByRole('article', { name: 'Use the stopwatch' })
 
   await stopwatch.getByRole('button', { name: 'Start' }).click()
   await page.waitForTimeout(500)
+  await openPage(page, 'Progress')
+  await expect(page.getByText('Stopwatch running')).toBeVisible()
+  await page.waitForTimeout(500)
+  await page.getByRole('link', { name: 'Return to stopwatch' }).click()
+  await expect(stopwatch.getByRole('button', { name: 'Stop' })).toBeVisible()
   const dialogPromise = page.waitForEvent('dialog').then(async (dialog) => {
     const type = dialog.type()
     const message = dialog.message()
@@ -228,7 +258,7 @@ test('the stopwatch excludes pause time and saves exactly the confirmed edits', 
   const dialog = await dialogPromise
   expect(dialog.type).toBe('confirm')
   expect(dialog.message).toContain('stopwatch')
-  await expect(page.getByRole('heading', { name: 'Reading log' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Record a reading' })).toBeVisible()
   await expect(stopwatch.getByRole('button', { name: 'Stop' })).toBeVisible()
   await page.waitForTimeout(600)
   await stopwatch.getByRole('button', { name: 'Stop' }).click()
@@ -238,8 +268,11 @@ test('the stopwatch excludes pause time and saves exactly the confirmed edits', 
   await page.getByRole('button', { name: 'Cancel' }).click()
   await expect(page.getByRole('heading', { name: 'Use the stopwatch' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Use the stopwatch' })).toBeFocused()
-  await expect(page.locator('.reading-row')).toHaveCount(4)
+  await openPage(page, 'Progress')
   await expect(stat(page, 'Time spent reading')).toHaveText('20:00')
+  await openPage(page, 'History')
+  await expect(page.locator('.reading-row')).toHaveCount(4)
+  await openPage(page, 'Record')
 
   await stopwatch.getByRole('button', { name: 'Start' }).click()
   await page.waitForTimeout(1_100)
@@ -271,9 +304,11 @@ test('the stopwatch excludes pause time and saves exactly the confirmed edits', 
 
   await expect(page.getByText('Reading saved.', { exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Use the stopwatch' })).toBeFocused()
+  await openPage(page, 'Progress')
   await expect(stat(page, 'Time spent reading')).toHaveText('24:05')
   await expect(stat(page, 'Pages read')).toHaveText('6')
   await expect(stat(page, 'Time per page')).toHaveText('4:01')
+  await openPage(page, 'History')
   await expect(page.locator('.reading-row')).toHaveCount(5)
   const stopwatchReading = page.locator('.reading-row').filter({ hasText: '4:05 per page' })
   await expect(stopwatchReading).toHaveCount(1)
@@ -284,11 +319,13 @@ test('the stopwatch excludes pause time and saves exactly the confirmed edits', 
   )
 
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Reading log' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Reading history' })).toBeVisible()
+  await expect(page.locator('.reading-row')).toHaveCount(5)
+  await openPage(page, 'Progress')
   await expect(stat(page, 'Time spent reading')).toHaveText('24:05')
   await expect(stat(page, 'Pages read')).toHaveText('6')
-  await expect(page.locator('.reading-row')).toHaveCount(5)
 
+  await openPage(page, 'Record')
   await stopwatch.getByRole('button', { name: 'Start' }).click()
   await page.waitForTimeout(300)
   const acceptedDialog = page.waitForEvent('dialog').then(async (dialog) => {
@@ -301,7 +338,9 @@ test('the stopwatch excludes pause time and saves exactly the confirmed edits', 
   await expect(page.getByRole('heading', { name: 'Hvem vil inn?' })).toBeVisible()
 
   await signInAdult(page)
+  await openPage(page, 'History')
   await expect(page.locator('.reading-row')).toHaveCount(5)
+  await openPage(page, 'Progress')
   await expect(stat(page, 'Time spent reading')).toHaveText('24:05')
 })
 
@@ -365,6 +404,10 @@ test('the complete path works at phone, tablet and desktop widths', async ({ pag
       seconds: 0,
     })
     await expect(page.locator('.reading-row').filter({ hasText: title })).toHaveCount(1)
+    await expectNoHorizontalOverflow(page)
+    await expectTouchTargets(page)
+    await openPage(page, 'Progress')
+    await expect(page.getByRole('heading', { level: 1, name: 'Reading progress' })).toBeVisible()
     await expectNoHorizontalOverflow(page)
     await expectTouchTargets(page)
     const chartLabelHeights = await page
@@ -474,6 +517,8 @@ test('the adult can download the export archive and the child cannot export', as
 }) => {
   await page.setViewportSize({ width: 360, height: 900 })
   await signInAdult(page)
+  await openPage(page, 'Settings')
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
   await expectNoHorizontalOverflow(page)
   await expectTouchTargets(page)
 
@@ -502,6 +547,7 @@ test('the adult can change the child display name and the child sees it after si
 }) => {
   await page.setViewportSize({ width: 360, height: 900 })
   await signInAdult(page)
+  await openPage(page, 'Settings')
   const profile = page.locator('.child-profile-panel')
   const nameInput = profile.getByLabel('Display name')
   const sixtyEmoji = '🙂'.repeat(60)
@@ -528,7 +574,7 @@ test('the adult can change the child display name and the child sees it after si
   await expectTouchTargets(page)
 
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Reading log' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
   await expect(page.locator('.child-profile-panel').getByLabel('Display name')).toHaveValue('Lise')
 
   await page.getByRole('button', { name: 'Sign out' }).click()
@@ -540,4 +586,58 @@ test('the adult can change the child display name and the child sees it after si
   await expect(
     page.getByRole('button', { name: /^(Save name|Lagre navn|Edit title|Endre tittel)$/ }),
   ).toHaveCount(0)
+})
+
+test('the chart and History stay navigable with many readings', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 900 })
+  await signInAdult(page)
+  const today = await todayFromServer(page)
+  const bookId = await page.evaluate(async () => {
+    const response = await fetch('/api/books')
+    const books = (await response.json()) as Array<{ id: number }>
+    return books[0].id
+  })
+  const seeded = Array.from({ length: 26 }, (_, index) => ({
+    bookId,
+    activityDate: shiftDate(today, -index),
+    pages: 1,
+    activeSeconds: 60,
+  }))
+  await page.evaluate(async (readings) => {
+    for (const reading of readings) {
+      const response = await fetch('/api/readings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(reading),
+      })
+      if (!response.ok) throw new Error(`Could not seed a reading: ${response.status}`)
+    }
+  }, seeded)
+
+  await page.reload()
+  await openPage(page, 'Progress')
+  await expect(page.locator('.chart-point')).toHaveCount(12)
+  await expect(page.locator('.pager-status')).toContainText('Page 1 of')
+  await expectNoHorizontalOverflow(page)
+  await expectTouchTargets(page)
+  await page.getByRole('button', { name: 'Older', exact: true }).click()
+  await expect(page.locator('.pager-status')).not.toContainText('Page 1 of')
+  await expect(page.locator('.chart-point')).toHaveCount(12)
+  await page.getByRole('button', { name: '30 days', exact: true }).click()
+  await expect(page.getByRole('button', { name: '30 days', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(page.locator('.pager-status')).toContainText('Page 1 of')
+  await expect(page.locator('.reading-row')).toHaveCount(0)
+
+  await openPage(page, 'History')
+  await expect(page.locator('.chart-point')).toHaveCount(0)
+  await expect(page.locator('.reading-row')).toHaveCount(20)
+  await expect(page.locator('.pager-status')).toContainText('Page 1 of')
+  await expectNoHorizontalOverflow(page)
+  await expectTouchTargets(page)
+  await page.getByRole('button', { name: 'Older', exact: true }).click()
+  await expect(page.locator('.pager-status')).not.toContainText('Page 1 of')
+  expect(await page.locator('.reading-row').count()).toBeLessThanOrEqual(20)
 })

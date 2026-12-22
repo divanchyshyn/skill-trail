@@ -1,30 +1,16 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
-import { ApiError, api } from '../api'
+import { adultPageFromHash, adultPageHash, type AdultPage } from '../adultPages'
+import { api } from '../api'
 import type { Copy } from '../i18n'
+import type { ChartRange } from '../readingHistory'
 import type { Book, Language, NewReading, Progress } from '../types'
-import { ChildProfilePanel } from './ChildProfilePanel'
-import { ProgressView } from './ProgressView'
-import { ReadingFields } from './ReadingFields'
+import { AdultNav } from './AdultNav'
+import { BooksPage } from './BooksPage'
+import { HistoryPage } from './HistoryPage'
+import { ProgressPage } from './ProgressPage'
+import { SettingsPage } from './SettingsPage'
 import { StopwatchPanel } from './StopwatchPanel'
-
-const EXPORT_URL_LIFETIME_MS = 1000
-
-type BookError =
-  | 'bookTitleRequired'
-  | 'bookTitleInvalid'
-  | 'bookExists'
-  | 'bookSaveFailed'
-  | 'bookRenameFailed'
-type BookNotice = 'bookAdded' | 'bookTitleUpdated'
-type BookTitleProblem = 'bookTitleRequired' | 'bookTitleInvalid' | null
-
-function bookTitleProblem(title: string): BookTitleProblem {
-  const length = Array.from(title).length
-  if (length === 0) return 'bookTitleRequired'
-  if (length > 200 || /\p{Cc}/u.test(title)) return 'bookTitleInvalid'
-  return null
-}
 
 interface AdultWorkspaceProps {
   copy: Copy
@@ -47,353 +33,134 @@ export function AdultWorkspace({
   onUnauthorized,
   onStopwatchActiveChange,
 }: AdultWorkspaceProps) {
-  const [title, setTitle] = useState('')
-  const [bookError, setBookError] = useState<BookError | null>(null)
-  const [bookNotice, setBookNotice] = useState<BookNotice | null>(null)
-  const [savingBook, setSavingBook] = useState(false)
-  const [editingBookId, setEditingBookId] = useState<number | null>(null)
-  const [editBookTitle, setEditBookTitle] = useState('')
-  const [bookRenameError, setBookRenameError] = useState<BookError | null>(null)
-  const [bookRenameNotice, setBookRenameNotice] = useState<BookNotice | null>(null)
-  const [savingBookId, setSavingBookId] = useState<number | null>(null)
-  const [exporting, setExporting] = useState(false)
-  const [exportError, setExportError] = useState(false)
-  const [exportNotice, setExportNotice] = useState(false)
+  const [page, setPage] = useState<AdultPage>(() =>
+    adultPageFromHash(window.location.hash),
+  )
+  const [historyPage, setHistoryPage] = useState(0)
+  const [chartRange, setChartRange] = useState<ChartRange>('all')
+  const [chartPage, setChartPage] = useState(0)
+  const [historyAddOpen, setHistoryAddOpen] = useState(false)
+  const firstPage = useRef(true)
+
+  useEffect(() => {
+    const syncFromLocation = () => setPage(adultPageFromHash(window.location.hash))
+    window.addEventListener('hashchange', syncFromLocation)
+    window.addEventListener('popstate', syncFromLocation)
+    return () => {
+      window.removeEventListener('hashchange', syncFromLocation)
+      window.removeEventListener('popstate', syncFromLocation)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (firstPage.current) {
+      firstPage.current = false
+      return
+    }
+    document.getElementById(`adult-${page}-title`)?.focus()
+    window.scrollTo(0, 0)
+  }, [page])
+
+  function navigate(next: AdultPage) {
+    if (next === page) return
+    const hash = adultPageHash(next)
+    if (window.location.hash !== hash) {
+      window.history.pushState(null, '', hash)
+    }
+    setPage(next)
+  }
 
   async function saveReading(reading: NewReading) {
     await api.addReading(reading)
+    setHistoryPage(0)
+    setChartPage(0)
     await onRefresh()
   }
 
-  async function handleAddBook(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (savingBook) return
-    const trimmed = title.trim()
-    const titleProblem = bookTitleProblem(trimmed)
-    if (titleProblem) {
-      setBookError(titleProblem)
-      setBookNotice(null)
-      return
-    }
-    setSavingBook(true)
-    setBookError(null)
-    setBookNotice(null)
-    try {
-      await api.addBook(trimmed)
-      setTitle('')
-      setBookNotice('bookAdded')
-      await onRefresh()
-    } catch (requestError) {
-      if (requestError instanceof ApiError && requestError.status === 401) {
-        onUnauthorized()
-        return
-      }
-      if (requestError instanceof ApiError && requestError.code === 'book_exists') {
-        setBookError('bookExists')
-      } else if (
-        requestError instanceof ApiError &&
-        requestError.code === 'validation_error'
-      ) {
-        setBookError('bookTitleInvalid')
-      } else {
-        setBookError('bookSaveFailed')
-      }
-    } finally {
-      setSavingBook(false)
-    }
-  }
-
-  function beginBookEdit(book: Book) {
-    setEditingBookId(book.id)
-    setEditBookTitle(book.title)
-    setBookRenameError(null)
-    setBookRenameNotice(null)
-  }
-
-  async function handleRenameBook(
-    event: FormEvent<HTMLFormElement>,
-    bookId: number,
-  ) {
-    event.preventDefault()
-    if (savingBookId !== null) return
-    const trimmed = editBookTitle.trim()
-    const titleProblem = bookTitleProblem(trimmed)
-    if (titleProblem) {
-      setBookRenameError(titleProblem)
-      setBookRenameNotice(null)
-      return
-    }
-    setSavingBookId(bookId)
-    setBookRenameError(null)
-    setBookRenameNotice(null)
-    try {
-      await api.renameBook(bookId, trimmed)
-      setEditingBookId(null)
-      setEditBookTitle('')
-      setBookRenameNotice('bookTitleUpdated')
-      await onRefresh()
-    } catch (requestError) {
-      if (requestError instanceof ApiError && requestError.status === 401) {
-        onUnauthorized()
-        return
-      }
-      if (requestError instanceof ApiError && requestError.code === 'book_exists') {
-        setBookRenameError('bookExists')
-      } else if (
-        requestError instanceof ApiError &&
-        requestError.code === 'validation_error'
-      ) {
-        setBookRenameError('bookTitleInvalid')
-      } else {
-        setBookRenameError('bookRenameFailed')
-      }
-    } finally {
-      setSavingBookId(null)
-    }
-  }
-
-  async function handleExport() {
-    if (exporting) return
-    setExporting(true)
-    setExportError(false)
-    setExportNotice(false)
-    try {
-      const archive = await api.downloadExport()
-      const url = URL.createObjectURL(archive)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = 'skill-trail-export.zip'
-      link.style.display = 'none'
-      document.body.append(link)
-      try {
-        link.click()
-      } finally {
-        // Safari may start a blob download after this task. Keep the URL alive
-        // long enough for the browser to read the archive, then release both.
-        window.setTimeout(() => {
-          link.remove()
-          URL.revokeObjectURL(url)
-        }, EXPORT_URL_LIFETIME_MS)
-      }
-      setExportNotice(true)
-    } catch (requestError) {
-      if (requestError instanceof ApiError && requestError.status === 401) {
-        onUnauthorized()
-        return
-      }
-      setExportError(true)
-    } finally {
-      setExporting(false)
-    }
+  function changeRange(next: ChartRange) {
+    setChartRange(next)
+    setChartPage(0)
   }
 
   return (
-    <>
-      <header className="page-heading">
-        <p className="eyebrow">{copy.adult.eyebrow}</p>
-        <h1>{copy.adult.title}</h1>
-        <p className="lede">{copy.adult.intro}</p>
-      </header>
-
-      <ProgressView
-        progress={progress}
-        language={language}
-        copy={copy}
-        variant="adult"
-        editing={{
-          books,
-          today,
-          updateReading: async (id, reading) => {
-            await api.updateReading(id, reading)
-          },
-          deleteReading: async (id) => {
-            await api.deleteReading(id)
-          },
-          refresh: onRefresh,
-          onUnauthorized,
-        }}
-      />
-
-      <section className="panel books-panel" aria-labelledby="books-title">
-        <div className="section-heading">
-          <h2 id="books-title">{copy.adult.booksTitle}</h2>
+    <div className="adult-layout">
+      <AdultNav page={page} copy={copy} onNavigate={navigate} />
+      <div className="adult-content">
+        <div hidden={page !== 'record'}>
+          <header className="page-heading adult-page-heading">
+            <h1 id="adult-record-title" tabIndex={-1}>
+              {copy.adult.readingTitle}
+            </h1>
+            <p className="lede">{copy.adult.recordIntro}</p>
+          </header>
         </div>
-        <form className="book-form" onSubmit={handleAddBook} noValidate>
-          <div className="field book-title-field">
-            <label htmlFor="book-title">{copy.adult.bookTitleLabel}</label>
-            <input
-              id="book-title"
-              type="text"
-              autoComplete="off"
-              maxLength={200}
-              placeholder={copy.adult.bookTitlePlaceholder}
-              value={title}
-              onChange={(event) => {
-                setTitle(event.target.value)
-                setBookError(null)
-                setBookNotice(null)
-              }}
-            />
-          </div>
+
+        <StopwatchPanel
+          compact={page !== 'record'}
+          copy={copy}
+          books={books}
+          today={today}
+          onOpen={() => navigate('record')}
+          onSubmit={saveReading}
+          onUnauthorized={onUnauthorized}
+          onActiveChange={onStopwatchActiveChange}
+        />
+
+        <div className="record-secondary" hidden={page !== 'record'}>
           <button
-            className="button button-secondary"
-            type="submit"
-            disabled={savingBook}
+            className="text-button"
+            type="button"
+            onClick={() => {
+              setHistoryAddOpen(true)
+              navigate('history')
+            }}
           >
-            {savingBook ? copy.adult.saving : copy.adult.addBook}
+            {copy.adult.pastReadingLink}
           </button>
-        </form>
-        {bookError && (
-          <p className="form-error" role="alert">
-            {copy.adult[bookError]}
-          </p>
-        )}
-        {bookNotice && (
-          <p className="form-success" role="status">
-            {copy.adult[bookNotice]}
-          </p>
-        )}
-        {books.length > 0 && (
-          <div className="book-list-region">
-            <ul className="book-list" aria-label={copy.adult.bookListLabel}>
-              {books.map((book) =>
-                editingBookId === book.id ? (
-                  <li key={book.id} className="book-row book-row-editing">
-                    <form
-                      className="book-rename-form"
-                      onSubmit={(event) => handleRenameBook(event, book.id)}
-                      noValidate
-                    >
-                      <div className="field">
-                        <label htmlFor={`book-rename-${book.id}`}>
-                          {copy.adult.newBookTitleLabel}
-                        </label>
-                        <input
-                          id={`book-rename-${book.id}`}
-                          type="text"
-                          autoComplete="off"
-                          autoFocus
-                          maxLength={200}
-                          value={editBookTitle}
-                          disabled={savingBookId !== null}
-                          onChange={(event) => {
-                            setEditBookTitle(event.target.value)
-                            setBookRenameError(null)
-                          }}
-                        />
-                      </div>
-                      <div className="form-actions">
-                        <button
-                          className="button button-primary button-small"
-                          type="submit"
-                          disabled={savingBookId !== null}
-                        >
-                          {savingBookId === book.id
-                            ? copy.adult.saving
-                            : copy.adult.saveBookTitle}
-                        </button>
-                        <button
-                          className="button button-secondary button-small"
-                          type="button"
-                          onClick={() => {
-                            setEditingBookId(null)
-                            setBookRenameError(null)
-                          }}
-                          disabled={savingBookId !== null}
-                        >
-                          {copy.adult.cancel}
-                        </button>
-                      </div>
-                    </form>
-                  </li>
-                ) : (
-                  <li key={book.id} className="book-row">
-                    <span className="book-name">{book.title}</span>
-                    <button
-                      className="button button-secondary button-small"
-                      type="button"
-                      onClick={() => beginBookEdit(book)}
-                      disabled={savingBookId !== null || savingBook}
-                    >
-                      {copy.adult.editBookTitle}
-                    </button>
-                  </li>
-                ),
-              )}
-            </ul>
-            {bookRenameError && (
-              <p className="form-error" role="alert">
-                {copy.adult[bookRenameError]}
-              </p>
-            )}
-            {bookRenameNotice && (
-              <p className="form-success" role="status">
-                {copy.adult[bookRenameNotice]}
-              </p>
-            )}
-          </div>
-        )}
-      </section>
-
-      <section className="record-section" aria-labelledby="record-title">
-        <div className="section-heading">
-          <h2 id="record-title">{copy.adult.readingTitle}</h2>
         </div>
-        <div className="entry-grid">
-          <article className="entry-card" aria-labelledby="manual-title">
-            <h3 id="manual-title">{copy.adult.manualTitle}</h3>
-            <p className="form-note">{copy.adult.manualIntro}</p>
-            <ReadingFields
-              uid="manual"
-              copy={copy}
-              books={books}
-              today={today}
-              initialSeconds={0}
-              submitLabel={copy.adult.saveReading}
-              onSubmit={saveReading}
-              onUnauthorized={onUnauthorized}
-            />
-          </article>
 
-          <StopwatchPanel
+        {page === 'progress' && (
+          <ProgressPage
+            progress={progress}
+            language={language}
             copy={copy}
+            range={chartRange}
+            page={chartPage}
+            onRangeChange={changeRange}
+            onPageChange={setChartPage}
+          />
+        )}
+
+        {page === 'history' && (
+          <HistoryPage
+            readings={progress.readings}
             books={books}
             today={today}
-            onSubmit={saveReading}
+            copy={copy}
+            language={language}
+            page={historyPage}
+            onPageChange={setHistoryPage}
+            addOpen={historyAddOpen}
+            onAddOpenChange={setHistoryAddOpen}
+            onAddReading={saveReading}
+            onRefresh={onRefresh}
             onUnauthorized={onUnauthorized}
-            onActiveChange={onStopwatchActiveChange}
           />
-        </div>
-      </section>
-
-      <section className="panel export-panel" aria-labelledby="export-title">
-        <div className="section-heading">
-          <h2 id="export-title">{copy.adult.exportTitle}</h2>
-        </div>
-        <p className="form-note">{copy.adult.exportIntro}</p>
-        <div className="export-actions">
-          <button
-            className="button button-secondary"
-            type="button"
-            onClick={() => void handleExport()}
-            disabled={exporting}
-          >
-            {exporting ? copy.adult.exporting : copy.adult.downloadExport}
-          </button>
-        </div>
-        {exportError && (
-          <p className="form-error" role="alert">
-            {copy.adult.exportFailed}
-          </p>
         )}
-        {exportNotice && (
-          <p className="form-success" role="status">
-            {copy.adult.exportStarted}
-          </p>
-        )}
-      </section>
 
-      <ChildProfilePanel copy={copy} onUnauthorized={onUnauthorized} />
-    </>
+        {page === 'books' && (
+          <BooksPage
+            copy={copy}
+            books={books}
+            onRefresh={onRefresh}
+            onUnauthorized={onUnauthorized}
+          />
+        )}
+
+        {page === 'settings' && (
+          <SettingsPage copy={copy} onUnauthorized={onUnauthorized} />
+        )}
+      </div>
+    </div>
   )
 }

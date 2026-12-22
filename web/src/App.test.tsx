@@ -148,17 +148,18 @@ describe('Skill Trail application', () => {
 
     render(<App />)
 
-    expect(await screen.findByRole('heading', { name: 'Reading log' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Books' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Add book' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Record a reading' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Books' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Use the stopwatch' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'English' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled()
 
     fireEvent.click(screen.getByRole('button', { name: 'Norsk' }))
 
-    expect(await screen.findByRole('heading', { name: 'Leselogg' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Bøker' })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Reading log' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Registrer en lesing' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Bruk stoppeklokke' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Bøker' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Record a reading' })).not.toBeInTheDocument()
     await waitFor(() => expect(document.documentElement.lang).toBe('nb'))
     const patchCall = fetchMock.mock.calls.find(
       ([url, init]) => String(url) === '/api/me/language' && init?.method === 'PATCH',
@@ -171,11 +172,11 @@ describe('Skill Trail application', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Kunne ikke lagre språkvalget. Prøv igjen.',
     )
-    expect(screen.getByRole('heading', { name: 'Leselogg' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Registrer en lesing' })).toBeInTheDocument()
 
     failLanguage = false
     fireEvent.click(screen.getByRole('button', { name: 'English' }))
-    expect(await screen.findByRole('heading', { name: 'Reading log' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Record a reading' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
     expect(await screen.findByRole('heading', { name: 'Hvem vil inn?' })).toBeInTheDocument()
   })
@@ -215,7 +216,7 @@ describe('Skill Trail application', () => {
     await act(async () => {
       for (let turn = 0; turn < 8; turn += 1) await Promise.resolve()
     })
-    expect(screen.getByRole('heading', { name: 'Reading log' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Record a reading' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Start' }))
     expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
@@ -226,7 +227,7 @@ describe('Skill Trail application', () => {
       for (let turn = 0; turn < 8; turn += 1) await Promise.resolve()
     })
 
-    expect(screen.getByRole('heading', { name: 'Reading log' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Record a reading' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
     expect(screen.getByRole('alert')).toHaveTextContent('Could not load Skill Trail')
   })

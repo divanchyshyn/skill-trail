@@ -14,6 +14,7 @@ interface AppFrameProps {
   onSignOut: () => void
   signingOut: boolean
   logoutError: boolean
+  variant?: 'adult' | 'child'
   children: ReactNode
 }
 
@@ -26,10 +27,11 @@ export function AppFrame({
   onSignOut,
   signingOut,
   logoutError,
+  variant = 'child',
   children,
 }: AppFrameProps) {
   return (
-    <div className="app-shell">
+    <div className={variant === 'adult' ? 'app-shell adult-shell' : 'app-shell'}>
       <a className="skip-link" href="#main">
         {copy.common.skipToContent}
       </a>

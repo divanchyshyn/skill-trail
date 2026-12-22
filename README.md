@@ -10,6 +10,8 @@ The first version is for one adult and one child, used in a browser on a phone, 
 
 The adult can correct book titles and readings, soft-delete a reading so it no longer appears in progress or totals, export the active data as one ZIP archive containing CSV files and a complete JSON copy, change the child's display name in the Child profile panel, and save English or Norwegian as their own interface language. Soft-deleted readings remain in the database for direct recovery and are omitted from the export; the previous display name is overwritten. Writing records, finished books and milestone recognition are not in this slice. The live release contains these safeguards. No family accounts have been initialized and no real child data is stored; account creation and real data use remain separate operator actions, not deployment tests. The production service is live in the European regions at <https://skilltrail.divanchyshyn.com/> as recorded in [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
+The adult workspace is split into Record, Progress, History, Books and Settings. Record leads with the stopwatch; History holds corrections and past-reading entry; Settings holds export and the child's name. The stopwatch survives section changes in the open page, and the chart and History page large histories. The child view and sign-in gate remain unchanged for now.
+
 ## Run it locally
 
 Prerequisites: Docker Desktop with Linux containers, Docker Compose, and PowerShell. Run these commands from the repository root.

@@ -1,10 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { ApiError } from './api'
-import { ProgressView, type ReadingEditing } from './components/ProgressView'
+import { ApiError, api } from './api'
+import { HistoryPage } from './components/HistoryPage'
+import { ProgressView } from './components/ProgressView'
 import { copyFor } from './i18n'
-import type { Progress } from './types'
+import type { Progress, Reading } from './types'
 
 const progress: Progress = {
   today: '2026-12-21',
@@ -36,40 +37,28 @@ const progress: Progress = {
   ],
 }
 
-function editing(overrides: Partial<ReadingEditing> = {}): ReadingEditing {
-  return {
+function renderHistory(readings: Reading[] = progress.readings) {
+  const onRefresh = vi.fn(async () => undefined)
+  const props = {
+    readings,
     books: [{ id: 1, title: 'Månebok' }],
     today: '2026-12-21',
-    updateReading: vi.fn(async () => undefined),
-    deleteReading: vi.fn(async () => undefined),
-    refresh: vi.fn(async () => undefined),
+    copy: copyFor('en'),
+    language: 'en' as const,
+    page: 0,
+    onPageChange: vi.fn(),
+    addOpen: false,
+    onAddOpenChange: vi.fn(),
+    onAddReading: vi.fn(async () => undefined),
+    onRefresh,
     onUnauthorized: vi.fn(),
-    ...overrides,
   }
-}
-
-function renderAdult(actions = editing()) {
-  const view = render(
-    <ProgressView
-      progress={progress}
-      language="en"
-      copy={copyFor('en')}
-      variant="adult"
-      editing={actions}
-    />,
-  )
+  const view = render(<HistoryPage {...props} />)
   return {
-    actions,
-    rerender: (nextProgress: Progress) =>
-      view.rerender(
-        <ProgressView
-          progress={nextProgress}
-          language="en"
-          copy={copyFor('en')}
-          variant="adult"
-          editing={actions}
-        />,
-      ),
+    props,
+    onRefresh,
+    rerender: (nextReadings: Reading[]) =>
+      view.rerender(<HistoryPage {...props} readings={nextReadings} />),
   }
 }
 
@@ -79,7 +68,10 @@ afterEach(() => {
 
 describe('editing recorded readings', () => {
   it('prefills an adult edit and saves exactly the changed fields', async () => {
-    const { actions } = renderAdult()
+    const updateReading = vi
+      .spyOn(api, 'updateReading')
+      .mockResolvedValue(progress.readings[1])
+    const { onRefresh } = renderHistory()
     const latest = screen.getAllByRole('listitem')[0]
 
     fireEvent.click(within(latest).getByRole('button', { name: 'Edit' }))
@@ -95,35 +87,36 @@ describe('editing recorded readings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
     await waitFor(() =>
-      expect(actions.updateReading).toHaveBeenCalledWith(2, {
+      expect(updateReading).toHaveBeenCalledWith(2, {
         bookId: 1,
         activityDate: '2026-12-21',
         pages: 3,
         activeSeconds: 480,
       }),
     )
-    expect(actions.refresh).toHaveBeenCalledTimes(1)
+    expect(onRefresh).toHaveBeenCalledTimes(1)
     expect(await screen.findByText('Reading updated.')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Edit reading' })).not.toBeInTheDocument()
   })
 
   it('refreshes and closes the editor when the reading no longer exists', async () => {
-    const updateReading = vi.fn(async () => {
-      throw new ApiError(404, 'reading_not_found', 'That reading was not found.')
-    })
-    const { actions } = renderAdult(editing({ updateReading }))
+    vi.spyOn(api, 'updateReading').mockRejectedValue(
+      new ApiError(404, 'reading_not_found', 'That reading was not found.'),
+    )
+    const { onRefresh } = renderHistory()
     fireEvent.click(within(screen.getAllByRole('listitem')[0]).getByRole('button', { name: 'Edit' }))
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
     expect(
       await screen.findByText('That reading is no longer available. The list has been refreshed.'),
     ).toHaveAttribute('role', 'alert')
-    expect(actions.refresh).toHaveBeenCalledTimes(1)
+    expect(onRefresh).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('heading', { name: 'Edit reading' })).not.toBeInTheDocument()
   })
 
-  it('asks before deleting and keeps the reading when the confirmation is cancelled', async () => {
-    const { actions } = renderAdult()
+  it('asks before deleting and keeps the reading when the confirmation is cancelled', () => {
+    const deleteReading = vi.spyOn(api, 'deleteReading')
+    renderHistory()
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     const latest = screen.getAllByRole('listitem')[0]
 
@@ -132,19 +125,18 @@ describe('editing recorded readings', () => {
     expect(confirm).toHaveBeenCalledWith(
       'Delete this reading? It will disappear from progress and totals. A database administrator can restore it.',
     )
-    expect(actions.deleteReading).not.toHaveBeenCalled()
-    expect(actions.refresh).not.toHaveBeenCalled()
+    expect(deleteReading).not.toHaveBeenCalled()
   })
 
   it('deletes after confirmation, refreshes, and reports a failure', async () => {
-    const deleteReading = vi.fn(async () => undefined)
-    const { actions } = renderAdult(editing({ deleteReading }))
+    const deleteReading = vi.spyOn(api, 'deleteReading').mockResolvedValue(undefined)
+    const { onRefresh } = renderHistory()
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     const latest = screen.getAllByRole('listitem')[0]
 
     fireEvent.click(within(latest).getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(deleteReading).toHaveBeenCalledWith(2))
-    expect(actions.refresh).toHaveBeenCalledTimes(1)
+    expect(onRefresh).toHaveBeenCalledTimes(1)
     expect(await screen.findByText('Reading deleted.')).toBeInTheDocument()
 
     deleteReading.mockRejectedValueOnce(new Error('offline'))
@@ -161,7 +153,6 @@ describe('editing recorded readings', () => {
         progress={progress}
         language="nb"
         copy={copyFor('nb')}
-        variant="child"
       />,
     )
 
@@ -170,11 +161,11 @@ describe('editing recorded readings', () => {
   })
 
   it('does not leave the remaining rows locked when the edited reading disappears', () => {
-    const { rerender } = renderAdult()
+    const { rerender } = renderHistory()
     fireEvent.click(within(screen.getAllByRole('listitem')[0]).getByRole('button', { name: 'Edit' }))
     expect(screen.getByRole('heading', { name: 'Edit reading' })).toBeInTheDocument()
 
-    rerender({ ...progress, readings: [progress.readings[0]] })
+    rerender([progress.readings[0]])
 
     expect(screen.queryByRole('heading', { name: 'Edit reading' })).not.toBeInTheDocument()
     const remainingEdit = screen.getByRole('button', { name: 'Edit' })

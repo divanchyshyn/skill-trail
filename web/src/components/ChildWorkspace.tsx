@@ -19,7 +19,7 @@ export function ChildWorkspace({ account, language, progress, copy }: ChildWorks
         </h1>
         <p className="lede">{copy.child.intro}</p>
       </header>
-      <ProgressView progress={progress} language={language} copy={copy} variant="child" />
+      <ProgressView progress={progress} language={language} copy={copy} />
     </>
   )
 }
