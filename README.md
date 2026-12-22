@@ -34,6 +34,8 @@ docker compose run --rm api skill-trail migrate
 
 An operator can reset one account's password with `docker compose run --rm api skill-trail accounts reset-password adult` (or `child`). That also signs out the account's existing sessions. There is no self-service recovery screen.
 
+The local commands above are not the production procedure. For the live Cloud Run service, follow “Run account operations in production” in [RUNBOOK.md](RUNBOOK.md). It runs the same CLI in a one-off Cloud Run Job, supplies credentials through a short-lived mounted Secret Manager file rather than an argument, environment variable or log, and removes the temporary resources. Do not point the local commands at production or add an account-creation HTTP route.
+
 ## Checks
 
 All commands below were run from the repository root. Rust runs in Linux, never with the Windows host Cargo build. The test profile uses its own Postgres service and volume, not the development database.
