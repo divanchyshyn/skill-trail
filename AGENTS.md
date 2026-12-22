@@ -65,6 +65,7 @@ One Rust service (Axum, Tokio, SQLx, Postgres) serves both the frontend producti
 These are the real commands, run from the repository root; [README.md](README.md) has the full startup, migration, account and browser-test detail. Keep this section, the README and RUNBOOK in step when commands change.
 
 - Start: copy `.env.example` to `.env`, `docker compose up -d --build`, then one-time `docker compose run --rm api skill-trail accounts init` (applies migrations, prompts without echo). Use <http://127.0.0.1:5173/>; health is <http://127.0.0.1:8080/api/health>. Later schema: `docker compose run --rm api skill-trail migrate`. Operator password reset: `docker compose run --rm api skill-trail accounts reset-password adult|child`.
+- Production accounts: use the one-off Cloud Run Job procedure in RUNBOOK §7; the local account commands above are for the local stack only. Never put account passwords in command arguments, environment variables, logs or Git, and never use the serving image as an account-operation endpoint.
 - API: `docker compose run --rm --no-deps api cargo fmt --all --check`; `docker compose run --rm --no-deps api cargo clippy --all-targets --all-features --locked -- -D warnings`; `docker compose --profile test run --rm api-test cargo test --locked`.
 - Web: `docker compose run --rm --no-deps web pnpm typecheck`; `... web pnpm lint`; `... web pnpm test`; `... web pnpm build`.
 - Release image: `docker build --target runtime -t skill-trail:local .`.
