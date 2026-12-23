@@ -41,8 +41,8 @@ Agreed for the first usable version:
   repository.
 
 The agreed product definition is in [`docs/PRODUCT.md`](PRODUCT.md), including the single
-shared-access decision and its remaining open points in §6. Implementation details beyond that
-decision belong to the build design.
+shared-access and finished-books decisions and its remaining open points in §6. Implementation
+details beyond those decisions belong to the build design.
 
 ## 2. Technology choice in one paragraph
 

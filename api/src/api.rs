@@ -12,7 +12,7 @@ use axum::{
     },
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::{any, get, patch, post},
+    routing::{any, get, patch, post, put},
 };
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -58,6 +58,10 @@ pub fn app(state: AppState, static_dir: Option<PathBuf>) -> Router {
         .route("/api/settings/language", patch(update_language))
         .route("/api/books", get(list_books).post(create_book))
         .route("/api/books/{id}", patch(update_book))
+        .route(
+            "/api/books/{id}/finish",
+            put(finish_book).delete(clear_book_finish),
+        )
         .route("/api/readings", post(create_reading))
         .route(
             "/api/readings/{id}",
@@ -295,16 +299,18 @@ async fn update_language(
 }
 
 #[derive(FromRow, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct Book {
     id: i64,
     title: String,
+    finished_on: Option<NaiveDate>,
 }
 
 async fn list_books(
     _session: CurrentSession,
     State(state): State<AppState>,
 ) -> Result<Json<Vec<Book>>, ApiError> {
-    let books = sqlx::query_as::<_, Book>("SELECT id, title FROM books ORDER BY id")
+    let books = sqlx::query_as::<_, Book>("SELECT id, title, finished_on FROM books ORDER BY id")
         .fetch_all(&state.pool)
         .await
         .map_err(database_error)?;
@@ -334,11 +340,13 @@ async fn create_book(
     ApiJson(body): ApiJson<CreateBookRequest>,
 ) -> Result<(StatusCode, Json<Book>), ApiError> {
     let title = normalize_title(&body.title)?;
-    let result =
-        sqlx::query_as::<_, Book>("INSERT INTO books (title) VALUES ($1) RETURNING id, title")
-            .bind(title)
-            .fetch_one(&state.pool)
-            .await;
+    let result = sqlx::query_as::<_, Book>(
+        "INSERT INTO books (title) VALUES ($1)
+             RETURNING id, title, finished_on",
+    )
+    .bind(title)
+    .fetch_one(&state.pool)
+    .await;
     match result {
         Ok(book) => Ok((StatusCode::CREATED, Json(book))),
         Err(error) if is_unique_violation(&error) => Err(ApiError::book_exists()),
@@ -353,18 +361,67 @@ async fn update_book(
     ApiJson(body): ApiJson<CreateBookRequest>,
 ) -> Result<Json<Book>, ApiError> {
     let title = normalize_title(&body.title)?;
-    let result =
-        sqlx::query_as::<_, Book>("UPDATE books SET title = $2 WHERE id = $1 RETURNING id, title")
-            .bind(id)
-            .bind(title)
-            .fetch_optional(&state.pool)
-            .await;
+    let result = sqlx::query_as::<_, Book>(
+        "UPDATE books SET title = $2 WHERE id = $1
+         RETURNING id, title, finished_on",
+    )
+    .bind(id)
+    .bind(title)
+    .fetch_optional(&state.pool)
+    .await;
     match result {
         Ok(Some(book)) => Ok(Json(book)),
         Ok(None) => Err(ApiError::book_not_found()),
         Err(error) if is_unique_violation(&error) => Err(ApiError::book_exists()),
         Err(error) => Err(database_error(error)),
     }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct FinishBookRequest {
+    finished_on: NaiveDate,
+}
+
+async fn finish_book(
+    _session: CurrentSession,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    ApiJson(body): ApiJson<FinishBookRequest>,
+) -> Result<Json<Book>, ApiError> {
+    if body.finished_on > oslo_today(state.clock.now()) {
+        return Err(ApiError::validation(
+            "The finish date cannot be in the future.",
+        ));
+    }
+    let book = sqlx::query_as::<_, Book>(
+        "UPDATE books SET finished_on = $2 WHERE id = $1
+         RETURNING id, title, finished_on",
+    )
+    .bind(id)
+    .bind(body.finished_on)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(database_error)?
+    .ok_or_else(ApiError::book_not_found)?;
+    Ok(Json(book))
+}
+
+async fn clear_book_finish(
+    _session: CurrentSession,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<Json<Book>, ApiError> {
+    let book = sqlx::query_as::<_, Book>(
+        "UPDATE books SET finished_on = NULL WHERE id = $1
+         RETURNING id, title, finished_on",
+    )
+    .bind(id)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(database_error)?
+    .ok_or_else(ApiError::book_not_found)?;
+    Ok(Json(book))
 }
 
 #[derive(Deserialize)]
@@ -499,8 +556,13 @@ async fn get_progress(
     .fetch_all(&state.pool)
     .await
     .map_err(database_error)?;
+    let finished_books: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM books WHERE finished_on IS NOT NULL")
+            .fetch_one(&state.pool)
+            .await
+            .map_err(database_error)?;
     let today = oslo_today(state.clock.now());
-    Ok(Json(build_progress(today, rows)))
+    Ok(Json(build_progress(today, rows, finished_books)))
 }
 
 async fn export_data(

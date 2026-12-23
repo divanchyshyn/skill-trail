@@ -59,6 +59,10 @@ async fn single_access_migration_keeps_history_and_the_main_password(pool: PgPoo
         .execute(&pool)
         .await
         .unwrap();
+    sqlx::raw_sql(include_str!("../migrations/0005_finished_books.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
 
     let access: (String, String) =
         sqlx::query_as("SELECT password_hash, language FROM app_access WHERE id = 1")
@@ -94,6 +98,7 @@ async fn single_access_migration_keeps_history_and_the_main_password(pool: PgPoo
     let cookie = login(&app, "migrated-main-password").await.unwrap();
     let books = json_body(api(&app, Method::GET, "/api/books", None, Some(&cookie)).await).await;
     assert_eq!(books[0]["title"], "Beholdt bok");
+    assert!(books[0]["finishedOn"].is_null());
     let old_child = api(
         &app,
         Method::POST,

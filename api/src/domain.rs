@@ -82,6 +82,7 @@ pub struct ProgressSummary {
     pub total_pages: i64,
     pub seconds_per_page: Option<f64>,
     pub current_streak_days: i32,
+    pub finished_books: i64,
 }
 
 #[derive(Debug, Serialize)]
@@ -114,7 +115,11 @@ pub fn seconds_per_page(seconds: i64, pages: i64) -> Option<f64> {
     (pages > 0).then(|| seconds as f64 / pages as f64)
 }
 
-pub fn build_progress(today: NaiveDate, mut rows: Vec<ReadingRow>) -> ProgressResponse {
+pub fn build_progress(
+    today: NaiveDate,
+    mut rows: Vec<ReadingRow>,
+    finished_books: i64,
+) -> ProgressResponse {
     rows.sort_by_key(|row| (row.activity_date, row.id));
     let total_seconds: i64 = rows.iter().map(|row| i64::from(row.active_seconds)).sum();
     let total_pages: i64 = rows.iter().map(|row| i64::from(row.pages)).sum();
@@ -129,6 +134,7 @@ pub fn build_progress(today: NaiveDate, mut rows: Vec<ReadingRow>) -> ProgressRe
             total_pages,
             seconds_per_page: seconds_per_page(total_seconds, total_pages),
             current_streak_days: current_streak(today, &dates),
+            finished_books,
         },
         readings,
     }
@@ -199,6 +205,7 @@ mod tests {
         let progress = build_progress(
             today,
             vec![reading(2, today, 2, 8 * 60), reading(1, today, 1, 10 * 60)],
+            0,
         );
 
         assert_eq!(progress.summary.total_seconds, 18 * 60);
@@ -214,11 +221,12 @@ mod tests {
     #[test]
     fn empty_progress_has_zero_totals_and_no_average() {
         let today = date(2026, 12, 21);
-        let progress = build_progress(today, vec![]);
+        let progress = build_progress(today, vec![], 0);
 
         assert_eq!(progress.summary.total_seconds, 0);
         assert_eq!(progress.summary.total_pages, 0);
         assert_eq!(progress.summary.seconds_per_page, None);
         assert_eq!(progress.summary.current_streak_days, 0);
+        assert_eq!(progress.summary.finished_books, 0);
     }
 }

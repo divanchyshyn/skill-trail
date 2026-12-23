@@ -76,6 +76,15 @@ async fn export_is_complete_active_data_and_contains_no_credentials(pool: PgPool
     let deleted_book = create_book(&app, &cookie, "Slettes").await["id"]
         .as_i64()
         .unwrap();
+    let finished = api(
+        &app,
+        Method::PUT,
+        &format!("/api/books/{moon_book}/finish"),
+        Some(json!({"finishedOn": "2026-12-20"})),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(finished.status(), StatusCode::OK);
 
     let first_id = json_body(create_reading(&app, &cookie, moon_book, "2026-12-20", 2, 480).await)
         .await["id"]
@@ -144,7 +153,7 @@ async fn export_is_complete_active_data_and_contains_no_credentials(pool: PgPool
 
     let json_text = text(&entries, "skill-trail.json");
     let document: Value = serde_json::from_str(json_text).unwrap();
-    assert_eq!(document["formatVersion"], 2);
+    assert_eq!(document["formatVersion"], 3);
     assert_eq!(document["exportedAt"], "2026-12-21T12:00:00Z");
     assert_eq!(document["settings"], json!({"language": "nb"}));
     assert!(document.get("profile").is_none());
@@ -158,6 +167,8 @@ async fn export_is_complete_active_data_and_contains_no_credentials(pool: PgPool
             .collect::<Vec<_>>(),
         vec!["Månebok", "=SUM(1,1), \"bok\"", "Slettes"]
     );
+    assert_eq!(document["books"][0]["finishedOn"], "2026-12-20");
+    assert!(document["books"][1]["finishedOn"].is_null());
 
     let records = document["readingRecords"].as_array().unwrap();
     assert_eq!(records.len(), 2);
@@ -185,7 +196,7 @@ async fn export_is_complete_active_data_and_contains_no_credentials(pool: PgPool
     );
     assert_eq!(keys(&document["settings"]), vec!["language"]);
     for book in document["books"].as_array().unwrap() {
-        assert_eq!(keys(book), vec!["id", "title"]);
+        assert_eq!(keys(book), vec!["finishedOn", "id", "title"]);
     }
     for record in records {
         assert_eq!(
@@ -233,15 +244,15 @@ async fn export_is_complete_active_data_and_contains_no_credentials(pool: PgPool
         }
     }
 
-    assert!(text(&entries, "books.csv").starts_with("\u{feff}book_id,title\r\n"));
+    assert!(text(&entries, "books.csv").starts_with("\u{feff}book_id,title,finished_on\r\n"));
     assert!(text(&entries, "reading_records.csv")
         .starts_with("\u{feff}reading_id,activity_date,book_id,book_title,pages,active_seconds,seconds_per_page\r\n"));
     assert_eq!(
         text(&entries, "books.csv"),
-        "\u{feff}book_id,title\r\n\
-         1,\"Månebok\"\r\n\
-         2,\"'=SUM(1,1), \"\"bok\"\"\"\r\n\
-         3,\"Slettes\"\r\n"
+        "\u{feff}book_id,title,finished_on\r\n\
+         1,\"Månebok\",2026-12-20\r\n\
+         2,\"'=SUM(1,1), \"\"bok\"\"\",\r\n\
+         3,\"Slettes\",\r\n"
     );
     assert_eq!(
         text(&entries, "reading_records.csv"),
@@ -266,7 +277,10 @@ async fn an_empty_history_still_produces_a_valid_export(pool: PgPool) {
     assert_eq!(document["readingRecords"], json!([]));
     assert_eq!(document["settings"], json!({"language": "en"}));
     assert!(document.get("profile").is_none());
-    assert_eq!(text(&entries, "books.csv"), "\u{feff}book_id,title\r\n");
+    assert_eq!(
+        text(&entries, "books.csv"),
+        "\u{feff}book_id,title,finished_on\r\n"
+    );
     assert_eq!(
         text(&entries, "reading_records.csv"),
         "\u{feff}reading_id,activity_date,book_id,book_title,pages,active_seconds,seconds_per_page\r\n"

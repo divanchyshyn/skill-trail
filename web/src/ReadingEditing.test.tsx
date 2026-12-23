@@ -13,6 +13,7 @@ const progress: Progress = {
     totalPages: 3,
     secondsPerPage: 6 * 60,
     currentStreakDays: 2,
+    finishedBooks: 0,
   },
   readings: [
     {
@@ -40,7 +41,7 @@ function renderHistory(readings: Reading[] = progress.readings) {
   const onRefresh = vi.fn(async () => undefined)
   const props = {
     readings,
-    books: [{ id: 1, title: 'Månebok' }],
+    books: [{ id: 1, title: 'Månebok', finishedOn: null }],
     today: '2026-12-21',
     copy: copyFor('en'),
     language: 'en' as const,

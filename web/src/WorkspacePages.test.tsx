@@ -23,7 +23,7 @@ function makeReading(id: number, activityDate: string): Reading {
   }
 }
 
-function progressWith(readings: Reading[]): Progress {
+function progressWith(readings: Reading[], finishedBooks = 0): Progress {
   return {
     today: '2026-12-21',
     summary: {
@@ -31,6 +31,7 @@ function progressWith(readings: Reading[]): Progress {
       totalPages: readings.length,
       secondsPerPage: 60,
       currentStreakDays: 0,
+      finishedBooks,
     },
     readings,
   }
@@ -38,7 +39,7 @@ function progressWith(readings: Reading[]): Progress {
 
 function renderWorkspace(
   progress: Progress,
-  books: Book[] = [{ id: 1, title: 'Månebok' }],
+  books: Book[] = [{ id: 1, title: 'Månebok', finishedOn: null }],
   language: Language = 'en',
 ) {
   render(
@@ -167,6 +168,21 @@ describe('the stopwatch across pages', () => {
 })
 
 describe('navigation for many readings', () => {
+  it('shows finished books even when there are no readings', () => {
+    renderWorkspace(progressWith([], 2))
+    fireEvent.click(navLink('Progress'))
+    expect(screen.getByText('Books finished').closest('.stat-card')).toHaveTextContent('2')
+  })
+
+  it('keeps the all-time finished-book count across chart periods', () => {
+    renderWorkspace(progressWith([makeReading(1, '2024-01-01')], 3))
+    fireEvent.click(navLink('Progress'))
+    expect(screen.getByText('Books finished').closest('.stat-card')).toHaveTextContent('3')
+    fireEvent.click(screen.getByRole('button', { name: '30 days' }))
+    expect(screen.getByText('No readings in this period.')).toBeInTheDocument()
+    expect(screen.getByText('Books finished').closest('.stat-card')).toHaveTextContent('3')
+  })
+
   it('uses singular reading counts in both languages', () => {
     renderWorkspace(progressWith([makeReading(1, '2026-12-21')]))
     fireEvent.click(navLink('Progress'))

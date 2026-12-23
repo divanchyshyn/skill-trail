@@ -19,6 +19,7 @@ const progress: Progress = {
     totalPages: 3,
     secondsPerPage: 6 * 60,
     currentStreakDays: 2,
+    finishedBooks: 0,
   },
   readings: [
     {
@@ -41,7 +42,7 @@ const progress: Progress = {
     },
   ],
 }
-const books = [{ id: 1, title: 'Månebok' }]
+const books = [{ id: 1, title: 'Månebok', finishedOn: null }]
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -138,6 +139,7 @@ describe('Skill Trail application', () => {
             totalPages: 0,
             secondsPerPage: null,
             currentStreakDays: 0,
+    finishedBooks: 0,
           },
           readings: [],
         })
@@ -214,13 +216,14 @@ describe('Skill Trail application', () => {
               totalPages: 0,
               secondsPerPage: null,
               currentStreakDays: 0,
+    finishedBooks: 0,
             },
             readings: [],
           })
         }
         if (url === '/api/books') {
           if (failRefresh) throw new Error('offline')
-          return jsonResponse([{ id: 1, title: 'Månebok' }])
+          return jsonResponse([{ id: 1, title: 'Månebok', finishedOn: null }])
         }
         throw new Error(`Unexpected request ${url}`)
       }),

@@ -16,9 +16,11 @@ pub struct ExportSettings {
 }
 
 #[derive(Debug, FromRow, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ExportBook {
     pub id: i64,
     pub title: String,
+    pub finished_on: Option<chrono::NaiveDate>,
 }
 
 #[derive(Debug, Serialize)]
@@ -81,9 +83,16 @@ fn csv_text(value: &str) -> String {
 }
 
 fn books_csv(books: &[ExportBook]) -> String {
-    let mut output = String::from("\u{feff}book_id,title\r\n");
+    let mut output = String::from("\u{feff}book_id,title,finished_on\r\n");
     for book in books {
-        output.push_str(&format!("{},{}\r\n", book.id, csv_text(&book.title)));
+        output.push_str(&format!(
+            "{},{},{}\r\n",
+            book.id,
+            csv_text(&book.title),
+            book.finished_on
+                .map(|date| date.to_string())
+                .unwrap_or_default(),
+        ));
     }
     output
 }
@@ -134,10 +143,11 @@ pub async fn read_export_snapshot(
         .ok_or_else(|| anyhow::anyhow!("app language is invalid"))?;
     let settings = ExportSettings { language };
 
-    let books = sqlx::query_as::<_, ExportBook>("SELECT id, title FROM books ORDER BY id")
-        .fetch_all(&mut **transaction)
-        .await
-        .context("read books for export")?;
+    let books =
+        sqlx::query_as::<_, ExportBook>("SELECT id, title, finished_on FROM books ORDER BY id")
+            .fetch_all(&mut **transaction)
+            .await
+            .context("read books for export")?;
     let readings = sqlx::query_as::<_, ReadingRow>(
         "SELECT r.id, r.book_id, b.title AS book_title, r.activity_date, r.pages, r.active_seconds
          FROM reading_records r
@@ -176,7 +186,7 @@ pub fn build_archive(
 ) -> Result<Vec<u8>> {
     let exported_at = exported_at.to_rfc3339_opts(SecondsFormat::Secs, true);
     let document = ExportDocument {
-        format_version: 2,
+        format_version: 3,
         exported_at,
         settings,
         books,

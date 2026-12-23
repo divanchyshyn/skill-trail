@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react'
 
 import { ApiError, api } from '../api'
+import { formatDate } from '../format'
 import type { Copy } from '../i18n'
-import type { Book } from '../types'
+import type { Book, Language } from '../types'
 
 type BookError =
   | 'bookTitleRequired'
@@ -10,7 +11,17 @@ type BookError =
   | 'bookExists'
   | 'bookSaveFailed'
   | 'bookRenameFailed'
-type BookNotice = 'bookAdded' | 'bookTitleUpdated'
+  | 'finishDateRequired'
+  | 'finishDateFuture'
+  | 'finishDateInvalid'
+  | 'finishSaveFailed'
+  | 'finishClearFailed'
+type BookNotice =
+  | 'bookAdded'
+  | 'bookTitleUpdated'
+  | 'bookFinished'
+  | 'bookFinishUpdated'
+  | 'bookFinishCleared'
 type BookTitleProblem = 'bookTitleRequired' | 'bookTitleInvalid' | null
 
 function bookTitleProblem(title: string): BookTitleProblem {
@@ -22,21 +33,39 @@ function bookTitleProblem(title: string): BookTitleProblem {
 
 interface BooksPageProps {
   copy: Copy
+  language: Language
   books: Book[]
+  today: string
   onRefresh: () => Promise<void>
   onUnauthorized: () => void
 }
 
-export function BooksPage({ copy, books, onRefresh, onUnauthorized }: BooksPageProps) {
+export function BooksPage({
+  copy,
+  language,
+  books,
+  today,
+  onRefresh,
+  onUnauthorized,
+}: BooksPageProps) {
   const [title, setTitle] = useState('')
   const [bookError, setBookError] = useState<BookError | null>(null)
   const [bookNotice, setBookNotice] = useState<BookNotice | null>(null)
   const [savingBook, setSavingBook] = useState(false)
   const [editingBookId, setEditingBookId] = useState<number | null>(null)
   const [editBookTitle, setEditBookTitle] = useState('')
-  const [bookRenameError, setBookRenameError] = useState<BookError | null>(null)
-  const [bookRenameNotice, setBookRenameNotice] = useState<BookNotice | null>(null)
+  const [bookListError, setBookListError] = useState<BookError | null>(null)
+  const [bookListNotice, setBookListNotice] = useState<BookNotice | null>(null)
   const [savingBookId, setSavingBookId] = useState<number | null>(null)
+  const [finishingBookId, setFinishingBookId] = useState<number | null>(null)
+  const [finishDate, setFinishDate] = useState('')
+  const [savingFinishId, setSavingFinishId] = useState<number | null>(null)
+  const [clearingFinishId, setClearingFinishId] = useState<number | null>(null)
+  const mutationInProgress =
+    savingBook ||
+    savingBookId !== null ||
+    savingFinishId !== null ||
+    clearingFinishId !== null
 
   async function handleAddBook(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -78,9 +107,11 @@ export function BooksPage({ copy, books, onRefresh, onUnauthorized }: BooksPageP
 
   function beginBookEdit(book: Book) {
     setEditingBookId(book.id)
+    setFinishingBookId(null)
+    setFinishDate('')
     setEditBookTitle(book.title)
-    setBookRenameError(null)
-    setBookRenameNotice(null)
+    setBookListError(null)
+    setBookListNotice(null)
   }
 
   async function handleRenameBook(event: FormEvent<HTMLFormElement>, bookId: number) {
@@ -89,18 +120,18 @@ export function BooksPage({ copy, books, onRefresh, onUnauthorized }: BooksPageP
     const trimmed = editBookTitle.trim()
     const titleProblem = bookTitleProblem(trimmed)
     if (titleProblem) {
-      setBookRenameError(titleProblem)
-      setBookRenameNotice(null)
+      setBookListError(titleProblem)
+      setBookListNotice(null)
       return
     }
     setSavingBookId(bookId)
-    setBookRenameError(null)
-    setBookRenameNotice(null)
+    setBookListError(null)
+    setBookListNotice(null)
     try {
       await api.renameBook(bookId, trimmed)
       setEditingBookId(null)
       setEditBookTitle('')
-      setBookRenameNotice('bookTitleUpdated')
+      setBookListNotice('bookTitleUpdated')
       await onRefresh()
     } catch (requestError) {
       if (requestError instanceof ApiError && requestError.status === 401) {
@@ -108,17 +139,98 @@ export function BooksPage({ copy, books, onRefresh, onUnauthorized }: BooksPageP
         return
       }
       if (requestError instanceof ApiError && requestError.code === 'book_exists') {
-        setBookRenameError('bookExists')
+        setBookListError('bookExists')
       } else if (
         requestError instanceof ApiError &&
         requestError.code === 'validation_error'
       ) {
-        setBookRenameError('bookTitleInvalid')
+        setBookListError('bookTitleInvalid')
       } else {
-        setBookRenameError('bookRenameFailed')
+        setBookListError('bookRenameFailed')
       }
     } finally {
       setSavingBookId(null)
+    }
+  }
+
+  function beginBookFinish(book: Book) {
+    setEditingBookId(null)
+    setEditBookTitle('')
+    setBookListError(null)
+    setBookListNotice(null)
+    setFinishingBookId(book.id)
+    setFinishDate(book.finishedOn ?? today)
+  }
+
+  function cancelBookFinish() {
+    setFinishingBookId(null)
+    setFinishDate('')
+    setBookListError(null)
+  }
+
+  async function handleFinishBook(event: FormEvent<HTMLFormElement>, book: Book) {
+    event.preventDefault()
+    if (mutationInProgress) return
+    if (!finishDate) {
+      setBookListError('finishDateRequired')
+      setBookListNotice(null)
+      return
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(finishDate)) {
+      setBookListError('finishDateInvalid')
+      setBookListNotice(null)
+      return
+    }
+    if (finishDate > today) {
+      setBookListError('finishDateFuture')
+      setBookListNotice(null)
+      return
+    }
+    setSavingFinishId(book.id)
+    setBookListError(null)
+    setBookListNotice(null)
+    try {
+      await api.finishBook(book.id, finishDate)
+      setFinishingBookId(null)
+      setFinishDate('')
+      setBookListNotice(book.finishedOn ? 'bookFinishUpdated' : 'bookFinished')
+      await onRefresh()
+    } catch (requestError) {
+      if (requestError instanceof ApiError && requestError.status === 401) {
+        onUnauthorized()
+        return
+      }
+      if (requestError instanceof ApiError && requestError.code === 'validation_error') {
+        setBookListError('finishDateInvalid')
+      } else {
+        setBookListError('finishSaveFailed')
+      }
+    } finally {
+      setSavingFinishId(null)
+    }
+  }
+
+  async function handleClearBookFinish(book: Book) {
+    if (mutationInProgress) return
+    setClearingFinishId(book.id)
+    setBookListError(null)
+    setBookListNotice(null)
+    try {
+      await api.clearBookFinish(book.id)
+      if (finishingBookId === book.id) {
+        setFinishingBookId(null)
+        setFinishDate('')
+      }
+      setBookListNotice('bookFinishCleared')
+      await onRefresh()
+    } catch (requestError) {
+      if (requestError instanceof ApiError && requestError.status === 401) {
+        onUnauthorized()
+        return
+      }
+      setBookListError('finishClearFailed')
+    } finally {
+      setClearingFinishId(null)
     }
   }
 
@@ -195,7 +307,7 @@ export function BooksPage({ copy, books, onRefresh, onUnauthorized }: BooksPageP
                           disabled={savingBookId !== null}
                           onChange={(event) => {
                             setEditBookTitle(event.target.value)
-                            setBookRenameError(null)
+                            setBookListError(null)
                           }}
                         />
                       </div>
@@ -214,7 +326,7 @@ export function BooksPage({ copy, books, onRefresh, onUnauthorized }: BooksPageP
                           type="button"
                           onClick={() => {
                             setEditingBookId(null)
-                            setBookRenameError(null)
+                            setBookListError(null)
                           }}
                           disabled={savingBookId !== null}
                         >
@@ -225,27 +337,116 @@ export function BooksPage({ copy, books, onRefresh, onUnauthorized }: BooksPageP
                   </li>
                 ) : (
                   <li key={book.id} className="book-row">
-                    <span className="book-name">{book.title}</span>
-                    <button
-                      className="button button-secondary button-small"
-                      type="button"
-                      onClick={() => beginBookEdit(book)}
-                      disabled={savingBookId !== null || savingBook}
-                    >
-                      {copy.workspace.editBookTitle}
-                    </button>
+                    <div className="book-row-main">
+                      <span className="book-name">{book.title}</span>
+                      <button
+                        className="button button-secondary button-small"
+                        type="button"
+                        onClick={() => beginBookEdit(book)}
+                        disabled={mutationInProgress}
+                      >
+                        {copy.workspace.editBookTitle}
+                      </button>
+                    </div>
+                    {finishingBookId === book.id ? (
+                      <form
+                        className="book-finish-form"
+                        onSubmit={(event) => handleFinishBook(event, book)}
+                        noValidate
+                      >
+                        <div className="field book-finish-field">
+                          <label htmlFor={`book-finish-${book.id}`}>
+                            {copy.workspace.finishDateLabel}
+                          </label>
+                          <input
+                            id={`book-finish-${book.id}`}
+                            type="date"
+                            autoFocus
+                            max={today}
+                            value={finishDate}
+                            disabled={savingFinishId !== null}
+                            onChange={(event) => {
+                              setFinishDate(event.target.value)
+                              setBookListError(null)
+                              setBookListNotice(null)
+                            }}
+                          />
+                        </div>
+                        <div className="form-actions">
+                          <button
+                            className="button button-primary button-small"
+                            type="submit"
+                            disabled={savingFinishId !== null}
+                          >
+                            {savingFinishId === book.id
+                              ? copy.workspace.saving
+                              : book.finishedOn
+                                ? copy.workspace.saveFinishDate
+                                : copy.workspace.markAsFinished}
+                          </button>
+                          <button
+                            className="button button-secondary button-small"
+                            type="button"
+                            onClick={cancelBookFinish}
+                            disabled={savingFinishId !== null}
+                          >
+                            {copy.workspace.cancel}
+                          </button>
+                        </div>
+                      </form>
+                    ) : book.finishedOn ? (
+                      <div className="book-finish-status">
+                        <span className="book-finished">
+                          {copy.workspace.finishedLabel}{' '}
+                          <time dateTime={book.finishedOn}>
+                            {formatDate(book.finishedOn, language)}
+                          </time>
+                        </span>
+                        <div className="book-finish-actions">
+                          <button
+                            className="button button-secondary button-small"
+                            type="button"
+                            onClick={() => beginBookFinish(book)}
+                            disabled={mutationInProgress}
+                          >
+                            {copy.workspace.changeFinishDate}
+                          </button>
+                          <button
+                            className="button button-secondary button-small"
+                            type="button"
+                            onClick={() => void handleClearBookFinish(book)}
+                            disabled={mutationInProgress}
+                          >
+                            {clearingFinishId === book.id
+                              ? copy.workspace.saving
+                              : copy.workspace.markAsUnfinished}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="book-finish">
+                        <button
+                          className="button button-secondary button-small"
+                          type="button"
+                          onClick={() => beginBookFinish(book)}
+                          disabled={mutationInProgress}
+                        >
+                          {copy.workspace.markAsFinished}
+                        </button>
+                      </div>
+                    )}
                   </li>
                 ),
               )}
             </ul>
-            {bookRenameError && (
+            {bookListError && (
               <p className="form-error" role="alert">
-                {copy.workspace[bookRenameError]}
+                {copy.workspace[bookListError]}
               </p>
             )}
-            {bookRenameNotice && (
+            {bookListNotice && (
               <p className="form-success" role="status">
-                {copy.workspace[bookRenameNotice]}
+                {copy.workspace[bookListNotice]}
               </p>
             )}
           </div>

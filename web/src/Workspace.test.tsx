@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, api } from './api'
 import { Workspace } from './components/Workspace'
 import { copyFor } from './i18n'
-import type { Language, Progress } from './types'
+import type { Book, Language, Progress } from './types'
 
 const emptyProgress: Progress = {
   today: '2026-12-21',
@@ -13,16 +13,20 @@ const emptyProgress: Progress = {
     totalPages: 0,
     secondsPerPage: null,
     currentStreakDays: 0,
+    finishedBooks: 0,
   },
   readings: [],
 }
 
-function renderWorkspace(language: Language = 'en') {
+function renderWorkspace(
+  language: Language = 'en',
+  books: Book[] = [{ id: 1, title: 'Månebok', finishedOn: null }],
+) {
   const onRefresh = vi.fn(async () => undefined)
   const onUnauthorized = vi.fn()
   const props = {
     progress: emptyProgress,
-    books: [{ id: 1, title: 'Månebok' }],
+    books,
     today: '2026-12-21',
     onRefresh,
     onUnauthorized,
@@ -64,7 +68,7 @@ describe('correcting a book title', () => {
   it('edits the title from the book list and refreshes after saving', async () => {
     const renameBook = vi
       .spyOn(api, 'renameBook')
-      .mockResolvedValue({ id: 1, title: 'Måneboka' })
+      .mockResolvedValue({ id: 1, title: 'Måneboka', finishedOn: null })
     const { onRefresh } = renderWorkspace()
     openPage('Books')
     const bookList = screen.getByRole('list', { name: 'Book list' })
@@ -118,9 +122,110 @@ describe('correcting a book title', () => {
   })
 })
 
+describe('marking books finished', () => {
+  it('defaults the finish date to Oslo today and saves the chosen date', async () => {
+    const finishBook = vi
+      .spyOn(api, 'finishBook')
+      .mockResolvedValue({ id: 1, title: 'Månebok', finishedOn: '2026-12-20' })
+    const { onRefresh } = renderWorkspace()
+    openPage('Books')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as finished' }))
+
+    const date = screen.getByLabelText('Finish date')
+    expect(date).toHaveValue('2026-12-21')
+    expect(date).toHaveAttribute('max', '2026-12-21')
+    expect(date).toHaveFocus()
+    fireEvent.change(date, { target: { value: '2026-12-20' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as finished' }))
+
+    await waitFor(() => expect(finishBook).toHaveBeenCalledWith(1, '2026-12-20'))
+    expect(onRefresh).toHaveBeenCalledTimes(1)
+    expect(await screen.findByText('Book marked as finished.')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Finish date')).not.toBeInTheDocument()
+  })
+
+  it('shows a finished date and lets the date be corrected', async () => {
+    const finishBook = vi
+      .spyOn(api, 'finishBook')
+      .mockResolvedValue({ id: 1, title: 'Månebok', finishedOn: '2026-12-19' })
+    renderWorkspace('en', [
+      { id: 1, title: 'Månebok', finishedOn: '2026-12-20' },
+    ])
+    openPage('Books')
+
+    const finishedDate = screen.getByText('Dec 20, 2026')
+    expect(finishedDate.closest('.book-finished')).toHaveTextContent(
+      'Finished Dec 20, 2026',
+    )
+    expect(finishedDate).toHaveAttribute('datetime', '2026-12-20')
+    fireEvent.click(screen.getByRole('button', { name: 'Change date' }))
+
+    const date = screen.getByLabelText('Finish date')
+    expect(date).toHaveValue('2026-12-20')
+    fireEvent.change(date, { target: { value: '2026-12-19' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save finish date' }))
+
+    await waitFor(() => expect(finishBook).toHaveBeenCalledWith(1, '2026-12-19'))
+    expect(await screen.findByText('Finish date updated.')).toBeInTheDocument()
+  })
+
+  it('refuses missing or future dates before making a request', () => {
+    const finishBook = vi.spyOn(api, 'finishBook')
+    renderWorkspace()
+    openPage('Books')
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as finished' }))
+
+    fireEvent.change(screen.getByLabelText('Finish date'), {
+      target: { value: '2026-12-22' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as finished' }))
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'The finish date cannot be in the future.',
+    )
+
+    fireEvent.change(screen.getByLabelText('Finish date'), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as finished' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose a finish date.')
+    expect(finishBook).not.toHaveBeenCalled()
+  })
+
+  it('clears a finish without deleting the book', async () => {
+    const clearBookFinish = vi
+      .spyOn(api, 'clearBookFinish')
+      .mockResolvedValue({ id: 1, title: 'Månebok', finishedOn: null })
+    const { onRefresh } = renderWorkspace('en', [
+      { id: 1, title: 'Månebok', finishedOn: '2026-12-20' },
+    ])
+    openPage('Books')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as unfinished' }))
+
+    await waitFor(() => expect(clearBookFinish).toHaveBeenCalledWith(1))
+    expect(onRefresh).toHaveBeenCalledTimes(1)
+    expect(await screen.findByText('Book marked as unfinished.')).toBeInTheDocument()
+  })
+
+  it('shows a localized failure and keeps the date form open', async () => {
+    vi.spyOn(api, 'finishBook').mockRejectedValue(new Error('offline'))
+    renderWorkspace()
+    openPage('Books')
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as finished' }))
+    fireEvent.change(screen.getByLabelText('Finish date'), {
+      target: { value: '2026-12-20' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as finished' }))
+
+    expect(
+      await screen.findByText('Could not save the finish date. Try again.'),
+    ).toHaveAttribute('role', 'alert')
+    expect(screen.getByLabelText('Finish date')).toHaveValue('2026-12-20')
+  })
+})
+
 describe('language changes with existing feedback', () => {
   it('shows a book-added notice in the newly selected language', async () => {
-    vi.spyOn(api, 'addBook').mockResolvedValue({ id: 2, title: 'Nattboken' })
+    vi.spyOn(api, 'addBook').mockResolvedValue({ id: 2, title: 'Nattboken', finishedOn: null })
     const { view, props } = renderWorkspace()
     openPage('Books')
 
