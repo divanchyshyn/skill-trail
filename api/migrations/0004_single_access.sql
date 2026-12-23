@@ -10,6 +10,8 @@ SELECT 1, password_hash, COALESCE(language, 'en')
 FROM accounts
 WHERE role = 'adult';
 
+LOCK TABLE sessions IN ACCESS EXCLUSIVE MODE;
+
 DELETE FROM sessions;
 
 ALTER TABLE sessions DROP COLUMN account_role;
