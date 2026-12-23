@@ -34,6 +34,12 @@ const legacyThemeRgb: string[] = [
   '126,136,127',
   '255,253,247',
   '244,239,228',
+  '11,114,133',
+  '227,244,248',
+  '18,103,142',
+  '138,43,35',
+  '251,233,228',
+  '37,52,42',
 ]
 
 test.describe.configure({ mode: 'serial' })
@@ -464,6 +470,7 @@ test('the child reads shared progress only and the language choice persists', as
   await expect(page.locator('.adult-shell')).toHaveCount(0)
   await expect(page.locator('.stat-streak')).toHaveCSS('background-color', blueTheme.accent)
   await expect(page.locator('.chart-line')).toHaveCSS('stroke', blueTheme.accent)
+  await expect(page.locator('.chart-point').first()).toHaveCSS('fill', blueTheme.accentStrong)
   await expect(page.getByRole('button', { name: 'Norsk', exact: true })).toHaveCSS(
     'background-color',
     blueTheme.accent,
