@@ -52,7 +52,7 @@ test("release promotes the CI archive rather than rebuilding it or using PR cred
   assert.match(workflows.release, /run-id: \$\{\{ needs\.preflight\.outputs\.ci_run_id \}\}/);
   assert.doesNotMatch(workflows.release, /docker build\b/);
   assert.doesNotMatch(workflows.release, /--allow-unauthenticated/);
-  assert.doesNotMatch(workflows.release, /accounts init/);
+  assert.doesNotMatch(workflows.release, /access init/);
 });
 
 test("the candidate image check compares Cloud Run's full repository digest", () => {

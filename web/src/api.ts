@@ -1,12 +1,10 @@
 import type {
-  Account,
   Book,
-  ChildProfile,
   Language,
   NewReading,
   Progress,
   Reading,
-  Role,
+  Session,
 } from './types'
 
 export class ApiError extends Error {
@@ -54,23 +52,17 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  me: () => request<Account>('/api/auth/me'),
-  login: (role: Role, password: string) =>
-    request<Account>('/api/auth/login', {
+  session: () => request<Session>('/api/auth/session'),
+  login: (password: string) =>
+    request<Session>('/api/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ role, password }),
+      body: JSON.stringify({ password }),
     }),
   logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
   setLanguage: (language: Language) =>
-    request<Account>('/api/me/language', {
+    request<Session>('/api/settings/language', {
       method: 'PATCH',
       body: JSON.stringify({ language }),
-    }),
-  childProfile: () => request<ChildProfile>('/api/child-profile'),
-  renameChild: (displayName: string) =>
-    request<ChildProfile>('/api/child-profile', {
-      method: 'PATCH',
-      body: JSON.stringify({ displayName }),
     }),
   books: () => request<Book[]>('/api/books'),
   addBook: (title: string) =>

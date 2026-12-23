@@ -1,14 +1,7 @@
-export type Role = 'adult' | 'child'
 export type Language = 'nb' | 'en'
 
-export interface Account {
-  role: Role
-  displayName: string
-  language: Language | null
-}
-
-export interface ChildProfile {
-  displayName: string
+export interface Session {
+  language: Language
 }
 
 export interface Book {

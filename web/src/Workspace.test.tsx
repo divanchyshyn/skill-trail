@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError, api } from './api'
-import { AdultWorkspace } from './components/AdultWorkspace'
+import { Workspace } from './components/Workspace'
 import { copyFor } from './i18n'
 import type { Language, Progress } from './types'
 
@@ -18,7 +18,6 @@ const emptyProgress: Progress = {
 }
 
 function renderWorkspace(language: Language = 'en') {
-  vi.spyOn(api, 'childProfile').mockReturnValue(new Promise(() => undefined))
   const onRefresh = vi.fn(async () => undefined)
   const onUnauthorized = vi.fn()
   const props = {
@@ -30,7 +29,7 @@ function renderWorkspace(language: Language = 'en') {
     onStopwatchActiveChange: vi.fn(),
   }
   const view = render(
-    <AdultWorkspace
+    <Workspace
       {...props}
       copy={copyFor(language)}
       language={language}
@@ -132,7 +131,7 @@ describe('language changes with existing feedback', () => {
     expect(await screen.findByText('Book added.')).toBeInTheDocument()
 
     view.rerender(
-      <AdultWorkspace {...props} copy={copyFor('nb')} language="nb" />,
+      <Workspace {...props} copy={copyFor('nb')} language="nb" />,
     )
 
     expect(screen.getByText('Boka er lagt til.')).toBeInTheDocument()
@@ -183,6 +182,8 @@ describe('exporting data', () => {
     })
     renderWorkspace()
     openPage('Settings')
+    expect(screen.queryByRole('heading', { name: 'Child profile' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Display name')).not.toBeInTheDocument()
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Download export' }))

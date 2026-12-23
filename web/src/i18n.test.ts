@@ -25,9 +25,8 @@ describe('interface copy', () => {
     }
   })
 
-  it('provides different child and gate wording in Bokmål and English', () => {
+  it('provides different gate and progress wording in Bokmål and English', () => {
     expect(copies.nb.gate.title).not.toBe(copies.en.gate.title)
-    expect(copies.nb.child.title).not.toBe(copies.en.child.title)
     expect(copies.nb.progress.trendNote).not.toBe(copies.en.progress.trendNote)
     expect(copies.nb.progress.readingsTitle).not.toBe(copies.en.progress.readingsTitle)
   })

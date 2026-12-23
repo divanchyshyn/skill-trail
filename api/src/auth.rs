@@ -1,8 +1,4 @@
-use crate::{
-    domain::{Language, Role},
-    error::ApiError,
-    state::AppState,
-};
+use crate::{domain::Language, error::ApiError, state::AppState};
 use argon2::{
     Argon2, PasswordHash, PasswordHasher, PasswordVerifier,
     password_hash::{SaltString, rand_core::OsRng as PasswordOsRng},
@@ -77,47 +73,16 @@ pub fn clear_session_cookie(secure: bool) -> HeaderValue {
 }
 
 #[derive(sqlx::FromRow)]
-struct SessionAccount {
-    role: String,
-    display_name: String,
-    language: Option<String>,
+struct SessionRow {
+    language: String,
 }
 
 #[derive(Clone, Debug)]
-pub struct CurrentAccount {
-    pub role: Role,
-    pub display_name: String,
-    pub language: Option<Language>,
+pub struct CurrentSession {
+    pub language: Language,
 }
 
-impl CurrentAccount {
-    pub fn require_adult(&self) -> Result<(), ApiError> {
-        if self.role == Role::Adult {
-            Ok(())
-        } else {
-            Err(ApiError::forbidden_role())
-        }
-    }
-}
-
-/// An adult-only extractor that rejects a child before any request body is parsed.
-#[derive(Clone, Debug)]
-pub struct AdultAccount(pub CurrentAccount);
-
-impl FromRequestParts<AppState> for AdultAccount {
-    type Rejection = ApiError;
-
-    async fn from_request_parts(
-        parts: &mut axum::http::request::Parts,
-        state: &AppState,
-    ) -> Result<Self, Self::Rejection> {
-        let account = CurrentAccount::from_request_parts(parts, state).await?;
-        account.require_adult()?;
-        Ok(Self(account))
-    }
-}
-
-impl FromRequestParts<AppState> for CurrentAccount {
+impl FromRequestParts<AppState> for CurrentSession {
     type Rejection = ApiError;
 
     async fn from_request_parts(
@@ -125,10 +90,10 @@ impl FromRequestParts<AppState> for CurrentAccount {
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
         let token = session_token(&parts.headers).ok_or_else(ApiError::unauthorized)?;
-        let row = sqlx::query_as::<_, SessionAccount>(
-            "SELECT a.role, a.display_name, a.language
+        let row = sqlx::query_as::<_, SessionRow>(
+            "SELECT a.language
              FROM sessions s
-             JOIN accounts a ON a.role = s.account_role
+             JOIN app_access a ON a.id = 1
              WHERE s.token_hash = $1 AND s.expires_at > $2",
         )
         .bind(hash_session_token(&token))
@@ -138,15 +103,7 @@ impl FromRequestParts<AppState> for CurrentAccount {
         .map_err(ApiError::database)?
         .ok_or_else(ApiError::unauthorized)?;
 
-        let role = Role::from_db(&row.role).ok_or_else(ApiError::internal)?;
-        let language = match row.language.as_deref() {
-            Some(value) => Some(Language::from_db(value).ok_or_else(ApiError::internal)?),
-            None => None,
-        };
-        Ok(Self {
-            role,
-            display_name: row.display_name,
-            language,
-        })
+        let language = Language::from_db(&row.language).ok_or_else(ApiError::internal)?;
+        Ok(Self { language })
     }
 }

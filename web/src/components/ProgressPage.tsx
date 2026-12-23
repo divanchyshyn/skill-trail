@@ -18,7 +18,7 @@ import {
 import type { Language, Progress } from '../types'
 import { ProgressChart } from './ProgressChart'
 
-const ranges: Array<{ value: ChartRange; label: keyof Copy['adult'] }> = [
+const ranges: Array<{ value: ChartRange; label: keyof Copy['workspace'] }> = [
   { value: 'all', label: 'allDates' },
   { value: '30d', label: 'last30Days' },
   { value: '3m', label: 'last3Months' },
@@ -56,11 +56,11 @@ export function ProgressPage({
 
   return (
     <>
-      <header className="page-heading adult-page-heading">
-        <h1 id="adult-progress-title" tabIndex={-1}>
+      <header className="page-heading workspace-page-heading">
+        <h1 id="workspace-progress-title" tabIndex={-1}>
           {copy.progress.title}
         </h1>
-        <p className="lede">{copy.adult.progressIntro}</p>
+        <p className="lede">{copy.workspace.progressIntro}</p>
       </header>
 
       <div className="stats-grid" aria-label={copy.progress.summaryLabel}>
@@ -86,10 +86,10 @@ export function ProgressPage({
 
       {readings.length === 0 ? (
         <div className="empty-card">
-          <p>{copy.progress.noReadingsAdult}</p>
+          <p>{copy.progress.noReadings}</p>
           <p>
             <a className="text-link" href="#/record">
-              {copy.adult.navRecord}
+              {copy.workspace.navRecord}
             </a>
           </p>
         </div>
@@ -97,7 +97,7 @@ export function ProgressPage({
         <section className="panel chart-card progress-chart-card" aria-labelledby="chart-title">
           <h2 id="chart-title">{copy.progress.trendTitle}</h2>
           <div className="chart-toolbar">
-            <div role="group" aria-label={copy.adult.chartPeriod} className="range-switch">
+            <div role="group" aria-label={copy.workspace.chartPeriod} className="range-switch">
               {ranges.map((option) => (
                 <button
                   key={option.value}
@@ -106,7 +106,7 @@ export function ProgressPage({
                   aria-pressed={range === option.value}
                   onClick={() => onRangeChange(option.value)}
                 >
-                  {copy.adult[option.label]}
+                  {copy.workspace[option.label]}
                 </button>
               ))}
             </div>
@@ -118,13 +118,13 @@ export function ProgressPage({
 
           {matching.length === 0 ? (
             <div className="empty-card chart-empty">
-              <p>{copy.adult.noReadingsInPeriod}</p>
+              <p>{copy.workspace.noReadingsInPeriod}</p>
               <button
                 className="button button-secondary button-small"
                 type="button"
                 onClick={() => onRangeChange('all')}
               >
-                {copy.adult.showAllDates}
+                {copy.workspace.showAllDates}
               </button>
             </div>
           ) : (
@@ -133,7 +133,7 @@ export function ProgressPage({
                 readings={visible}
                 language={language}
                 copy={copy}
-                label={copy.adult.chartLabel}
+                label={copy.workspace.chartLabel}
               />
               <p className="form-note">{copy.progress.trendNote}</p>
               <div className="pager" role="group" aria-label={copy.progress.trendTitle}>
@@ -143,10 +143,10 @@ export function ProgressPage({
                   onClick={() => onPageChange(safePage - 1)}
                   disabled={safePage === 0}
                 >
-                  {copy.adult.newer}
+                  {copy.workspace.newer}
                 </button>
                 <span className="pager-status">
-                  {copy.adult.page} {safePage + 1} {copy.adult.of} {pages}
+                  {copy.workspace.page} {safePage + 1} {copy.workspace.of} {pages}
                 </span>
                 <button
                   className="button button-secondary button-small"
@@ -154,7 +154,7 @@ export function ProgressPage({
                   onClick={() => onPageChange(safePage + 1)}
                   disabled={safePage >= pages - 1}
                 >
-                  {copy.adult.older}
+                  {copy.workspace.older}
                 </button>
               </div>
               {pages > 1 && (
@@ -164,14 +164,14 @@ export function ProgressPage({
                 </p>
               )}
               <details className="chart-data">
-                <summary>{copy.adult.chartData}</summary>
+                <summary>{copy.workspace.chartData}</summary>
                 <div className="table-scroll">
                   <table>
                     <thead>
                       <tr>
-                        <th scope="col">{copy.adult.dateLabel}</th>
-                        <th scope="col">{copy.adult.bookLabel}</th>
-                        <th scope="col">{copy.adult.pagesLabel}</th>
+                        <th scope="col">{copy.workspace.dateLabel}</th>
+                        <th scope="col">{copy.workspace.bookLabel}</th>
+                        <th scope="col">{copy.workspace.pagesLabel}</th>
                         <th scope="col">{copy.progress.timePerPage}</th>
                       </tr>
                     </thead>

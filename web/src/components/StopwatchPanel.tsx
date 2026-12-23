@@ -130,9 +130,9 @@ export function StopwatchPanel({
     stopwatch.phase === 'confirming' ? (
       <article className="entry-card entry-card-confirm" aria-labelledby="stopwatch-confirm-title">
         <h3 id="stopwatch-confirm-title" ref={confirmationHeadingRef} tabIndex={-1}>
-          {copy.adult.confirmationTitle}
+          {copy.workspace.confirmationTitle}
         </h3>
-        <p className="form-note">{copy.adult.confirmationIntro}</p>
+        <p className="form-note">{copy.workspace.confirmationIntro}</p>
         <ReadingFields
           uid="stopwatch-confirm"
           copy={copy}
@@ -140,7 +140,7 @@ export function StopwatchPanel({
           today={confirmationDate > today ? confirmationDate : today}
           fixedDefaultDate={confirmationDate}
           initialSeconds={elapsedWholeSeconds(stopwatch.accumulatedMs)}
-          submitLabel={copy.adult.confirmReading}
+          submitLabel={copy.workspace.confirmReading}
           onSubmit={async (reading) => {
             await onSubmit(reading)
             setStopwatch(cancelStopwatch())
@@ -148,23 +148,23 @@ export function StopwatchPanel({
           }}
           onUnauthorized={onUnauthorized}
           onCancel={cancel}
-          cancelLabel={copy.adult.cancel}
+          cancelLabel={copy.workspace.cancel}
         />
       </article>
     ) : (
       <article className="entry-card" aria-labelledby="stopwatch-title">
         <h3 id="stopwatch-title" ref={stopwatchHeadingRef} tabIndex={-1}>
-          {copy.adult.stopwatchTitle}
+          {copy.workspace.stopwatchTitle}
         </h3>
-        <p className="form-note">{copy.adult.stopwatchIntro}</p>
+        <p className="form-note">{copy.workspace.stopwatchIntro}</p>
 
         <div className="stopwatch-clock">
-          <span className="stopwatch-label">{copy.adult.activeTime}</span>
+          <span className="stopwatch-label">{copy.workspace.activeTime}</span>
           <output
             className="stopwatch-time"
             role="timer"
             aria-live="off"
-            aria-label={copy.adult.activeTime}
+            aria-label={copy.workspace.activeTime}
           >
             {formatDuration(activeSeconds)}
           </output>
@@ -178,7 +178,7 @@ export function StopwatchPanel({
               onClick={begin}
               disabled={books.length === 0}
             >
-              {copy.adult.start}
+              {copy.workspace.start}
             </button>
           )}
           {stopwatch.phase === 'running' && (
@@ -189,10 +189,10 @@ export function StopwatchPanel({
                 type="button"
                 onClick={pause}
               >
-                {copy.adult.pause}
+                {copy.workspace.pause}
               </button>
               <button className="button button-stop" type="button" onClick={stop}>
-                {copy.adult.stop}
+                {copy.workspace.stop}
               </button>
             </>
           )}
@@ -204,22 +204,22 @@ export function StopwatchPanel({
                 type="button"
                 onClick={resume}
               >
-                {copy.adult.resume}
+                {copy.workspace.resume}
               </button>
               <button className="button button-stop" type="button" onClick={stop}>
-                {copy.adult.stop}
+                {copy.workspace.stop}
               </button>
             </>
           )}
         </div>
 
-        {books.length === 0 && <p className="form-note">{copy.adult.booksEmpty}</p>}
+        {books.length === 0 && <p className="form-note">{copy.workspace.booksEmpty}</p>}
         {stopwatch.phase !== 'idle' && (
-          <p className="form-note">{copy.adult.stopwatchLeaveHint}</p>
+          <p className="form-note">{copy.workspace.stopwatchLeaveHint}</p>
         )}
         {notice && (
           <p className="form-success" role="status">
-            {copy.adult.readingSaved}
+            {copy.workspace.readingSaved}
           </p>
         )}
       </article>
@@ -227,10 +227,10 @@ export function StopwatchPanel({
 
   const dockLabel =
     stopwatch.phase === 'running'
-      ? copy.adult.stopwatchRunning
+      ? copy.workspace.stopwatchRunning
       : stopwatch.phase === 'paused'
-        ? copy.adult.stopwatchPaused
-        : copy.adult.stopwatchWaiting
+        ? copy.workspace.stopwatchPaused
+        : copy.workspace.stopwatchWaiting
 
   return (
     <>
@@ -238,7 +238,7 @@ export function StopwatchPanel({
         {full}
       </div>
       {compact && stopwatch.phase !== 'idle' && (
-        <div className="stopwatch-dock" aria-label={copy.adult.stopwatchDockLabel}>
+        <div className="stopwatch-dock" aria-label={copy.workspace.stopwatchDockLabel}>
           <span className="stopwatch-dock-label">{dockLabel}</span>
           <span className="stopwatch-dock-time">{formatDuration(activeSeconds)}</span>
           <a
@@ -250,7 +250,7 @@ export function StopwatchPanel({
               onOpen()
             }}
           >
-            {copy.adult.returnToStopwatch}
+            {copy.workspace.returnToStopwatch}
           </a>
         </div>
       )}

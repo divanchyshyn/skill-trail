@@ -11,8 +11,7 @@ use crate::domain::{Language, ReadingRow};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ExportProfile {
-    pub display_name: String,
+pub struct ExportSettings {
     pub language: Language,
 }
 
@@ -50,15 +49,14 @@ impl From<ReadingRow> for ExportReading {
 
 #[derive(Debug)]
 pub struct ExportSnapshot {
-    pub profile: ExportProfile,
+    pub settings: ExportSettings,
     pub books: Vec<ExportBook>,
     pub readings: Vec<ExportReading>,
 }
 
 #[derive(FromRow)]
-struct ProfileRow {
-    display_name: String,
-    language: Option<String>,
+struct SettingsRow {
+    language: String,
 }
 
 #[derive(Serialize)]
@@ -66,7 +64,7 @@ struct ProfileRow {
 struct ExportDocument<'a> {
     format_version: u32,
     exported_at: String,
-    profile: &'a ExportProfile,
+    settings: &'a ExportSettings,
     books: &'a [ExportBook],
     reading_records: &'a [ExportReading],
 }
@@ -127,22 +125,14 @@ pub async fn begin_export_snapshot(pool: &PgPool) -> Result<Transaction<'_, Post
 pub async fn read_export_snapshot(
     transaction: &mut Transaction<'_, Postgres>,
 ) -> Result<ExportSnapshot> {
-    let profile = sqlx::query_as::<_, ProfileRow>(
-        "SELECT display_name, language FROM accounts WHERE role = 'child'",
-    )
-    .fetch_optional(&mut **transaction)
-    .await
-    .context("read child profile for export")?
-    .ok_or_else(|| anyhow::anyhow!("child profile is missing"))?;
-    let language = profile
-        .language
-        .as_deref()
-        .and_then(Language::from_db)
-        .ok_or_else(|| anyhow::anyhow!("child profile language is missing"))?;
-    let profile = ExportProfile {
-        display_name: profile.display_name,
-        language,
-    };
+    let settings = sqlx::query_as::<_, SettingsRow>("SELECT language FROM app_access WHERE id = 1")
+        .fetch_optional(&mut **transaction)
+        .await
+        .context("read app settings for export")?
+        .ok_or_else(|| anyhow::anyhow!("app access is missing"))?;
+    let language = Language::from_db(&settings.language)
+        .ok_or_else(|| anyhow::anyhow!("app language is invalid"))?;
+    let settings = ExportSettings { language };
 
     let books = sqlx::query_as::<_, ExportBook>("SELECT id, title FROM books ORDER BY id")
         .fetch_all(&mut **transaction)
@@ -162,7 +152,7 @@ pub async fn read_export_snapshot(
     .map(ExportReading::from)
     .collect();
     Ok(ExportSnapshot {
-        profile,
+        settings,
         books,
         readings,
     })
@@ -180,15 +170,15 @@ pub async fn load_export_snapshot(pool: &PgPool) -> Result<ExportSnapshot> {
 
 pub fn build_archive(
     exported_at: DateTime<Utc>,
-    profile: &ExportProfile,
+    settings: &ExportSettings,
     books: &[ExportBook],
     readings: &[ExportReading],
 ) -> Result<Vec<u8>> {
     let exported_at = exported_at.to_rfc3339_opts(SecondsFormat::Secs, true);
     let document = ExportDocument {
-        format_version: 1,
+        format_version: 2,
         exported_at,
-        profile,
+        settings,
         books,
         reading_records: readings,
     };

@@ -1,8 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { api } from './api'
-import { AdultWorkspace } from './components/AdultWorkspace'
+import { Workspace } from './components/Workspace'
 import { copyFor } from './i18n'
 import type { Book, Language, Progress, Reading } from './types'
 
@@ -42,9 +41,8 @@ function renderWorkspace(
   books: Book[] = [{ id: 1, title: 'Månebok' }],
   language: Language = 'en',
 ) {
-  vi.spyOn(api, 'childProfile').mockReturnValue(new Promise(() => undefined))
   render(
-    <AdultWorkspace
+    <Workspace
       copy={copyFor(language)}
       language={language}
       progress={progress}
@@ -66,7 +64,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('adult page navigation', () => {
+describe('workspace page navigation', () => {
   it('switches focused pages, updates the hash and marks the current menu item', async () => {
     renderWorkspace(progressWith([]))
 

@@ -3,12 +3,11 @@ import { useState, type FormEvent } from 'react'
 import { ApiError, api } from '../api'
 import type { Copy } from '../i18n'
 import { copyFor } from '../i18n'
-import type { Account, Language, Role } from '../types'
+import type { Language, Session } from '../types'
 import { Brand } from './Brand'
 import { LanguageSwitch } from './LanguageSwitch'
 
 type GateError =
-  | 'chooseRole'
   | 'passwordRequired'
   | 'invalidPassword'
   | 'tooManyAttempts'
@@ -17,7 +16,7 @@ type GateError =
 interface GateProps {
   language: Language
   onLanguageChange: (language: Language) => void
-  onAuthenticated: (account: Account) => void
+  onAuthenticated: (session: Session) => void
   sessionExpired: boolean
 }
 
@@ -32,17 +31,12 @@ export function Gate({
   sessionExpired,
 }: GateProps) {
   const copy = copyFor(language)
-  const [role, setRole] = useState<Role | null>(null)
   const [password, setPassword] = useState('')
   const [error, setError] = useState<GateError | null>(null)
   const [busy, setBusy] = useState(false)
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!role) {
-      setError('chooseRole')
-      return
-    }
     if (!password) {
       setError('passwordRequired')
       return
@@ -50,9 +44,9 @@ export function Gate({
     setBusy(true)
     setError(null)
     try {
-      const account = await api.login(role, password)
+      const session = await api.login(password)
       setPassword('')
-      onAuthenticated(account)
+      onAuthenticated(session)
     } catch (requestError) {
       if (requestError instanceof ApiError && requestError.code === 'invalid_credentials') {
         setError('invalidPassword')
@@ -89,42 +83,6 @@ export function Gate({
           )}
 
           <form className="gate-form" onSubmit={handleSubmit} noValidate>
-            <fieldset className="role-choice">
-              <legend>{copy.gate.roleLegend}</legend>
-              <label className="role-option">
-                <input
-                  type="radio"
-                  name="role"
-                  value="adult"
-                  checked={role === 'adult'}
-                  onChange={() => {
-                    setRole('adult')
-                    setError(null)
-                  }}
-                />
-                <span>
-                  <strong>{copy.gate.adult}</strong>
-                  <small>{copy.gate.adultHint}</small>
-                </span>
-              </label>
-              <label className="role-option">
-                <input
-                  type="radio"
-                  name="role"
-                  value="child"
-                  checked={role === 'child'}
-                  onChange={() => {
-                    setRole('child')
-                    setError(null)
-                  }}
-                />
-                <span>
-                  <strong>{copy.gate.child}</strong>
-                  <small>{copy.gate.childHint}</small>
-                </span>
-              </label>
-            </fieldset>
-
             <div className="field">
               <label htmlFor="gate-password">{copy.gate.password}</label>
               <input

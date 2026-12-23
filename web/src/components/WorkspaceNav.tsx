@@ -1,9 +1,9 @@
 import type { MouseEvent } from 'react'
 
-import { adultPages, adultPageHash, type AdultPage } from '../adultPages'
+import { workspacePages, workspacePageHash, type WorkspacePage } from '../workspacePages'
 import type { Copy } from '../i18n'
 
-const labels: Record<AdultPage, keyof Copy['adult']> = {
+const labels: Record<WorkspacePage, keyof Copy['workspace']> = {
   record: 'navRecord',
   progress: 'navProgress',
   history: 'navHistory',
@@ -11,7 +11,7 @@ const labels: Record<AdultPage, keyof Copy['adult']> = {
   settings: 'navSettings',
 }
 
-function NavIcon({ page }: { page: AdultPage }) {
+function NavIcon({ page }: { page: WorkspacePage }) {
   return (
     <svg
       className="nav-icon"
@@ -60,32 +60,32 @@ function NavIcon({ page }: { page: AdultPage }) {
   )
 }
 
-interface AdultNavProps {
-  page: AdultPage
+interface WorkspaceNavProps {
+  page: WorkspacePage
   copy: Copy
-  onNavigate: (page: AdultPage) => void
+  onNavigate: (page: WorkspacePage) => void
 }
 
-export function AdultNav({ page, copy, onNavigate }: AdultNavProps) {
-  function follow(event: MouseEvent<HTMLAnchorElement>, next: AdultPage) {
+export function WorkspaceNav({ page, copy, onNavigate }: WorkspaceNavProps) {
+  function follow(event: MouseEvent<HTMLAnchorElement>, next: WorkspacePage) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
     onNavigate(next)
   }
 
   return (
-    <nav className="adult-nav" aria-label={copy.adult.navLabel}>
-      <ul className="adult-nav-list">
-        {adultPages.map((item) => (
+    <nav className="workspace-nav" aria-label={copy.workspace.navLabel}>
+      <ul className="workspace-nav-list">
+        {workspacePages.map((item) => (
           <li key={item}>
             <a
-              className="adult-nav-link"
-              href={adultPageHash(item)}
+              className="workspace-nav-link"
+              href={workspacePageHash(item)}
               aria-current={page === item ? 'page' : undefined}
               onClick={(event) => follow(event, item)}
             >
               <NavIcon page={item} />
-              <span>{copy.adult[labels[item]]}</span>
+              <span>{copy.workspace[labels[item]]}</span>
             </a>
           </li>
         ))}

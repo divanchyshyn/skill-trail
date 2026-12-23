@@ -8,26 +8,22 @@ import { LanguageSwitch } from './LanguageSwitch'
 interface AppFrameProps {
   copy: Copy
   language: Language
-  canSwitchLanguage: boolean
   languagePending: boolean
   onLanguageChange: (language: Language) => void
   onSignOut: () => void
   signingOut: boolean
   logoutError: boolean
-  variant?: 'adult' | 'child'
   children: ReactNode
 }
 
 export function AppFrame({
   copy,
   language,
-  canSwitchLanguage,
   languagePending,
   onLanguageChange,
   onSignOut,
   signingOut,
   logoutError,
-  variant = 'child',
   children,
 }: AppFrameProps) {
   const mainRef = useRef<HTMLElement>(null)
@@ -40,21 +36,19 @@ export function AppFrame({
   }
 
   return (
-    <div className={variant === 'adult' ? 'app-shell adult-shell' : 'app-shell'}>
+    <div className="app-shell workspace-shell">
       <a className="skip-link" href="#main" onClick={skipToMain}>
         {copy.common.skipToContent}
       </a>
       <header className="topbar">
         <Brand />
         <div className="topbar-actions">
-          {canSwitchLanguage && (
-            <LanguageSwitch
-              language={language}
-              label={copy.common.language}
-              onChange={onLanguageChange}
-              disabled={languagePending}
-            />
-          )}
+          <LanguageSwitch
+            language={language}
+            label={copy.common.language}
+            onChange={onLanguageChange}
+            disabled={languagePending}
+          />
           <button
             className="text-button"
             type="button"

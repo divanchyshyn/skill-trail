@@ -2,7 +2,7 @@
 
 > Companion to [`DEVELOPMENT.md`](DEVELOPMENT.md) and [`OPERATIONS.md`](OPERATIONS.md). Those
 > documents contain the binding workflow and live procedures; this file records the constraints and
-> habits behind them. Last revised 2026-12-22.
+> habits behind them. Last revised 2026-12-23.
 
 ## 1. Outcomes and fixed choices
 
@@ -22,10 +22,13 @@ Agreed for the first usable version:
 
 - **Name and home:** Skill Trail, at `skilltrail.divanchyshyn.com`, in the public repository
   `divanchyshyn/skill-trail` (created 2026-12-21; local checkout `D:\Repositories\skill-trail`).
-- **Audience: family only.** You and your son; a parent-managed family space and child profiles, not
-  public registration. Authentication waits for the first protected screen.
-- **Languages: Norwegian and English.** The child-facing app must support both; code, identifiers
-  and technical notes stay in English. The language choice belongs in the first UI slice.
+- **Audience: family only.** You and your son; one shared password-protected family workspace, not
+  public registration. The operator sets one shared password. There are no separate adult and
+  child accounts, roles, read-only child view, child profile or display-name fields, and anyone
+  who signs in can use every workspace feature.
+- **Languages: Norwegian and English.** The app must support both with one saved app-wide language
+  choice; code, identifiers and technical notes stay in English. The language choice belongs in
+  the first UI slice.
 - **Independent from learn-and-play.** Separate GitHub repo, data, accounts, cloud resources and
   credentials. The only shared thing is the `divanchyshyn.com` domain on Cloudflare.
 - **Preferably free.** No surprise bills. New services need an explicit free-tier fit and
@@ -37,9 +40,9 @@ Agreed for the first usable version:
   credentials into production. Account details belong in the operator's local session, not in the
   repository.
 
-The agreed product definition is in [`docs/PRODUCT.md`](PRODUCT.md) (2026-12-21), including its
-remaining open points in §6. The authentication mechanism and other implementation choices are not
-fixed here; they belong to the build design.
+The agreed product definition is in [`docs/PRODUCT.md`](PRODUCT.md), including the single
+shared-access decision and its remaining open points in §6. Implementation details beyond that
+decision belong to the build design.
 
 ## 2. Technology choice in one paragraph
 
@@ -86,7 +89,8 @@ When the project repo exists, keep the always-loaded context small:
   what they do and what still feels unfamiliar.
 - `docs/WORKING-AGREEMENT.md` — this file, once copied into the repository.
 - `docs/OPERATIONS.md` — live production state, deployment model, release and recovery procedures.
-- `docs/ACCOUNT-OPERATIONS.md` — sensitive production account setup and reset procedures.
+- `docs/ACCOUNT-OPERATIONS.md` — sensitive production shared-access password setup and reset
+  procedures.
 - `docs/ARCHITECTURE.md`, `docs/DECISIONS.md` — add only when there is real content. Do not create
   empty paperwork.
 

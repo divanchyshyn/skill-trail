@@ -141,11 +141,11 @@ export function ReadingFields({
 
   return (
     <form className="reading-form" onSubmit={handleSubmit} noValidate>
-      {books.length === 0 && <p className="form-note">{copy.adult.booksEmpty}</p>}
+      {books.length === 0 && <p className="form-note">{copy.workspace.booksEmpty}</p>}
 
       <div className="field-grid">
         <div className="field field-book">
-          <label htmlFor={`${uid}-book`}>{copy.adult.bookLabel}</label>
+          <label htmlFor={`${uid}-book`}>{copy.workspace.bookLabel}</label>
           <select
             id={`${uid}-book`}
             value={selectedBookId}
@@ -156,7 +156,7 @@ export function ReadingFields({
             disabled={books.length === 0 || saving}
           >
             {books.length === 0 ? (
-              <option value="">{copy.adult.noBookOption}</option>
+              <option value="">{copy.workspace.noBookOption}</option>
             ) : (
               books.map((book) => (
                 <option key={book.id} value={book.id}>
@@ -168,7 +168,7 @@ export function ReadingFields({
         </div>
 
         <div className="field field-date">
-          <label htmlFor={`${uid}-date`}>{copy.adult.dateLabel}</label>
+          <label htmlFor={`${uid}-date`}>{copy.workspace.dateLabel}</label>
           <input
             id={`${uid}-date`}
             type="date"
@@ -187,7 +187,7 @@ export function ReadingFields({
         </div>
 
         <div className="field field-pages">
-          <label htmlFor={`${uid}-pages`}>{copy.adult.pagesLabel}</label>
+          <label htmlFor={`${uid}-pages`}>{copy.workspace.pagesLabel}</label>
           <input
             id={`${uid}-pages`}
             type="number"
@@ -204,7 +204,7 @@ export function ReadingFields({
         </div>
 
         <div className="field field-time">
-          <label htmlFor={`${uid}-minutes`}>{copy.adult.minutesLabel}</label>
+          <label htmlFor={`${uid}-minutes`}>{copy.workspace.minutesLabel}</label>
           <input
             id={`${uid}-minutes`}
             type="number"
@@ -221,7 +221,7 @@ export function ReadingFields({
         </div>
 
         <div className="field field-time">
-          <label htmlFor={`${uid}-seconds`}>{copy.adult.secondsLabel}</label>
+          <label htmlFor={`${uid}-seconds`}>{copy.workspace.secondsLabel}</label>
           <input
             id={`${uid}-seconds`}
             type="number"
@@ -241,12 +241,12 @@ export function ReadingFields({
 
       {error && (
         <p id={errorId} className="form-error" role="alert">
-          {copy.adult[error]}
+          {copy.workspace[error]}
         </p>
       )}
       {notice && (
         <p id={noticeId} className="form-success" role="status">
-          {copy.adult.readingSaved}
+          {copy.workspace.readingSaved}
         </p>
       )}
 
@@ -256,7 +256,7 @@ export function ReadingFields({
           type="submit"
           disabled={saving || books.length === 0}
         >
-          {saving ? copy.adult.saving : submitLabel}
+          {saving ? copy.workspace.saving : submitLabel}
         </button>
         {onCancel && (
           <button
@@ -265,7 +265,7 @@ export function ReadingFields({
             onClick={onCancel}
             disabled={saving}
           >
-            {cancelLabel ?? copy.adult.cancel}
+            {cancelLabel ?? copy.workspace.cancel}
           </button>
         )}
       </div>

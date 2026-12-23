@@ -22,9 +22,7 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 pub const ORIGIN: &str = "http://test.local";
-pub const ADULT_PASSWORD: &str = "adult-password-123";
-pub const CHILD_PASSWORD: &str = "child-password-123";
-pub const CHILD_NAME: &str = "Testleser";
+pub const APP_PASSWORD: &str = "app-password-123";
 
 pub struct TestClock {
     now: Mutex<DateTime<Utc>>,
@@ -57,10 +55,10 @@ pub fn test_app(pool: PgPool, clock: Arc<TestClock>) -> Router {
     app(state, None)
 }
 
-pub async fn seed_accounts(pool: &PgPool) {
-    db::create_initial_accounts(pool, CHILD_NAME, ADULT_PASSWORD, CHILD_PASSWORD)
+pub async fn seed_access(pool: &PgPool) {
+    db::initialize_access(pool, APP_PASSWORD)
         .await
-        .expect("create the test accounts");
+        .expect("configure the test password");
 }
 
 pub async fn api(
@@ -115,25 +113,21 @@ pub fn cookie_from(response: &Response) -> Option<String> {
         .map(str::to_string)
 }
 
-pub async fn login(app: &Router, role: &str, password: &str) -> Option<String> {
+pub async fn login(app: &Router, password: &str) -> Option<String> {
     let response = api(
         app,
         Method::POST,
         "/api/auth/login",
-        Some(json!({"role": role, "password": password})),
+        Some(json!({"password": password})),
         None,
     )
     .await;
-    assert_eq!(response.status(), 200, "{role} login should succeed");
+    assert_eq!(response.status(), 200, "login should succeed");
     Some(cookie_from(&response).expect("login must set a session cookie"))
 }
 
-pub async fn adult_cookie(app: &Router) -> String {
-    login(app, "adult", ADULT_PASSWORD).await.unwrap()
-}
-
-pub async fn child_cookie(app: &Router) -> String {
-    login(app, "child", CHILD_PASSWORD).await.unwrap()
+pub async fn app_cookie(app: &Router) -> String {
+    login(app, APP_PASSWORD).await.unwrap()
 }
 
 pub async fn json_body(response: Response) -> Value {

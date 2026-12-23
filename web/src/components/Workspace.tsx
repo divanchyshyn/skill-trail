@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { adultPageFromHash, adultPageHash, type AdultPage } from '../adultPages'
+import { workspacePageFromHash, workspacePageHash, type WorkspacePage } from '../workspacePages'
 import { api } from '../api'
 import type { Copy } from '../i18n'
 import type { ChartRange } from '../readingHistory'
 import type { Book, Language, NewReading, Progress } from '../types'
-import { AdultNav } from './AdultNav'
+import { WorkspaceNav } from './WorkspaceNav'
 import { BooksPage } from './BooksPage'
 import { HistoryPage } from './HistoryPage'
 import { ProgressPage } from './ProgressPage'
 import { SettingsPage } from './SettingsPage'
 import { StopwatchPanel } from './StopwatchPanel'
 
-interface AdultWorkspaceProps {
+interface WorkspaceProps {
   copy: Copy
   language: Language
   progress: Progress
@@ -23,7 +23,7 @@ interface AdultWorkspaceProps {
   onStopwatchActiveChange: (active: boolean) => void
 }
 
-export function AdultWorkspace({
+export function Workspace({
   copy,
   language,
   progress,
@@ -32,9 +32,9 @@ export function AdultWorkspace({
   onRefresh,
   onUnauthorized,
   onStopwatchActiveChange,
-}: AdultWorkspaceProps) {
-  const [page, setPage] = useState<AdultPage>(() =>
-    adultPageFromHash(window.location.hash) ?? 'record',
+}: WorkspaceProps) {
+  const [page, setPage] = useState<WorkspacePage>(() =>
+    workspacePageFromHash(window.location.hash) ?? 'record',
   )
   const [historyPage, setHistoryPage] = useState(0)
   const [chartRange, setChartRange] = useState<ChartRange>('all')
@@ -44,7 +44,7 @@ export function AdultWorkspace({
 
   useEffect(() => {
     const syncFromLocation = () => {
-      const next = adultPageFromHash(window.location.hash)
+      const next = workspacePageFromHash(window.location.hash)
       if (next) setPage(next)
     }
     window.addEventListener('hashchange', syncFromLocation)
@@ -60,13 +60,13 @@ export function AdultWorkspace({
       firstPage.current = false
       return
     }
-    document.getElementById(`adult-${page}-title`)?.focus()
+    document.getElementById(`workspace-${page}-title`)?.focus()
     window.scrollTo(0, 0)
   }, [page])
 
-  function navigate(next: AdultPage) {
+  function navigate(next: WorkspacePage) {
     if (next === page) return
-    const hash = adultPageHash(next)
+    const hash = workspacePageHash(next)
     if (window.location.hash !== hash) {
       window.history.pushState(null, '', hash)
     }
@@ -86,15 +86,15 @@ export function AdultWorkspace({
   }
 
   return (
-    <div className="adult-layout">
-      <AdultNav page={page} copy={copy} onNavigate={navigate} />
-      <div className="adult-content">
+    <div className="workspace-layout">
+      <WorkspaceNav page={page} copy={copy} onNavigate={navigate} />
+      <div className="workspace-content">
         <div hidden={page !== 'record'}>
-          <header className="page-heading adult-page-heading">
-            <h1 id="adult-record-title" tabIndex={-1}>
-              {copy.adult.readingTitle}
+          <header className="page-heading workspace-page-heading">
+            <h1 id="workspace-record-title" tabIndex={-1}>
+              {copy.workspace.readingTitle}
             </h1>
-            <p className="lede">{copy.adult.recordIntro}</p>
+            <p className="lede">{copy.workspace.recordIntro}</p>
           </header>
         </div>
 
@@ -118,7 +118,7 @@ export function AdultWorkspace({
               navigate('history')
             }}
           >
-            {copy.adult.pastReadingLink}
+            {copy.workspace.pastReadingLink}
           </button>
         </div>
 

@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import App from './App'
-import type { Account, Progress } from './types'
+import type { Progress, Session } from './types'
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -11,8 +11,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   })
 }
 
-const child: Account = { role: 'child', displayName: 'Lise', language: 'nb' }
-const adult: Account = { role: 'adult', displayName: 'Grown-up', language: null }
+const session: Session = { language: 'en' }
 const progress: Progress = {
   today: '2026-12-21',
   summary: {
@@ -50,7 +49,7 @@ afterEach(() => {
 })
 
 describe('Skill Trail application', () => {
-  it('shows only a private, translated gate when signed out', async () => {
+  it('shows only a translated password gate when signed out', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () =>
@@ -64,76 +63,73 @@ describe('Skill Trail application', () => {
     render(<App />)
 
     expect(
-      await screen.findByRole('heading', { name: 'Hvem vil inn?' }),
+      await screen.findByRole('heading', { name: 'Velkommen tilbake' }),
     ).toBeInTheDocument()
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+    expect(screen.queryByText('Voksen')).not.toBeInTheDocument()
+    expect(screen.queryByText('Barn')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Passord')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Logg inn' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Framgang i lesing' })).not.toBeInTheDocument()
     expect(screen.queryByText('Månebok')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /opprett|create account/i })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'English' }))
     expect(
-      screen.getByRole('heading', { name: 'Who is signing in?' }),
+      screen.getByRole('heading', { name: 'Welcome back' }),
     ).toBeInTheDocument()
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
   })
 
-  it('lets the child read progress, switch language and never edit records', async () => {
+  it('signs in with only a password and opens the full workspace', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
       const method = (init?.method ?? 'GET').toUpperCase()
-      if (url === '/api/auth/me') return jsonResponse(child)
+      if (url === '/api/auth/session') {
+        return jsonResponse(
+          { error: { code: 'unauthorized', message: 'Sign in to continue.' } },
+          401,
+        )
+      }
+      if (url === '/api/auth/login' && method === 'POST') {
+        expect(JSON.parse(String(init?.body))).toEqual({ password: 'the shared password' })
+        return jsonResponse(session)
+      }
       if (url === '/api/progress') return jsonResponse(progress)
       if (url === '/api/books') return jsonResponse(books)
-      if (url === '/api/me/language' && method === 'PATCH') {
-        return jsonResponse({ ...child, language: 'en' })
-      }
       throw new Error(`Unexpected request ${method} ${url}`)
     })
     vi.stubGlobal('fetch', fetchMock)
 
     render(<App />)
+    await screen.findByRole('heading', { name: 'Velkommen tilbake' })
+    fireEvent.change(screen.getByLabelText('Passord'), {
+      target: { value: 'the shared password' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Logg inn' }))
 
     expect(
-      await screen.findByRole('heading', { name: 'Hei, Lise' }),
+      await screen.findByRole('heading', { name: 'Record a reading' }),
     ).toBeInTheDocument()
-    expect(screen.getByText('18:00')).toBeInTheDocument()
-    expect(screen.getByText('6:00')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Start' })).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('Boktittel')).not.toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: 'English' }))
-
-    expect(await screen.findByRole('heading', { name: 'Hi, Lise' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Reading progress' })).toBeInTheDocument()
-    expect(
-      screen.getByRole('img', {
-        name: 'Time per page for each recorded reading, from earliest to latest.',
-      }),
-    ).toBeInTheDocument()
-    expect(screen.queryByText('Framgang i lesing')).not.toBeInTheDocument()
-    expect(document.documentElement.lang).toBe('en')
-    const patchCall = fetchMock.mock.calls.find(
-      ([url, init]) => String(url) === '/api/me/language' && init?.method === 'PATCH',
-    )
-    expect(patchCall).toBeDefined()
-    expect(JSON.parse(String(patchCall?.[1]?.body))).toEqual({ language: 'en' })
+    expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled()
+    expect(screen.queryByRole('heading', { name: 'Who is signing in?' })).not.toBeInTheDocument()
   })
 
-  it('lets the adult switch to Norwegian from the default English workspace', async () => {
+  it('switches the one saved app language and offers only a password after signing out', async () => {
     let failLanguage = false
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
-      if (url === '/api/auth/me') return jsonResponse(adult)
-      if (url === '/api/me/language' && init?.method === 'PATCH') {
+      if (url === '/api/auth/session') return jsonResponse(session)
+      if (url === '/api/settings/language' && init?.method === 'PATCH') {
         if (failLanguage) {
           return jsonResponse({ error: { code: 'request_failed', message: 'failed' } }, 500)
         }
         const next = JSON.parse(String(init.body)) as { language: 'nb' | 'en' }
-        return jsonResponse({ ...adult, language: next.language })
+        return jsonResponse({ language: next.language })
       }
       if (url === '/api/auth/logout' && init?.method === 'POST') {
         return new Response(null, { status: 204 })
       }
-      if (url === '/api/child-profile') return jsonResponse({ displayName: 'Lise' })
       if (url === '/api/progress') {
         return jsonResponse({
           today: '2026-12-21',
@@ -167,7 +163,7 @@ describe('Skill Trail application', () => {
     expect(screen.queryByRole('heading', { name: 'Record a reading' })).not.toBeInTheDocument()
     await waitFor(() => expect(document.documentElement.lang).toBe('nb'))
     const patchCall = fetchMock.mock.calls.find(
-      ([url, init]) => String(url) === '/api/me/language' && init?.method === 'PATCH',
+      ([url, init]) => String(url) === '/api/settings/language' && init?.method === 'PATCH',
     )
     expect(patchCall).toBeDefined()
     expect(JSON.parse(String(patchCall?.[1]?.body))).toEqual({ language: 'nb' })
@@ -195,7 +191,9 @@ describe('Skill Trail application', () => {
     ).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
-    expect(await screen.findByRole('heading', { name: 'Hvem vil inn?' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Password')).toBeInTheDocument()
   })
 
   it('keeps the active stopwatch on screen when the midnight refresh fails', async () => {
@@ -206,8 +204,7 @@ describe('Skill Trail application', () => {
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input)
-        if (url === '/api/auth/me') return jsonResponse(adult)
-        if (url === '/api/child-profile') return jsonResponse({ displayName: 'Lise' })
+        if (url === '/api/auth/session') return jsonResponse(session)
         if (url === '/api/progress') {
           if (failRefresh) throw new Error('offline')
           return jsonResponse({

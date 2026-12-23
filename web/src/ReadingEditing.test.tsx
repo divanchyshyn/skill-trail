@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError, api } from './api'
 import { HistoryPage } from './components/HistoryPage'
-import { ProgressView } from './components/ProgressView'
 import { copyFor } from './i18n'
 import type { Progress, Reading } from './types'
 
@@ -67,7 +66,7 @@ afterEach(() => {
 })
 
 describe('editing recorded readings', () => {
-  it('prefills an adult edit and saves exactly the changed fields', async () => {
+  it('prefills an edit and saves exactly the changed fields', async () => {
     const updateReading = vi
       .spyOn(api, 'updateReading')
       .mockResolvedValue(progress.readings[1])
@@ -175,19 +174,6 @@ describe('editing recorded readings', () => {
     expect(
       screen.getByText('That reading is no longer available. The list has been refreshed.'),
     ).toBeInTheDocument()
-  })
-
-  it('does not show editing controls to the child', () => {
-    render(
-      <ProgressView
-        progress={progress}
-        language="nb"
-        copy={copyFor('nb')}
-      />,
-    )
-
-    expect(screen.queryByRole('button', { name: 'Endre' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Slett' })).not.toBeInTheDocument()
   })
 
   it('does not leave the remaining rows locked when the edited reading disappears', () => {

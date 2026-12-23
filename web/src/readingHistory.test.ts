@@ -53,7 +53,7 @@ describe('reading history ranges', () => {
   })
 })
 
-describe('adult page windows', () => {
+describe('workspace page windows', () => {
   it('pages the chart from the newest reading while keeping points oldest-first', () => {
     const readings = sequence(25)
     expect(chartWindow(readings, 0).map(({ id }) => id)).toEqual(
