@@ -5,7 +5,7 @@ import { ApiError } from './api'
 import { ReadingFields } from './components/ReadingFields'
 import { copyFor } from './i18n'
 
-const books = [{ id: 1, title: 'Månebok' }]
+const books = [{ id: 1, title: 'Månebok', finishedOn: null }]
 
 function renderFields(today: string) {
   return (

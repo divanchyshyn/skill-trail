@@ -7,6 +7,7 @@ export interface Session {
 export interface Book {
   id: number
   title: string
+  finishedOn: string | null
 }
 
 export interface ProgressSummary {
@@ -14,6 +15,7 @@ export interface ProgressSummary {
   totalPages: number
   secondsPerPage: number | null
   currentStreakDays: number
+  finishedBooks: number
 }
 
 export interface Reading {

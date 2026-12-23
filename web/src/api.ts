@@ -89,6 +89,15 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify({ title }),
     }),
+  finishBook: (id: number, finishedOn: string) =>
+    request<Book>(`/api/books/${id}/finish`, {
+      method: 'PUT',
+      body: JSON.stringify({ finishedOn }),
+    }),
+  clearBookFinish: (id: number) =>
+    request<Book>(`/api/books/${id}/finish`, {
+      method: 'DELETE',
+    }),
   downloadExport: async (): Promise<Blob> => {
     const response = await fetch('/api/export', { credentials: 'same-origin' })
     if (!response.ok) {

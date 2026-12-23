@@ -69,6 +69,12 @@ export function ProgressPage({
           <span className="stat-label">{copy.progress.streak}</span>
         </div>
         <div className="stat-card">
+          <span className="stat-value">
+            {formatNumber(summary.finishedBooks, language)}
+          </span>
+          <span className="stat-label">{copy.progress.finishedBooks}</span>
+        </div>
+        <div className="stat-card">
           <span className="stat-value">{formatDuration(summary.totalSeconds)}</span>
           <span className="stat-label">{copy.progress.totalTime}</span>
         </div>

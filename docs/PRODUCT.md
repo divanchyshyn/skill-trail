@@ -1,6 +1,6 @@
 # Skill Trail — product definition
 
-> First version · 2026-12-21; single shared-access revision · 2026-12-23. This document defines behaviour and boundaries, not implementation. Open points are listed in §6.
+> First version · 2026-12-21; single shared-access and finished-books revisions · 2026-12-23. This document defines behaviour and boundaries, not implementation. Open points are listed in §6.
 
 ## 1. Problem and users
 
@@ -10,7 +10,7 @@ It is a **record-and-visualize** tool, not a practice app. It does not supply ex
 
 **Users in the first version**
 
-- **One adult — the family organiser.** Sets the shared password, usually adds and corrects records, exports data and observes the work, and supplies any judgement in a count. There is no separate administrator login: anyone who signs in can use every workspace feature.
+- **One adult — the family organiser.** Sets the shared password, usually adds and corrects records, marks books finished, exports data and observes the work, and supplies any judgement in a count. There is no separate administrator login: anyone who signs in can use every workspace feature.
 - **One child — the learner.** A beginning reader who reads slowly, often letter by letter, and can get through roughly two pages of a beginner's book. Uses the same shared password and workspace as the adult. There is no read-only child view, child account or child profile; anyone who signs in can use every feature. He uses it with the adult now; the experience should not prevent him from using it more independently later.
 - There are no roles and no public registration.
 
@@ -20,7 +20,7 @@ Both use the same responsive web application in a browser on a **smartphone, tab
 
 1. **A timed reading at the table.** The child reads a physical book. The adult opens the book in Skill Trail on a phone or tablet, starts the stopwatch, pauses if they are interrupted, resumes and stops at the end. The adult confirms the active time and enters the whole pages read. Saving updates the time-per-page history and reading streak.
 2. **Entering an earlier reading.** The adult records a reading from yesterday or months ago: date, book, whole pages and elapsed time. This has the same standing as a timed record. It shows up in the history and can contribute to the current streak.
-3. **A finished book.** On the day the child finishes a book, the adult marks it finished and records that date. No timed session is needed. The book joins the count of books read and its completion is acknowledged. If the child rereads it later, it is not counted again.
+3. **A finished book.** On the day the child finishes a book, the adult marks it finished and records that date. No timed session is needed. The book joins the count of books finished and its completion is acknowledged. If the child rereads it later, it is not counted again.
 4. **Writing in a notebook.** The child writes in his notebook; the app is not open for the writing. The adult later enters the date, the number of words and the number of sentences. The writing totals increase. No time, correctness mark or text is recorded.
 5. **Looking at progress together.** The child opens the shared workspace and sees the reading streak, growing totals and how time per page has changed. The language switch changes the whole interface at once; the one saved choice applies to everyone who signs in. There is no comparison with anyone else and no separate read-only view: anyone who signs in has the same controls.
 
@@ -62,7 +62,7 @@ The minutes-and-seconds display is rounded for presentation; calculations use th
 
 Because no book difficulty is recorded, a lower time per page is evidence of a faster recorded reading, not proof that reading ability has improved on an equal-difficulty test. The product must not present it as a standardised score.
 
-**Finished books** are marked explicitly with a finish date. A timed reading record is not required. A book can be marked finished once and is then counted once. Rereading is not tracked and does not create another completed book. “Books read” means the number of books with a finish date. Completion is independent of reading records.
+**Finished books** are marked explicitly with a finish date; a timed reading record is not required. A book has one current finish date at a time. Marking a finished book again or changing its date changes that same value and does not count the book again; marking it unfinished clears the date and keeps the book and its readings. There is no completion history. The **finished-book count** is the number of books with a finish date; it is all-time. Existing readings are never treated as finishes, adding readings before or after finishing changes neither the date nor the count, and rereading is not tracked. A finish date is date-only. When an unfinished book is first marked finished, the form defaults its date to today in Europe/Oslo; changing a finish date starts from the book's current date. Past dates are allowed and future dates are rejected.
 
 Reading records do not measure accuracy, comprehension, fluency or mistakes. Skill Trail never listens, records audio or marks a reading.
 
@@ -86,10 +86,10 @@ Four kinds of progress deserve recognition:
 
 - **Reading regularly** — the current reading streak and milestones at **7, 14 and 30 consecutive days**.
 - **Personal improvement** — a truthful trend of time per page over the child's own history, with a new lowest recorded time per page highlighted.
-- **Finished books** — each completion is counted and visibly celebrated.
+- **Finished books** — the all-time count of books with a finish date, with each finished book's date shown in Books.
 - **Growing writing** — cumulative word and sentence totals.
 
-**A reading streak** counts consecutive calendar days for which at least one reading record exists. It is a daily goal, not a minutes or pages target. Several records on one day count as one day. A missed day breaks the streak; there are no freezes or repairs. Readings entered from history count exactly like new records and can create or extend the current streak. The current streak runs from today, or from yesterday when there is no reading today; once the latest reading is older than yesterday, it is zero. Writing does not count toward a reading streak. At present, a book marked finished without a reading record does not by itself make a reading day; this is an open point in §6.
+**A reading streak** counts consecutive calendar days for which at least one reading record exists. It is a daily goal, not a minutes or pages target. Several records on one day count as one day. A missed day breaks the streak; there are no freezes or repairs. Readings entered from history count exactly like new records and can create or extend the current streak. The current streak runs from today, or from yesterday when there is no reading today; once the latest reading is older than yesterday, it is zero. Writing does not count toward a reading streak, and a finish date alone does not make a reading day; only reading records do.
 
 Streaks are recognized at 7, 14 and 30 days. The exact reward treatment is not yet chosen. The product has no reminders or notifications in its first version.
 
@@ -102,11 +102,11 @@ Streaks are recognized at 7, 14 and 30 days. The exact reward treatment is not y
 
 ### 3.7 Privacy, retention, export and deletion
 
-- The workspace stores only the records, book titles, shared password hash, one app-wide language setting and session data needed for the tracker. No display name, birth date, photograph, child email address, location or free-text notes are collected.
+- The workspace stores only the records, book titles and finish dates, shared password hash, one app-wide language setting and session data needed for the tracker. No display name, birth date, photograph, child email address, location or free-text notes are collected.
 - There are no public profiles, sharing features, third-party analytics or advertising trackers. Personal data is used only to provide Skill Trail to this family.
 - **Retention:** all records are kept indefinitely. There is no automatic deletion for age or inactivity. Removal happens only by deliberate action.
 - **Correction and deletion:** a signed-in user can correct records, and derived totals and streaks reflect the correction. Deletion is a soft delete so that a mistaken deletion can be reversed by direct database access. Not every administrative action needs a UI. Soft-deleted records are hidden from the app and excluded from totals and streaks; they remain recoverable through direct database access.
-- **Export:** anyone who signs in can export the active data as spreadsheet-friendly CSV together with a complete JSON copy. The current export covers active reading records, their books and the one saved app language; writing records and finish dates are not included because those features are not implemented. The JSON copy is format version 2: it has `settings.language` instead of the removed child `profile` object, and it contains no display names. Import is not part of the first version.
+- **Export:** anyone who signs in can export the active data as spreadsheet-friendly CSV together with a complete JSON copy. The current export covers active reading records, their books and finish dates, and the one saved app language; writing records are not included because that feature is not implemented. The JSON copy is format version 3: book entries carry `finishedOn` (null when unfinished), `books.csv` has columns `book_id,title,finished_on` with an empty final field for unfinished books, `settings.language` remains instead of the removed child `profile` object, and there are no display names. Import is not part of the first version.
 - **Hosting:** hosting must be within Europe, since the family is in Norway. The current production choices and their provider-documentation references are recorded in [OPERATIONS.md](OPERATIONS.md#production-settings): Cloud Run `europe-north1` (Finland) and Neon `aws-eu-central-1` (Frankfurt). The US locations used for the disposable spike are not approved for real child data. Confirm region and free-tier usage during setup; if these choices cannot meet the project's constraints, decide explicitly before storing real data.
 - No real child data is stored until the family access gate exists and is tested. Export and a tested deletion path must exist before the family relies on a deployed service for real history.
 
@@ -118,7 +118,8 @@ Skill Trail should look modern, considered and pleasant to use. It is a tool for
 
 - The shared workspace has five destinations: **Record**, **Progress**, **History**, **Books** and **Settings**. Record is the default and puts the stopwatch first. The language switch and sign-out remain in the global top bar.
 - The stopwatch continues to count while the user moves between these destinations, and an unfinished confirmation keeps its draft. It is still discarded on reload or close, as in §3.2. Correcting an existing reading and entering a past reading happen in History; the export lives in Settings.
-- Large reading histories stay navigable without changing what the totals mean. The all-time summary always covers all active readings. The chart can be filtered by period (all dates, 30 days, 3 months or 1 year) and shows windows of up to 12 readings; History shows up to 20 readings per page. Both expose their current page, and the chart exposes the same detail as readable text for touch and assistive technology.
+- Books shows each book's finish state. An unfinished book can be marked finished from an inline form; a finished book shows “Finished” in English or “Fullført” in Norwegian with its date, and offers controls to change the date or mark it unfinished. When marking an unfinished book, the finish-date form defaults to today in Europe/Oslo; changing a date starts from the current date. Past dates are allowed and future dates are rejected. Progress shows a localized “Books finished” / “Fullførte bøker” stat card from the all-time count, including when it is zero or there are no readings; chart period filters and paging do not change it.
+- Large reading histories stay navigable without changing what the totals mean. The all-time summary always covers all active readings and the finished-book count. The chart can be filtered by period (all dates, 30 days, 3 months or 1 year) and shows windows of up to 12 readings; History shows up to 20 readings per page. Both expose their current page, and the chart exposes the same detail as readable text for touch and assistive technology.
 - The whole website has one modern light-blue identity: a cool blue-tinted canvas, white cards, navy text, blue primary controls and blue selected and highlight states, with restrained shadows and spacing. The sign-in gate and workspace use the same palette for every screen and state; no separate role or flow switches to the earlier warm paper or green treatment.
 
 ## 4. Scope and explicit non-goals
@@ -129,7 +130,7 @@ Skill Trail should look modern, considered and pleasant to use. It is a tool for
 - browser use on smartphone, tablet and desktop;
 - reading records with book title, whole pages and active time; stopwatch with pause/resume and manual historical entry; finished-book marking and count;
 - writing records with date, words and sentences;
-- progress from the child's own history: time-per-page trend, totals, current reading streak with 7/14/30-day milestones, personal-best highlight, finished-book acknowledgement and growing writing totals;
+- progress from the child's own history: time-per-page trend, totals, current reading streak with 7/14/30-day milestones, personal-best highlight, finished-book count and growing writing totals;
 - interface in Bokmål or American English, with one saved app-wide choice;
 - modern, domain-focused visual design, readable for a beginning reader without being childish;
 - corrections, soft deletion and export described above;
@@ -150,6 +151,8 @@ Skill Trail should look modern, considered and pleasant to use. It is a tool for
 - **Import.** Export exists; importing a backup is not part of the first version.
 
 ## 5. First vertical slice
+
+> This section records the first vertical slice and its acceptance criteria. Later slices added export, deletion, single shared access and finished books; the current behaviour is defined in the sections above.
 
 The first coding slice proves **one complete reading loop**. It is a small checkpoint, not the whole first-version scope.
 
@@ -190,11 +193,17 @@ Writing records, marking books finished and counting them, streak milestones, re
 - **One shared password-protected workspace.** This supersedes the 2026-12-21 two-account sign-in choice and every earlier rule built on separate adult and child credentials, roles, a read-only child view, a child profile or display name, or per-account languages. One password, set and reset by the operator, grants access to the whole workspace; anyone who signs in can use every feature. There are no roles, child-specific endpoints or public signup. The sign-in gate asks only for the password, plus the language switch.
 - **Migration and credentials.** Database migration 4 creates the singleton `app_access` record with the password hash and one language. It copies the existing Grown-up password hash and saved language, or English when no language was saved. It deletes both accounts and their display names and all sessions, while preserving books and readings, including soft-deleted readings. If there was no main credential, access stays unconfigured and the former child password is not promoted.
 - **One saved language.** The one saved app language belongs to the shared workspace and defaults to American English; an existing Grown-up saved choice is carried over. The language switch remains on the gate and in the workspace. A gate choice is local and is not saved until sign-in; a language change after sign-in is saved for the workspace and applies to everyone who signs in.
-- **Export format version 2.** The complete JSON copy has `settings.language` instead of the removed child `profile` object and contains no display names. Books and readings data are unchanged. Writing records and finish dates are still not included because those features remain unimplemented; finished books are future work.
+- **Export format version 2.** The complete JSON copy has `settings.language` instead of the removed child `profile` object and contains no display names. Books and readings data are unchanged. At that time writing records and finish dates were not yet included because those features were unimplemented; finished books were future work. That export format is superseded below by format version 3 with finish dates.
 - **Operator commands.** Access is managed with `skill-trail access init [--stdin]` and `skill-trail access reset-password [--stdin]`. The commands take no child name, second password or role argument. Initialization refuses to replace an existing password; a reset signs out every session. `--stdin` takes one LF-terminated password line.
+
+### Resolved for the finished-books change — 2026-12-23
+
+- **One optional finish date per book.** A book has one current optional date-only finish date. A signed-in user can mark it finished with a required date, change that date, or mark it unfinished. Clearing the date keeps the book and its readings. Repeated marking changes the same date and a book is counted at most once. Existing readings are never inferred as finishes, and readings before or after finishing remain allowed without changing the finish date or the count.
+- **Finished-book count and the streak.** The count is the all-time number of books with a finish date; it is independent of reading records and not affected by total time, pages, time per page or chart period filters. It is shown on Progress even at zero or with no readings. A finish date alone does not create a reading day or extend the reading streak; this resolves the previously open finished-books/streak question.
+- **Date rules and migration.** Marking an unfinished book defaults its finish date to today in Europe/Oslo, and changing a finish date starts from the current date. Past dates are allowed and future dates are rejected. Migration 5 only adds the nullable `books.finished_on` column; existing books start unfinished and existing rows are not inferred or modified. No completion history is stored.
+- **Export format version 3.** `skill-trail.json` book entries include `finishedOn` (null when unfinished); `books.csv` columns are `book_id,title,finished_on`, with an empty final field for unfinished books. Everything else matches format version 2. Finish dates are included in the complete export; writing records remain unimplemented.
 
 ### Still open
 
-1. **Finished books and the streak.** Does marking a book finished, with no reading record on that date, count as a reading day? The draft does not count it; only a reading record does.
-2. **Writing count fields.** Must every writing record fill both the word and sentence count? The draft assumes both are required whole numbers and that zero is allowed; the app will not infer one from the other.
-3. **Reward design.** The visual metaphor (for example chart, growing tree or stars), the look of a milestone and the animation for a completed book are not chosen. The required outcomes are in §3.5, and the visual character must follow §3.8.
+1. **Writing count fields.** Must every writing record fill both the word and sentence count? The draft assumes both are required whole numbers and that zero is allowed; the app will not infer one from the other.
+2. **Reward design.** The visual metaphor (for example chart, growing tree or stars), the look of a streak milestone and any additional animation or acknowledgement for a finished book are not chosen. Finished books currently show a date and an all-time count; the required outcomes are in §3.5, and the visual character must follow §3.8.

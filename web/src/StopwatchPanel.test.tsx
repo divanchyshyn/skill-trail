@@ -16,7 +16,7 @@ describe('stopwatch panel', () => {
     render(
       <StopwatchPanel
         copy={copyFor('en')}
-        books={[{ id: 7, title: 'Månebok' }]}
+        books={[{ id: 7, title: 'Månebok', finishedOn: null }]}
         today="2026-12-21"
         onSubmit={onSubmit}
         onUnauthorized={vi.fn()}
@@ -86,7 +86,7 @@ describe('stopwatch panel', () => {
     const { rerender } = render(
       <StopwatchPanel
         copy={copyFor('en')}
-        books={[{ id: 7, title: 'Månebok' }]}
+        books={[{ id: 7, title: 'Månebok', finishedOn: null }]}
         today="2026-12-21"
         onSubmit={vi.fn(async () => undefined)}
         onUnauthorized={vi.fn()}
@@ -101,7 +101,7 @@ describe('stopwatch panel', () => {
     rerender(
       <StopwatchPanel
         copy={copyFor('en')}
-        books={[{ id: 7, title: 'Månebok' }]}
+        books={[{ id: 7, title: 'Månebok', finishedOn: null }]}
         today="2026-12-22"
         onSubmit={vi.fn(async () => undefined)}
         onUnauthorized={vi.fn()}
@@ -118,7 +118,7 @@ describe('stopwatch panel', () => {
     const { rerender } = render(
       <StopwatchPanel
         copy={copyFor('en')}
-        books={[{ id: 7, title: 'Månebok' }]}
+        books={[{ id: 7, title: 'Månebok', finishedOn: null }]}
         today="2026-12-21"
         onSubmit={vi.fn(async () => undefined)}
         onUnauthorized={vi.fn()}
@@ -135,7 +135,7 @@ describe('stopwatch panel', () => {
     rerender(
       <StopwatchPanel
         copy={copyFor('en')}
-        books={[{ id: 7, title: 'Månebok' }]}
+        books={[{ id: 7, title: 'Månebok', finishedOn: null }]}
         today="2026-12-22"
         onSubmit={vi.fn(async () => undefined)}
         onUnauthorized={vi.fn()}
@@ -156,7 +156,7 @@ describe('stopwatch panel', () => {
     render(
       <StopwatchPanel
         copy={copyFor('en')}
-        books={[{ id: 7, title: 'Månebok' }]}
+        books={[{ id: 7, title: 'Månebok', finishedOn: null }]}
         today="2026-12-21"
         onSubmit={onSubmit}
         onUnauthorized={vi.fn()}

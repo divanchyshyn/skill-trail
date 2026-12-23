@@ -154,7 +154,9 @@ export function Workspace({
         {page === 'books' && (
           <BooksPage
             copy={copy}
+            language={language}
             books={books}
+            today={today}
             onRefresh={onRefresh}
             onUnauthorized={onUnauthorized}
           />
