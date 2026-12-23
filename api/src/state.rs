@@ -1,5 +1,4 @@
 use std::{
-    collections::HashMap,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -7,8 +6,6 @@ use std::{
 use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 use tokio::sync::{Mutex, MutexGuard};
-
-use crate::domain::Role;
 
 pub trait Clock: Send + Sync {
     fn now(&self) -> DateTime<Utc>;
@@ -67,56 +64,51 @@ struct LoginAttempt {
 
 #[derive(Default)]
 pub struct LoginThrottle {
-    attempts: Mutex<HashMap<Role, LoginAttempt>>,
+    attempt: Mutex<LoginAttempt>,
 }
 
 impl LoginThrottle {
-    /// Serialises sign-in attempts for the same role so a burst cannot all
-    /// pass the check before the first failure is recorded.
-    pub async fn attempt(&self, role: Role) -> LoginAttemptGuard<'_> {
+    /// Serialises sign-in attempts so a burst cannot pass the check before
+    /// the first failure is recorded.
+    pub async fn attempt(&self) -> LoginAttemptGuard<'_> {
         LoginAttemptGuard {
-            attempts: self.attempts.lock().await,
-            role,
+            attempt: self.attempt.lock().await,
         }
     }
 }
 
 pub struct LoginAttemptGuard<'a> {
-    attempts: MutexGuard<'a, HashMap<Role, LoginAttempt>>,
-    role: Role,
+    attempt: MutexGuard<'a, LoginAttempt>,
 }
 
 impl LoginAttemptGuard<'_> {
     pub fn retry_after(&mut self) -> Option<u64> {
         let now = Instant::now();
-        if let Some(attempt) = self.attempts.get(&self.role)
-            && let Some(until) = attempt.blocked_until
-        {
+        if let Some(until) = self.attempt.blocked_until {
             if until > now {
                 return Some((until - now).as_secs_f64().ceil() as u64);
             }
-            self.attempts.remove(&self.role);
+            *self.attempt = LoginAttempt::default();
         }
         None
     }
 
     pub fn record_failure(&mut self) {
         let now = Instant::now();
-        let attempt = self.attempts.entry(self.role).or_default();
-        if attempt.blocked_until.is_some_and(|until| until > now) {
+        if self.attempt.blocked_until.is_some_and(|until| until > now) {
             return;
         }
-        if attempt.blocked_until.is_some() {
-            *attempt = LoginAttempt::default();
+        if self.attempt.blocked_until.is_some() {
+            *self.attempt = LoginAttempt::default();
         }
-        attempt.failures += 1;
-        if attempt.failures >= LOGIN_FAILURE_LIMIT {
-            attempt.failures = 0;
-            attempt.blocked_until = Some(now + LOGIN_BLOCK);
+        self.attempt.failures += 1;
+        if self.attempt.failures >= LOGIN_FAILURE_LIMIT {
+            self.attempt.failures = 0;
+            self.attempt.blocked_until = Some(now + LOGIN_BLOCK);
         }
     }
 
     pub fn record_success(&mut self) {
-        self.attempts.remove(&self.role);
+        *self.attempt = LoginAttempt::default();
     }
 }

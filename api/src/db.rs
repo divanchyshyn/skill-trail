@@ -2,10 +2,7 @@ use anyhow::{Context, bail};
 use serde::Serialize;
 use sqlx::{PgPool, migrate::Migrator};
 
-use crate::{
-    auth::hash_password,
-    domain::{Role, normalize_display_name},
-};
+use crate::auth::hash_password;
 
 static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 
@@ -140,80 +137,54 @@ fn validate_password(password: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn validate_display_name(name: &str) -> anyhow::Result<&str> {
-    normalize_display_name(name)
-        .ok_or_else(|| anyhow::anyhow!("The child's display name must contain 1 to 60 characters."))
-}
-
 fn hash_or_error(password: &str) -> anyhow::Result<String> {
     hash_password(password).map_err(|error| anyhow::anyhow!("hash password: {error}"))
 }
 
-pub async fn create_initial_accounts(
-    pool: &PgPool,
-    child_display_name: &str,
-    adult_password: &str,
-    child_password: &str,
-) -> anyhow::Result<()> {
-    let child_display_name = validate_display_name(child_display_name)?;
-    validate_password(adult_password)?;
-    validate_password(child_password)?;
-
-    let adult_hash = hash_or_error(adult_password)?;
-    let child_hash = hash_or_error(child_password)?;
-    let mut transaction = pool.begin().await.context("start account setup")?;
+pub async fn initialize_access(pool: &PgPool, password: &str) -> anyhow::Result<()> {
+    validate_password(password)?;
+    let password_hash = hash_or_error(password)?;
+    let mut transaction = pool.begin().await.context("start access setup")?;
     sqlx::query("SELECT pg_advisory_xact_lock(53211)")
         .execute(&mut *transaction)
         .await
-        .context("lock account setup")?;
-    let existing: i64 = sqlx::query_scalar("SELECT count(*) FROM accounts")
+        .context("lock access setup")?;
+    let existing: i64 = sqlx::query_scalar("SELECT count(*) FROM app_access")
         .fetch_one(&mut *transaction)
         .await
-        .context("count accounts")?;
+        .context("count access records")?;
     if existing != 0 {
-        bail!("Accounts already exist; refusing to overwrite them.");
+        bail!("The app password is already configured; refusing to overwrite it.");
     }
 
     sqlx::query(
-        "INSERT INTO accounts (role, display_name, password_hash, language)
-         VALUES ('adult', $1, $2, NULL)",
+        "INSERT INTO app_access (id, password_hash, language)
+         VALUES (1, $1, 'en')",
     )
-    .bind("Grown-up")
-    .bind(&adult_hash)
+    .bind(&password_hash)
     .execute(&mut *transaction)
     .await
-    .context("create adult account")?;
-    sqlx::query(
-        "INSERT INTO accounts (role, display_name, password_hash, language)
-         VALUES ('child', $1, $2, 'nb')",
-    )
-    .bind(child_display_name)
-    .bind(&child_hash)
-    .execute(&mut *transaction)
-    .await
-    .context("create child account")?;
-    transaction.commit().await.context("commit account setup")?;
+    .context("create app access")?;
+    transaction.commit().await.context("commit access setup")?;
     Ok(())
 }
 
-pub async fn reset_password(pool: &PgPool, role: Role, password: &str) -> anyhow::Result<()> {
+pub async fn reset_password(pool: &PgPool, password: &str) -> anyhow::Result<()> {
     validate_password(password)?;
     let password_hash = hash_or_error(password)?;
     let mut transaction = pool.begin().await.context("start password reset")?;
-    let updated = sqlx::query("UPDATE accounts SET password_hash = $1 WHERE role = $2")
+    let updated = sqlx::query("UPDATE app_access SET password_hash = $1 WHERE id = 1")
         .bind(&password_hash)
-        .bind(role.as_str())
         .execute(&mut *transaction)
         .await
         .context("update password")?;
     if updated.rows_affected() == 0 {
-        bail!("That account does not exist.");
+        bail!("The app password has not been configured.");
     }
-    sqlx::query("DELETE FROM sessions WHERE account_role = $1")
-        .bind(role.as_str())
+    sqlx::query("DELETE FROM sessions")
         .execute(&mut *transaction)
         .await
-        .context("revoke account sessions")?;
+        .context("revoke sessions")?;
     transaction
         .commit()
         .await

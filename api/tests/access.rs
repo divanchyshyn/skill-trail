@@ -3,19 +3,24 @@ mod common;
 use axum::http::{Method, StatusCode};
 use chrono::{TimeZone, Utc};
 use common::{
-    ADULT_PASSWORD, CHILD_PASSWORD, ORIGIN, TestClock, adult_cookie, api, child_cookie,
-    cookie_from, json_body, login, seed_accounts, test_app,
+    APP_PASSWORD, ORIGIN, TestClock, api, app_cookie, cookie_from, json_body, login, seed_access,
+    test_app,
 };
 use serde_json::json;
-use skill_trail::{app as build_app, auth::hash_session_token, db, domain::Role, state::AppState};
+use skill_trail::{app as build_app, auth::hash_session_token, db, state::AppState};
 use sqlx::PgPool;
 
 #[sqlx::test]
-async fn private_access_has_separate_roles_and_persistent_account_language(pool: PgPool) {
-    seed_accounts(&pool).await;
+async fn one_password_grants_full_access_and_saves_one_app_language(pool: PgPool) {
+    seed_access(&pool).await;
     let app = test_app(pool.clone(), TestClock::default_test());
 
-    for uri in ["/api/auth/me", "/api/books", "/api/progress"] {
+    for uri in [
+        "/api/auth/session",
+        "/api/books",
+        "/api/progress",
+        "/api/export",
+    ] {
         let response = api(&app, Method::GET, uri, None, None).await;
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{uri}");
         assert_eq!(json_body(response).await["error"]["code"], "unauthorized");
@@ -25,147 +30,148 @@ async fn private_access_has_separate_roles_and_persistent_account_language(pool:
         &app,
         Method::POST,
         "/api/auth/signup",
-        Some(json!({"role": "adult", "password": "not-a-real-signup"})),
+        Some(json!({"password": "not-a-real-signup"})),
         None,
     )
     .await;
     assert_eq!(signup.status(), StatusCode::NOT_FOUND);
-    assert_eq!(json_body(signup).await["error"]["code"], "not_found");
+
+    let role_attempt = api(
+        &app,
+        Method::POST,
+        "/api/auth/login",
+        Some(json!({"role": "child", "password": APP_PASSWORD})),
+        None,
+    )
+    .await;
+    assert_eq!(role_attempt.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(role_attempt.headers().get("set-cookie").is_none());
 
     let wrong = api(
         &app,
         Method::POST,
         "/api/auth/login",
-        Some(json!({"role": "child", "password": "wrong-password"})),
+        Some(json!({"password": "child-password-123"})),
         None,
     )
     .await;
     assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
     assert!(wrong.headers().get("set-cookie").is_none());
 
-    let child = child_cookie(&app).await;
-    let me = json_body(api(&app, Method::GET, "/api/auth/me", None, Some(&child)).await).await;
-    assert_eq!(me["role"], "child");
-    assert_eq!(me["displayName"], "Testleser");
-    assert_eq!(me["language"], "nb");
-
-    let forbidden_book = api(
-        &app,
-        Method::POST,
-        "/api/books",
-        Some(json!({"title": "Skal ikke lagres"})),
-        Some(&child),
-    )
-    .await;
-    assert_eq!(forbidden_book.status(), StatusCode::FORBIDDEN);
-    assert_eq!(
-        json_body(forbidden_book).await["error"]["code"],
-        "forbidden"
-    );
-
-    let forbidden_reading = api(
-        &app,
-        Method::POST,
-        "/api/readings",
-        Some(json!({
-            "bookId": 1,
-            "activityDate": "2026-12-21",
-            "pages": 1,
-            "activeSeconds": 60
-        })),
-        Some(&child),
-    )
-    .await;
-    assert_eq!(forbidden_reading.status(), StatusCode::FORBIDDEN);
-
-    let switched = api(
-        &app,
-        Method::PATCH,
-        "/api/me/language",
-        Some(json!({"language": "en"})),
-        Some(&child),
-    )
-    .await;
-    assert_eq!(switched.status(), StatusCode::OK);
-    assert_eq!(json_body(switched).await["language"], "en");
-
-    let adult = adult_cookie(&app).await;
-    let adult_me =
-        json_body(api(&app, Method::GET, "/api/auth/me", None, Some(&adult)).await).await;
-    assert_eq!(adult_me["role"], "adult");
-    assert!(adult_me["language"].is_null());
-    let adult_language = api(
+    let cookie = app_cookie(&app).await;
+    let session =
+        json_body(api(&app, Method::GET, "/api/auth/session", None, Some(&cookie)).await).await;
+    assert_eq!(session, json!({"language": "en"}));
+    let me = api(&app, Method::GET, "/api/auth/me", None, Some(&cookie)).await;
+    assert_eq!(me.status(), StatusCode::NOT_FOUND);
+    let removed_language = api(
         &app,
         Method::PATCH,
         "/api/me/language",
         Some(json!({"language": "nb"})),
-        Some(&adult),
+        Some(&cookie),
     )
     .await;
-    assert_eq!(adult_language.status(), StatusCode::OK);
-    let adult_language = json_body(adult_language).await;
-    assert_eq!(adult_language["role"], "adult");
-    assert_eq!(adult_language["language"], "nb");
+    assert_eq!(removed_language.status(), StatusCode::NOT_FOUND);
 
-    let adult_me =
-        json_body(api(&app, Method::GET, "/api/auth/me", None, Some(&adult)).await).await;
-    assert_eq!(adult_me["language"], "nb");
-    let child_me =
-        json_body(api(&app, Method::GET, "/api/auth/me", None, Some(&child)).await).await;
-    assert_eq!(child_me["language"], "en");
+    let created = api(
+        &app,
+        Method::POST,
+        "/api/books",
+        Some(json!({"title": "Månebok"})),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(created.status(), StatusCode::CREATED);
 
-    let logout = api(&app, Method::POST, "/api/auth/logout", None, Some(&child)).await;
-    assert_eq!(logout.status(), StatusCode::NO_CONTENT);
-    let old_session = api(&app, Method::GET, "/api/auth/me", None, Some(&child)).await;
-    assert_eq!(old_session.status(), StatusCode::UNAUTHORIZED);
+    let switched = api(
+        &app,
+        Method::PATCH,
+        "/api/settings/language",
+        Some(json!({"language": "nb"})),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(switched.status(), StatusCode::OK);
+    assert_eq!(json_body(switched).await, json!({"language": "nb"}));
+    let session =
+        json_body(api(&app, Method::GET, "/api/auth/session", None, Some(&cookie)).await).await;
+    assert_eq!(session, json!({"language": "nb"}));
 
-    let relogin = login(&app, "child", CHILD_PASSWORD).await.unwrap();
-    let me_again =
-        json_body(api(&app, Method::GET, "/api/auth/me", None, Some(&relogin)).await).await;
-    assert_eq!(me_again["language"], "en");
+    let fresh = login(&app, APP_PASSWORD).await.unwrap();
+    let fresh_session =
+        json_body(api(&app, Method::GET, "/api/auth/session", None, Some(&fresh)).await).await;
+    assert_eq!(fresh_session, json!({"language": "nb"}));
 
-    let adult_relogin = login(&app, "adult", ADULT_PASSWORD).await.unwrap();
-    let adult_again = json_body(
-        api(
+    for method in [Method::GET, Method::PATCH] {
+        let response = api(
             &app,
-            Method::GET,
-            "/api/auth/me",
-            None,
-            Some(&adult_relogin),
+            method,
+            "/api/child-profile",
+            Some(json!({"displayName": "Lise"})),
+            Some(&cookie),
         )
-        .await,
+        .await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    let logout = api(&app, Method::POST, "/api/auth/logout", None, Some(&cookie)).await;
+    assert_eq!(logout.status(), StatusCode::NO_CONTENT);
+    let after_logout = api(&app, Method::GET, "/api/auth/session", None, Some(&cookie)).await;
+    assert_eq!(after_logout.status(), StatusCode::UNAUTHORIZED);
+
+    let accounts_table: Option<String> = sqlx::query_scalar("SELECT to_regclass('accounts')::text")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(accounts_table.is_none(), "accounts must be removed");
+    let access_columns: Vec<String> = sqlx::query_scalar(
+        "SELECT column_name
+         FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = 'app_access'
+         ORDER BY ordinal_position",
     )
-    .await;
-    assert_eq!(adult_again["language"], "nb");
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        access_columns,
+        vec!["id", "password_hash", "language", "created_at"]
+    );
 }
 
 #[sqlx::test]
-async fn sessions_expire_and_password_reset_revokes_existing_sessions(pool: PgPool) {
-    seed_accounts(&pool).await;
+async fn sessions_expire_and_password_reset_revokes_every_session(pool: PgPool) {
+    seed_access(&pool).await;
     let clock = TestClock::default_test();
     let app = test_app(pool.clone(), clock.clone());
 
-    let cookie = adult_cookie(&app).await;
-    let first = api(&app, Method::GET, "/api/auth/me", None, Some(&cookie)).await;
-    assert_eq!(first.status(), StatusCode::OK);
+    let first_cookie = app_cookie(&app).await;
+    let second_cookie = app_cookie(&app).await;
+    for cookie in [&first_cookie, &second_cookie] {
+        let active = api(&app, Method::GET, "/api/auth/session", None, Some(cookie)).await;
+        assert_eq!(active.status(), StatusCode::OK);
+    }
 
     let after_expiry = Utc.with_ymd_and_hms(2027, 1, 25, 12, 0, 0).unwrap();
     clock.set(after_expiry);
-    let expired = api(&app, Method::GET, "/api/auth/me", None, Some(&cookie)).await;
-    assert_eq!(expired.status(), StatusCode::UNAUTHORIZED);
+    for cookie in [&first_cookie, &second_cookie] {
+        let expired = api(&app, Method::GET, "/api/auth/session", None, Some(cookie)).await;
+        assert_eq!(expired.status(), StatusCode::UNAUTHORIZED);
+    }
 
-    let fresh = login(&app, "adult", ADULT_PASSWORD).await.unwrap();
-    db::reset_password(&pool, Role::Adult, "new-adult-password-456")
+    let fresh = app_cookie(&app).await;
+    db::reset_password(&pool, "new-app-password-456")
         .await
         .unwrap();
 
-    let revoked = api(&app, Method::GET, "/api/auth/me", None, Some(&fresh)).await;
+    let revoked = api(&app, Method::GET, "/api/auth/session", None, Some(&fresh)).await;
     assert_eq!(revoked.status(), StatusCode::UNAUTHORIZED);
     let old_password = api(
         &app,
         Method::POST,
         "/api/auth/login",
-        Some(json!({"role": "adult", "password": ADULT_PASSWORD})),
+        Some(json!({"password": APP_PASSWORD})),
         None,
     )
     .await;
@@ -174,7 +180,7 @@ async fn sessions_expire_and_password_reset_revokes_existing_sessions(pool: PgPo
         &app,
         Method::POST,
         "/api/auth/login",
-        Some(json!({"role": "adult", "password": "new-adult-password-456"})),
+        Some(json!({"password": "new-app-password-456"})),
         None,
     )
     .await;
@@ -182,8 +188,42 @@ async fn sessions_expire_and_password_reset_revokes_existing_sessions(pool: PgPo
 }
 
 #[sqlx::test]
+async fn access_setup_refuses_to_replace_an_existing_password(pool: PgPool) {
+    let app = test_app(pool.clone(), TestClock::default_test());
+    let before_init = api(
+        &app,
+        Method::POST,
+        "/api/auth/login",
+        Some(json!({"password": APP_PASSWORD})),
+        None,
+    )
+    .await;
+    assert_eq!(before_init.status(), StatusCode::UNAUTHORIZED);
+
+    db::initialize_access(&pool, APP_PASSWORD).await.unwrap();
+    let overwrite = db::initialize_access(&pool, "a-different-password-789").await;
+    assert!(overwrite.is_err());
+    let session = login(&app, APP_PASSWORD).await.unwrap();
+    let different = api(
+        &app,
+        Method::POST,
+        "/api/auth/login",
+        Some(json!({"password": "a-different-password-789"})),
+        None,
+    )
+    .await;
+    assert_eq!(different.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        api(&app, Method::GET, "/api/auth/session", None, Some(&session))
+            .await
+            .status(),
+        StatusCode::OK
+    );
+}
+
+#[sqlx::test]
 async fn repeated_failed_logins_are_throttled(pool: PgPool) {
-    seed_accounts(&pool).await;
+    seed_access(&pool).await;
     let app = test_app(pool, TestClock::default_test());
 
     for _ in 0..5 {
@@ -191,7 +231,7 @@ async fn repeated_failed_logins_are_throttled(pool: PgPool) {
             &app,
             Method::POST,
             "/api/auth/login",
-            Some(json!({"role": "adult", "password": "wrong-password"})),
+            Some(json!({"password": "wrong-password"})),
             None,
         )
         .await;
@@ -202,7 +242,7 @@ async fn repeated_failed_logins_are_throttled(pool: PgPool) {
         &app,
         Method::POST,
         "/api/auth/login",
-        Some(json!({"role": "adult", "password": ADULT_PASSWORD})),
+        Some(json!({"password": APP_PASSWORD})),
         None,
     )
     .await;
@@ -216,7 +256,7 @@ async fn repeated_failed_logins_are_throttled(pool: PgPool) {
 
 #[sqlx::test]
 async fn concurrent_failed_logins_cannot_bypass_the_throttle(pool: PgPool) {
-    seed_accounts(&pool).await;
+    seed_access(&pool).await;
     let app = test_app(pool, TestClock::default_test());
     let mut tasks = tokio::task::JoinSet::new();
 
@@ -227,7 +267,7 @@ async fn concurrent_failed_logins_cannot_bypass_the_throttle(pool: PgPool) {
                 &app,
                 Method::POST,
                 "/api/auth/login",
-                Some(json!({"role": "adult", "password": "wrong-password"})),
+                Some(json!({"password": "wrong-password"})),
                 None,
             )
             .await
@@ -250,14 +290,14 @@ async fn concurrent_failed_logins_cannot_bypass_the_throttle(pool: PgPool) {
 
 #[sqlx::test]
 async fn password_and_session_secrets_are_stored_hashed_and_cookies_carry_flags(pool: PgPool) {
-    seed_accounts(&pool).await;
+    seed_access(&pool).await;
     let app = test_app(pool.clone(), TestClock::default_test());
 
     let response = api(
         &app,
         Method::POST,
         "/api/auth/login",
-        Some(json!({"role": "adult", "password": ADULT_PASSWORD})),
+        Some(json!({"password": APP_PASSWORD})),
         None,
     )
     .await;
@@ -284,12 +324,12 @@ async fn password_and_session_secrets_are_stored_hashed_and_cookies_carry_flags(
     assert_eq!(stored_token_hash, hash_session_token(token));
 
     let stored_password_hash: String =
-        sqlx::query_scalar("SELECT password_hash FROM accounts WHERE role = 'adult'")
+        sqlx::query_scalar("SELECT password_hash FROM app_access WHERE id = 1")
             .fetch_one(&pool)
             .await
             .unwrap();
     assert!(stored_password_hash.starts_with("$argon2id$"));
-    assert!(!stored_password_hash.contains(ADULT_PASSWORD));
+    assert!(!stored_password_hash.contains(APP_PASSWORD));
 
     let secure_state = AppState::with_clock(pool, ORIGIN, true, TestClock::default_test());
     let secure_app = build_app(secure_state, None);
@@ -297,7 +337,7 @@ async fn password_and_session_secrets_are_stored_hashed_and_cookies_carry_flags(
         &secure_app,
         Method::POST,
         "/api/auth/login",
-        Some(json!({"role": "child", "password": CHILD_PASSWORD})),
+        Some(json!({"password": APP_PASSWORD})),
         None,
     )
     .await;

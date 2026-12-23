@@ -22,13 +22,10 @@ use tower_http::services::{ServeDir, ServeFile};
 
 use crate::{
     auth::{
-        AdultAccount, CurrentAccount, SESSION_TTL_DAYS, clear_session_cookie, hash_session_token,
+        CurrentSession, SESSION_TTL_DAYS, clear_session_cookie, hash_session_token,
         new_session_token, session_cookie, session_token, verify_password,
     },
-    domain::{
-        Language, ProgressResponse, ReadingProgress, ReadingRow, Role, build_progress,
-        normalize_display_name, oslo_today,
-    },
+    domain::{Language, ProgressResponse, ReadingProgress, ReadingRow, build_progress, oslo_today},
     error::ApiError,
     export::{build_archive, load_export_snapshot},
     state::AppState,
@@ -57,12 +54,8 @@ pub fn app(state: AppState, static_dir: Option<PathBuf>) -> Router {
         .route("/api/health", get(health))
         .route("/api/auth/login", post(login))
         .route("/api/auth/logout", post(logout))
-        .route("/api/auth/me", get(me))
-        .route("/api/me/language", patch(update_language))
-        .route(
-            "/api/child-profile",
-            get(get_child_profile).patch(update_child_profile),
-        )
+        .route("/api/auth/session", get(session))
+        .route("/api/settings/language", patch(update_language))
         .route("/api/books", get(list_books).post(create_book))
         .route("/api/books/{id}", patch(update_book))
         .route("/api/readings", post(create_reading))
@@ -175,58 +168,51 @@ async fn api_not_found() -> impl IntoResponse {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct LoginRequest {
-    role: Role,
     password: String,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct AccountResponse {
-    role: Role,
-    display_name: String,
-    language: Option<Language>,
+struct SessionResponse {
+    language: Language,
 }
 
-impl AccountResponse {
-    fn from_account(account: &CurrentAccount) -> Self {
+impl SessionResponse {
+    fn from_session(session: &CurrentSession) -> Self {
         Self {
-            role: account.role,
-            display_name: account.display_name.clone(),
-            language: account.language,
+            language: session.language,
         }
     }
 }
 
 #[derive(FromRow)]
-struct LoginAccount {
-    display_name: String,
+struct LoginAccess {
     password_hash: String,
-    language: Option<String>,
+    language: String,
 }
 
 async fn login(
     State(state): State<AppState>,
     ApiJson(body): ApiJson<LoginRequest>,
 ) -> Result<Response, ApiError> {
-    let mut throttle = state.login_throttle.attempt(body.role).await;
+    let mut throttle = state.login_throttle.attempt().await;
     if let Some(retry_after) = throttle.retry_after() {
         return Err(ApiError::throttled(retry_after));
     }
 
-    let account = sqlx::query_as::<_, LoginAccount>(
-        "SELECT display_name, password_hash, language FROM accounts WHERE role = $1",
+    let access = sqlx::query_as::<_, LoginAccess>(
+        "SELECT password_hash, language FROM app_access WHERE id = 1",
     )
-    .bind(body.role.as_str())
     .fetch_optional(&state.pool)
     .await
     .map_err(database_error)?;
 
-    let Some(account) = account else {
+    let Some(access) = access else {
         throttle.record_failure();
         return Err(ApiError::invalid_credentials());
     };
 
-    let password_hash = account.password_hash.clone();
+    let password_hash = access.password_hash.clone();
     let password = body.password.clone();
     let verified = tokio::task::spawn_blocking(move || verify_password(&password_hash, &password))
         .await
@@ -248,25 +234,16 @@ async fn login(
         .execute(&mut *transaction)
         .await
         .map_err(database_error)?;
-    sqlx::query("INSERT INTO sessions (token_hash, account_role, expires_at) VALUES ($1, $2, $3)")
+    sqlx::query("INSERT INTO sessions (token_hash, expires_at) VALUES ($1, $2)")
         .bind(&token_hash)
-        .bind(body.role.as_str())
         .bind(expires_at)
         .execute(&mut *transaction)
         .await
         .map_err(database_error)?;
     transaction.commit().await.map_err(database_error)?;
 
-    let language = match account.language.as_deref() {
-        Some(value) => Some(Language::from_db(value).ok_or_else(ApiError::internal)?),
-        None => None,
-    };
-    let mut response = Json(AccountResponse {
-        role: body.role,
-        display_name: account.display_name,
-        language,
-    })
-    .into_response();
+    let language = Language::from_db(&access.language).ok_or_else(ApiError::internal)?;
+    let mut response = Json(SessionResponse { language }).into_response();
     response.headers_mut().insert(
         SET_COOKIE,
         session_cookie(&token, state.cookie_secure, SESSION_TTL_DAYS * 24 * 60 * 60),
@@ -289,8 +266,8 @@ async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Result<Res
     Ok(response)
 }
 
-async fn me(account: CurrentAccount) -> Json<AccountResponse> {
-    Json(AccountResponse::from_account(&account))
+async fn session(current_session: CurrentSession) -> Json<SessionResponse> {
+    Json(SessionResponse::from_session(&current_session))
 }
 
 #[derive(Deserialize)]
@@ -300,68 +277,21 @@ struct LanguageRequest {
 }
 
 async fn update_language(
-    account: CurrentAccount,
+    _current_session: CurrentSession,
     State(state): State<AppState>,
     ApiJson(body): ApiJson<LanguageRequest>,
-) -> Result<Json<AccountResponse>, ApiError> {
-    sqlx::query("UPDATE accounts SET language = $1 WHERE role = $2")
+) -> Result<Json<SessionResponse>, ApiError> {
+    let updated = sqlx::query("UPDATE app_access SET language = $1 WHERE id = 1")
         .bind(body.language.as_str())
-        .bind(account.role.as_str())
         .execute(&state.pool)
         .await
         .map_err(database_error)?;
-    Ok(Json(AccountResponse {
-        role: account.role,
-        display_name: account.display_name,
-        language: Some(body.language),
+    if updated.rows_affected() == 0 {
+        return Err(ApiError::internal());
+    }
+    Ok(Json(SessionResponse {
+        language: body.language,
     }))
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct ChildProfileResponse {
-    display_name: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct UpdateChildProfileRequest {
-    display_name: String,
-}
-
-async fn get_child_profile(
-    _account: AdultAccount,
-    State(state): State<AppState>,
-) -> Result<Json<ChildProfileResponse>, ApiError> {
-    let display_name =
-        sqlx::query_scalar::<_, String>("SELECT display_name FROM accounts WHERE role = 'child'")
-            .fetch_optional(&state.pool)
-            .await
-            .map_err(database_error)?
-            .ok_or_else(ApiError::not_found)?;
-    Ok(Json(ChildProfileResponse { display_name }))
-}
-
-async fn update_child_profile(
-    _account: AdultAccount,
-    State(state): State<AppState>,
-    ApiJson(body): ApiJson<UpdateChildProfileRequest>,
-) -> Result<Json<ChildProfileResponse>, ApiError> {
-    let display_name = normalize_display_name(&body.display_name).ok_or_else(|| {
-        ApiError::validation("The child's display name must contain 1 to 60 characters.")
-    })?;
-    let display_name = sqlx::query_scalar::<_, String>(
-        "UPDATE accounts
-         SET display_name = $1
-         WHERE role = 'child'
-         RETURNING display_name",
-    )
-    .bind(display_name)
-    .fetch_optional(&state.pool)
-    .await
-    .map_err(database_error)?
-    .ok_or_else(ApiError::not_found)?;
-    Ok(Json(ChildProfileResponse { display_name }))
 }
 
 #[derive(FromRow, Serialize)]
@@ -371,7 +301,7 @@ struct Book {
 }
 
 async fn list_books(
-    _account: CurrentAccount,
+    _session: CurrentSession,
     State(state): State<AppState>,
 ) -> Result<Json<Vec<Book>>, ApiError> {
     let books = sqlx::query_as::<_, Book>("SELECT id, title FROM books ORDER BY id")
@@ -399,7 +329,7 @@ fn normalize_title(input: &str) -> Result<String, ApiError> {
 }
 
 async fn create_book(
-    _account: AdultAccount,
+    _session: CurrentSession,
     State(state): State<AppState>,
     ApiJson(body): ApiJson<CreateBookRequest>,
 ) -> Result<(StatusCode, Json<Book>), ApiError> {
@@ -417,7 +347,7 @@ async fn create_book(
 }
 
 async fn update_book(
-    _account: AdultAccount,
+    _session: CurrentSession,
     State(state): State<AppState>,
     Path(id): Path<i64>,
     ApiJson(body): ApiJson<CreateBookRequest>,
@@ -466,7 +396,7 @@ fn validate_reading(body: &ReadingRequest, today: NaiveDate) -> Result<(), ApiEr
 }
 
 async fn create_reading(
-    _account: AdultAccount,
+    _session: CurrentSession,
     State(state): State<AppState>,
     ApiJson(body): ApiJson<ReadingRequest>,
 ) -> Result<(StatusCode, Json<ReadingProgress>), ApiError> {
@@ -496,7 +426,7 @@ async fn create_reading(
 }
 
 async fn update_reading(
-    _account: AdultAccount,
+    _session: CurrentSession,
     State(state): State<AppState>,
     Path(id): Path<i64>,
     ApiJson(body): ApiJson<ReadingRequest>,
@@ -535,7 +465,7 @@ async fn update_reading(
 }
 
 async fn delete_reading(
-    _account: AdultAccount,
+    _session: CurrentSession,
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<StatusCode, ApiError> {
@@ -556,7 +486,7 @@ async fn delete_reading(
 }
 
 async fn get_progress(
-    _account: CurrentAccount,
+    _session: CurrentSession,
     State(state): State<AppState>,
 ) -> Result<Json<ProgressResponse>, ApiError> {
     let rows = sqlx::query_as::<_, ReadingRow>(
@@ -574,7 +504,7 @@ async fn get_progress(
 }
 
 async fn export_data(
-    _account: AdultAccount,
+    _session: CurrentSession,
     State(state): State<AppState>,
 ) -> Result<Response, ApiError> {
     let snapshot = load_export_snapshot(&state.pool).await.map_err(|error| {
@@ -583,7 +513,7 @@ async fn export_data(
     })?;
     let archive = build_archive(
         state.clock.now(),
-        &snapshot.profile,
+        &snapshot.settings,
         &snapshot.books,
         &snapshot.readings,
     )

@@ -1,6 +1,6 @@
 use std::{
     env,
-    io::{self, BufRead, Write},
+    io::{self, BufRead},
     time::Duration,
 };
 
@@ -9,7 +9,6 @@ use skill_trail::{
     api::app,
     config::{Config, database_url_from_env},
     db,
-    domain::Role,
     state::AppState,
 };
 use sqlx::{PgPool, postgres::PgPoolOptions};
@@ -48,18 +47,18 @@ async fn main() -> anyhow::Result<()> {
             }
             Ok(())
         }
-        ["accounts", "init"] => accounts_init(false).await,
-        ["accounts", "init", "--stdin"] => accounts_init(true).await,
-        ["accounts", "reset-password", role] => reset_password(role, false).await,
-        ["accounts", "reset-password", role, "--stdin"] => reset_password(role, true).await,
+        ["access", "init"] => access_init(false).await,
+        ["access", "init", "--stdin"] => access_init(true).await,
+        ["access", "reset-password"] => reset_password(false).await,
+        ["access", "reset-password", "--stdin"] => reset_password(true).await,
         ["help"] | ["--help"] | ["-h"] => {
             println!(
-                "Usage: skill-trail [serve | migrate | migrate-status | accounts init [--stdin] | accounts reset-password <adult|child> [--stdin]]"
+                "Usage: skill-trail [serve | migrate | migrate-status | access init [--stdin] | access reset-password [--stdin]]"
             );
             Ok(())
         }
         _ => bail!(
-            "usage: skill-trail [serve | migrate | migrate-status | accounts init [--stdin] | accounts reset-password <adult|child> [--stdin]]"
+            "usage: skill-trail [serve | migrate | migrate-status | access init [--stdin] | access reset-password [--stdin]]"
         ),
     }
 }
@@ -96,36 +95,27 @@ async fn serve() -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn accounts_init(from_stdin: bool) -> anyhow::Result<()> {
+async fn access_init(from_stdin: bool) -> anyhow::Result<()> {
     let pool = connect_database().await?;
     db::migrate(&pool).await?;
 
-    let (child_name, adult_password, child_password) = if from_stdin {
-        let mut lines = io::stdin().lock().lines();
-        let child_name = lines.next().transpose()?.ok_or_else(|| {
-            anyhow::anyhow!("stdin must contain: child name, adult password, child password")
-        })?;
-        let adult_password = lines.next().transpose()?.ok_or_else(|| {
-            anyhow::anyhow!("stdin must contain: child name, adult password, child password")
-        })?;
-        let child_password = lines.next().transpose()?.ok_or_else(|| {
-            anyhow::anyhow!("stdin must contain: child name, adult password, child password")
-        })?;
-        (child_name, adult_password, child_password)
+    let password = if from_stdin {
+        io::stdin()
+            .lock()
+            .lines()
+            .next()
+            .transpose()?
+            .ok_or_else(|| anyhow::anyhow!("stdin must contain the new password"))?
     } else {
-        let child_name = prompt_line("Child's display name: ")?;
-        let adult_password = prompt_new_password("Adult password")?;
-        let child_password = prompt_new_password("Child password")?;
-        (child_name, adult_password, child_password)
+        prompt_new_password("App password")?
     };
 
-    db::create_initial_accounts(&pool, &child_name, &adult_password, &child_password).await?;
-    println!("Created the adult and child accounts.");
+    db::initialize_access(&pool, &password).await?;
+    println!("Created the app access password.");
     Ok(())
 }
 
-async fn reset_password(role: &str, from_stdin: bool) -> anyhow::Result<()> {
-    let role = Role::from_db(role).ok_or_else(|| anyhow::anyhow!("role must be adult or child"))?;
+async fn reset_password(from_stdin: bool) -> anyhow::Result<()> {
     let pool = connect_database().await?;
     let password = if from_stdin {
         io::stdin()
@@ -137,19 +127,9 @@ async fn reset_password(role: &str, from_stdin: bool) -> anyhow::Result<()> {
     } else {
         prompt_new_password("New password")?
     };
-    db::reset_password(&pool, role, &password).await?;
-    println!("Password updated and that account's existing sessions were signed out.");
+    db::reset_password(&pool, &password).await?;
+    println!("Password updated and all existing sessions were signed out.");
     Ok(())
-}
-
-fn prompt_line(label: &str) -> anyhow::Result<String> {
-    print!("{label}");
-    io::stdout().flush()?;
-    let mut value = String::new();
-    if io::stdin().read_line(&mut value)? == 0 {
-        bail!("No value was entered.");
-    }
-    Ok(value.trim_end_matches(['\r', '\n']).to_string())
 }
 
 fn prompt_new_password(label: &str) -> anyhow::Result<String> {

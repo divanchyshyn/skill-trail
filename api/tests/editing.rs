@@ -2,8 +2,7 @@ mod common;
 
 use axum::http::{Method, StatusCode};
 use common::{
-    TestClock, adult_cookie, api, child_cookie, create_book, create_reading, json_body,
-    seed_accounts, test_app,
+    TestClock, api, app_cookie, create_book, create_reading, json_body, seed_access, test_app,
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -18,19 +17,18 @@ fn reading_body(book_id: i64, date: &str, pages: i32, seconds: i32) -> Value {
 }
 
 #[sqlx::test]
-async fn adult_can_correct_and_soft_delete_a_reading_and_database_can_restore_it(pool: PgPool) {
-    seed_accounts(&pool).await;
+async fn readings_can_be_corrected_and_soft_deleted_and_database_can_restore_them(pool: PgPool) {
+    seed_access(&pool).await;
     let app = test_app(pool.clone(), TestClock::default_test());
-    let adult = adult_cookie(&app).await;
-    let child = child_cookie(&app).await;
-    let moon_book = create_book(&app, &adult, "Månebok").await["id"]
+    let cookie = app_cookie(&app).await;
+    let moon_book = create_book(&app, &cookie, "Månebok").await["id"]
         .as_i64()
         .unwrap();
-    let night_book = create_book(&app, &adult, "Nattboken").await["id"]
+    let night_book = create_book(&app, &cookie, "Nattboken").await["id"]
         .as_i64()
         .unwrap();
 
-    let created = create_reading(&app, &adult, moon_book, "2026-12-20", 2, 480).await;
+    let created = create_reading(&app, &cookie, moon_book, "2026-12-20", 2, 480).await;
     assert_eq!(created.status(), StatusCode::CREATED);
     let created = json_body(created).await;
     let id = created["id"].as_i64().unwrap();
@@ -41,9 +39,6 @@ async fn adult_can_correct_and_soft_delete_a_reading_and_database_can_restore_it
         let body = (method == Method::PATCH).then(|| corrected.clone());
         let signed_out = api(&app, method.clone(), &edit_uri, body.clone(), None).await;
         assert_eq!(signed_out.status(), StatusCode::UNAUTHORIZED);
-        let forbidden = api(&app, method, &edit_uri, body, Some(&child)).await;
-        assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
-        assert_eq!(json_body(forbidden).await["error"]["code"], "forbidden");
     }
 
     let changed = api(
@@ -51,7 +46,7 @@ async fn adult_can_correct_and_soft_delete_a_reading_and_database_can_restore_it
         Method::PATCH,
         &edit_uri,
         Some(corrected.clone()),
-        Some(&adult),
+        Some(&cookie),
     )
     .await;
     assert_eq!(changed.status(), StatusCode::OK);
@@ -75,7 +70,7 @@ async fn adult_can_correct_and_soft_delete_a_reading_and_database_can_restore_it
     assert_eq!(stored, (night_book, 4, 720, true));
 
     let progress =
-        json_body(api(&app, Method::GET, "/api/progress", None, Some(&adult)).await).await;
+        json_body(api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await).await;
     assert_eq!(progress["summary"]["totalSeconds"], 720);
     assert_eq!(progress["summary"]["totalPages"], 4);
     assert_eq!(progress["summary"]["secondsPerPage"], 180.0);
@@ -84,7 +79,7 @@ async fn adult_can_correct_and_soft_delete_a_reading_and_database_can_restore_it
     assert_eq!(progress["readings"][0]["bookTitle"], "Nattboken");
     assert_eq!(progress["readings"][0]["activityDate"], "2026-12-21");
 
-    let deleted = api(&app, Method::DELETE, &edit_uri, None, Some(&adult)).await;
+    let deleted = api(&app, Method::DELETE, &edit_uri, None, Some(&cookie)).await;
     assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
     let soft_deleted: bool = sqlx::query_scalar(
         "SELECT deleted_at IS NOT NULL AND updated_at IS NOT NULL
@@ -101,19 +96,16 @@ async fn adult_can_correct_and_soft_delete_a_reading_and_database_can_restore_it
         .unwrap();
     assert_eq!(row_count, 1, "soft deletion must keep the row recoverable");
 
-    let empty = json_body(api(&app, Method::GET, "/api/progress", None, Some(&adult)).await).await;
+    let empty = json_body(api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await).await;
     assert_eq!(empty["summary"]["totalSeconds"], 0);
     assert_eq!(empty["summary"]["totalPages"], 0);
     assert!(empty["summary"]["secondsPerPage"].is_null());
     assert_eq!(empty["summary"]["currentStreakDays"], 0);
     assert!(empty["readings"].as_array().unwrap().is_empty());
-    let child_progress =
-        json_body(api(&app, Method::GET, "/api/progress", None, Some(&child)).await).await;
-    assert_eq!(child_progress, empty);
 
     for method in [Method::PATCH, Method::DELETE] {
         let body = (method == Method::PATCH).then(|| corrected.clone());
-        let missing = api(&app, method.clone(), &edit_uri, body, Some(&adult)).await;
+        let missing = api(&app, method.clone(), &edit_uri, body, Some(&cookie)).await;
         assert_eq!(missing.status(), StatusCode::NOT_FOUND, "{method}");
         assert_eq!(
             json_body(missing).await["error"]["code"],
@@ -121,7 +113,7 @@ async fn adult_can_correct_and_soft_delete_a_reading_and_database_can_restore_it
         );
     }
 
-    let books = json_body(api(&app, Method::GET, "/api/books", None, Some(&adult)).await).await;
+    let books = json_body(api(&app, Method::GET, "/api/books", None, Some(&cookie)).await).await;
     assert_eq!(
         books.as_array().unwrap().len(),
         2,
@@ -134,27 +126,23 @@ async fn adult_can_correct_and_soft_delete_a_reading_and_database_can_restore_it
         .await
         .unwrap();
     let restored =
-        json_body(api(&app, Method::GET, "/api/progress", None, Some(&adult)).await).await;
+        json_body(api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await).await;
     assert_eq!(restored["summary"]["totalSeconds"], 720);
     assert_eq!(restored["summary"]["totalPages"], 4);
     assert_eq!(restored["readings"].as_array().unwrap().len(), 1);
     assert_eq!(restored["readings"][0]["id"], id);
-    assert_eq!(
-        json_body(api(&app, Method::GET, "/api/progress", None, Some(&child)).await).await,
-        restored
-    );
 }
 
 #[sqlx::test]
 async fn reading_corrections_validate_before_changing_anything(pool: PgPool) {
-    seed_accounts(&pool).await;
+    seed_access(&pool).await;
     let app = test_app(pool, TestClock::default_test());
-    let adult = adult_cookie(&app).await;
-    let book_id = create_book(&app, &adult, "Månebok").await["id"]
+    let cookie = app_cookie(&app).await;
+    let book_id = create_book(&app, &cookie, "Månebok").await["id"]
         .as_i64()
         .unwrap();
     let id =
-        json_body(create_reading(&app, &adult, book_id, "2026-12-20", 2, 480).await).await["id"]
+        json_body(create_reading(&app, &cookie, book_id, "2026-12-20", 2, 480).await).await["id"]
             .as_i64()
             .unwrap();
     let uri = format!("/api/readings/{id}");
@@ -186,7 +174,7 @@ async fn reading_corrections_validate_before_changing_anything(pool: PgPool) {
         ),
     ];
     for (body, expected) in invalid {
-        let response = api(&app, Method::PATCH, &uri, Some(body), Some(&adult)).await;
+        let response = api(&app, Method::PATCH, &uri, Some(body), Some(&cookie)).await;
         assert_eq!(response.status(), expected);
         if expected == StatusCode::NOT_FOUND {
             assert_eq!(json_body(response).await["error"]["code"], "book_not_found");
@@ -198,7 +186,7 @@ async fn reading_corrections_validate_before_changing_anything(pool: PgPool) {
         Method::PATCH,
         "/api/readings/999999",
         Some(reading_body(book_id, "2026-12-21", 1, 60)),
-        Some(&adult),
+        Some(&cookie),
     )
     .await;
     assert_eq!(missing.status(), StatusCode::NOT_FOUND);
@@ -208,7 +196,7 @@ async fn reading_corrections_validate_before_changing_anything(pool: PgPool) {
     );
 
     let progress =
-        json_body(api(&app, Method::GET, "/api/progress", None, Some(&adult)).await).await;
+        json_body(api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await).await;
     assert_eq!(progress["summary"]["totalSeconds"], 480);
     assert_eq!(progress["summary"]["totalPages"], 2);
     assert_eq!(progress["readings"][0]["activityDate"], "2026-12-20");
@@ -218,22 +206,23 @@ async fn reading_corrections_validate_before_changing_anything(pool: PgPool) {
 
 #[sqlx::test]
 async fn deleting_one_reading_leaves_the_other_active_and_recalculates_the_streak(pool: PgPool) {
-    seed_accounts(&pool).await;
+    seed_access(&pool).await;
     let app = test_app(pool, TestClock::default_test());
-    let adult = adult_cookie(&app).await;
-    let book_id = create_book(&app, &adult, "Månebok").await["id"]
+    let cookie = app_cookie(&app).await;
+    let book_id = create_book(&app, &cookie, "Månebok").await["id"]
         .as_i64()
         .unwrap();
-    let keep_id = json_body(create_reading(&app, &adult, book_id, "2026-12-20", 2, 480).await)
+    let keep_id = json_body(create_reading(&app, &cookie, book_id, "2026-12-20", 2, 480).await)
         .await["id"]
         .as_i64()
         .unwrap();
-    let delete_id = json_body(create_reading(&app, &adult, book_id, "2026-12-21", 1, 60).await)
+    let delete_id = json_body(create_reading(&app, &cookie, book_id, "2026-12-21", 1, 60).await)
         .await["id"]
         .as_i64()
         .unwrap();
 
-    let before = json_body(api(&app, Method::GET, "/api/progress", None, Some(&adult)).await).await;
+    let before =
+        json_body(api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await).await;
     assert_eq!(before["summary"]["currentStreakDays"], 2);
 
     let deleted = api(
@@ -241,11 +230,11 @@ async fn deleting_one_reading_leaves_the_other_active_and_recalculates_the_strea
         Method::DELETE,
         &format!("/api/readings/{delete_id}"),
         None,
-        Some(&adult),
+        Some(&cookie),
     )
     .await;
     assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
-    let after = json_body(api(&app, Method::GET, "/api/progress", None, Some(&adult)).await).await;
+    let after = json_body(api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await).await;
     assert_eq!(after["summary"]["totalSeconds"], 480);
     assert_eq!(after["summary"]["totalPages"], 2);
     assert_eq!(after["summary"]["currentStreakDays"], 1);
@@ -254,39 +243,28 @@ async fn deleting_one_reading_leaves_the_other_active_and_recalculates_the_strea
 }
 
 #[sqlx::test]
-async fn adult_can_correct_a_book_title_without_changing_its_records(pool: PgPool) {
-    seed_accounts(&pool).await;
+async fn a_book_title_can_be_corrected_without_changing_its_records(pool: PgPool) {
+    seed_access(&pool).await;
     let app = test_app(pool.clone(), TestClock::default_test());
-    let adult = adult_cookie(&app).await;
-    let child = child_cookie(&app).await;
-    let book_id = create_book(&app, &adult, "Månebok").await["id"]
+    let cookie = app_cookie(&app).await;
+    let book_id = create_book(&app, &cookie, "Månebok").await["id"]
         .as_i64()
         .unwrap();
-    let other_id = create_book(&app, &adult, "Nattboken").await["id"]
+    let other_id = create_book(&app, &cookie, "Nattboken").await["id"]
         .as_i64()
         .unwrap();
-    let reading_id = json_body(create_reading(&app, &adult, book_id, "2026-12-20", 2, 480).await)
+    let reading_id = json_body(create_reading(&app, &cookie, book_id, "2026-12-20", 2, 480).await)
         .await["id"]
         .as_i64()
         .unwrap();
     let uri = format!("/api/books/{book_id}");
-
-    let child_edit = api(
-        &app,
-        Method::PATCH,
-        &uri,
-        Some(json!({"title": "Ny tittel"})),
-        Some(&child),
-    )
-    .await;
-    assert_eq!(child_edit.status(), StatusCode::FORBIDDEN);
 
     let renamed = api(
         &app,
         Method::PATCH,
         &uri,
         Some(json!({"title": "  Måneboka  "})),
-        Some(&adult),
+        Some(&cookie),
     )
     .await;
     assert_eq!(renamed.status(), StatusCode::OK);
@@ -295,7 +273,7 @@ async fn adult_can_correct_a_book_title_without_changing_its_records(pool: PgPoo
     assert_eq!(renamed["title"], "Måneboka");
 
     let progress =
-        json_body(api(&app, Method::GET, "/api/progress", None, Some(&adult)).await).await;
+        json_body(api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await).await;
     assert_eq!(progress["readings"][0]["id"], reading_id);
     assert_eq!(progress["readings"][0]["bookId"], book_id);
     assert_eq!(progress["readings"][0]["bookTitle"], "Måneboka");
@@ -307,7 +285,7 @@ async fn adult_can_correct_a_book_title_without_changing_its_records(pool: PgPoo
         Method::PATCH,
         &other_uri,
         Some(json!({"title": "måneboka"})),
-        Some(&adult),
+        Some(&cookie),
     )
     .await;
     assert_eq!(duplicate.status(), StatusCode::CONFLICT);
@@ -325,7 +303,7 @@ async fn adult_can_correct_a_book_title_without_changing_its_records(pool: PgPoo
             Method::PATCH,
             &uri,
             Some(json!({"title": title})),
-            Some(&adult),
+            Some(&cookie),
         )
         .await;
         assert_eq!(invalid.status(), StatusCode::UNPROCESSABLE_ENTITY);
@@ -336,7 +314,7 @@ async fn adult_can_correct_a_book_title_without_changing_its_records(pool: PgPoo
         Method::PATCH,
         "/api/books/999999",
         Some(json!({"title": "Savnet"})),
-        Some(&adult),
+        Some(&cookie),
     )
     .await;
     assert_eq!(missing.status(), StatusCode::NOT_FOUND);

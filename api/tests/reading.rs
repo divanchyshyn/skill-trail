@@ -3,8 +3,8 @@ mod common;
 use axum::http::{Method, StatusCode};
 use chrono::{TimeZone, Utc};
 use common::{
-    TestClock, adult_cookie, api, child_cookie, create_book, create_reading, json_body, login,
-    seed_accounts, test_app,
+    TestClock, api, app_cookie, create_book, create_reading, json_body, login, seed_access,
+    test_app,
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -19,13 +19,13 @@ fn reading_body(book_id: i64, date: &str, pages: i32, seconds: i32) -> Value {
 }
 
 #[sqlx::test]
-async fn manual_readings_validate_persist_and_are_shared_but_not_child_editable(pool: PgPool) {
-    seed_accounts(&pool).await;
+async fn manual_readings_validate_persist_and_belong_to_the_shared_workspace(pool: PgPool) {
+    seed_access(&pool).await;
     let clock = TestClock::default_test();
     let app = test_app(pool.clone(), clock.clone());
-    let adult = adult_cookie(&app).await;
+    let cookie = app_cookie(&app).await;
 
-    let book = create_book(&app, &adult, "  Månebok  ").await;
+    let book = create_book(&app, &cookie, "  Månebok  ").await;
     let book_id = book["id"].as_i64().unwrap();
     assert_eq!(book["title"], "Månebok");
 
@@ -34,7 +34,7 @@ async fn manual_readings_validate_persist_and_are_shared_but_not_child_editable(
         Method::POST,
         "/api/books",
         Some(json!({"title": "månebok"})),
-        Some(&adult),
+        Some(&cookie),
     )
     .await;
     assert_eq!(duplicate.status(), StatusCode::CONFLICT);
@@ -46,7 +46,7 @@ async fn manual_readings_validate_persist_and_are_shared_but_not_child_editable(
             Method::POST,
             "/api/books",
             Some(json!({"title": title})),
-            Some(&adult),
+            Some(&cookie),
         )
         .await;
         assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
@@ -65,7 +65,7 @@ async fn manual_readings_validate_persist_and_are_shared_but_not_child_editable(
             Method::POST,
             "/api/readings",
             Some(payload),
-            Some(&adult),
+            Some(&cookie),
         )
         .await;
         assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
@@ -75,14 +75,14 @@ async fn manual_readings_validate_persist_and_are_shared_but_not_child_editable(
         );
     }
 
-    let missing_book = create_reading(&app, &adult, 999_999, "2026-12-20", 1, 60).await;
+    let missing_book = create_reading(&app, &cookie, 999_999, "2026-12-20", 1, 60).await;
     assert_eq!(missing_book.status(), StatusCode::NOT_FOUND);
     assert_eq!(
         json_body(missing_book).await["error"]["code"],
         "book_not_found"
     );
 
-    let saved = create_reading(&app, &adult, book_id, "2026-12-20", 2, 480).await;
+    let saved = create_reading(&app, &cookie, book_id, "2026-12-20", 2, 480).await;
     assert_eq!(saved.status(), StatusCode::CREATED);
     let saved = json_body(saved).await;
     assert_eq!(saved["bookTitle"], "Månebok");
@@ -97,69 +97,37 @@ async fn manual_readings_validate_persist_and_are_shared_but_not_child_editable(
         .unwrap();
     assert_eq!(stored, 1);
 
-    let adult_progress =
-        json_body(api(&app, Method::GET, "/api/progress", None, Some(&adult)).await).await;
-    assert_eq!(adult_progress["summary"]["totalSeconds"], 480);
-    assert_eq!(adult_progress["summary"]["totalPages"], 2);
-    assert_eq!(
-        adult_progress["summary"]["secondsPerPage"].as_f64(),
-        Some(240.0)
-    );
-    assert_eq!(adult_progress["summary"]["currentStreakDays"], 1);
-    assert_eq!(adult_progress["readings"].as_array().unwrap().len(), 1);
+    let progress =
+        json_body(api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await).await;
+    assert_eq!(progress["summary"]["totalSeconds"], 480);
+    assert_eq!(progress["summary"]["totalPages"], 2);
+    assert_eq!(progress["summary"]["secondsPerPage"].as_f64(), Some(240.0));
+    assert_eq!(progress["summary"]["currentStreakDays"], 1);
+    assert_eq!(progress["readings"].as_array().unwrap().len(), 1);
 
-    let child = child_cookie(&app).await;
-    let child_progress =
-        json_body(api(&app, Method::GET, "/api/progress", None, Some(&child)).await).await;
-    assert_eq!(child_progress, adult_progress);
-    let books = json_body(api(&app, Method::GET, "/api/books", None, Some(&child)).await).await;
-    assert_eq!(books.as_array().unwrap().len(), 1);
-
-    let child_write = api(
-        &app,
-        Method::POST,
-        "/api/readings",
-        Some(reading_body(book_id, "2026-12-20", 1, 60)),
-        Some(&child),
-    )
-    .await;
-    assert_eq!(child_write.status(), StatusCode::FORBIDDEN);
-
-    for method in [Method::PATCH, Method::DELETE] {
-        let response = api(
-            &app,
-            method,
-            "/api/readings/1",
-            Some(json!({"pages": 99})),
-            Some(&child),
-        )
-        .await;
-        assert_eq!(response.status(), StatusCode::FORBIDDEN);
-    }
-
-    let logout = api(&app, Method::POST, "/api/auth/logout", None, Some(&adult)).await;
+    let logout = api(&app, Method::POST, "/api/auth/logout", None, Some(&cookie)).await;
     assert_eq!(logout.status(), StatusCode::NO_CONTENT);
-    let adult_again = login(&app, "adult", common::ADULT_PASSWORD).await.unwrap();
+    let again = login(&app, common::APP_PASSWORD).await.unwrap();
     let after_relogin =
-        json_body(api(&app, Method::GET, "/api/progress", None, Some(&adult_again)).await).await;
-    assert_eq!(after_relogin, adult_progress);
+        json_body(api(&app, Method::GET, "/api/progress", None, Some(&again)).await).await;
+    assert_eq!(after_relogin, progress);
 }
 
 #[sqlx::test]
 async fn summary_uses_total_seconds_over_total_pages(pool: PgPool) {
-    seed_accounts(&pool).await;
+    seed_access(&pool).await;
     let app = test_app(pool, TestClock::default_test());
-    let adult = adult_cookie(&app).await;
-    let book = create_book(&app, &adult, "Månebok").await;
+    let cookie = app_cookie(&app).await;
+    let book = create_book(&app, &cookie, "Månebok").await;
     let book_id = book["id"].as_i64().unwrap();
 
     for (pages, seconds) in [(1, 10 * 60), (2, 8 * 60)] {
-        let response = create_reading(&app, &adult, book_id, "2026-12-21", pages, seconds).await;
+        let response = create_reading(&app, &cookie, book_id, "2026-12-21", pages, seconds).await;
         assert_eq!(response.status(), StatusCode::CREATED);
     }
 
     let progress =
-        json_body(api(&app, Method::GET, "/api/progress", None, Some(&adult)).await).await;
+        json_body(api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await).await;
     assert_eq!(progress["summary"]["totalSeconds"], 18 * 60);
     assert_eq!(progress["summary"]["totalPages"], 3);
     assert_eq!(progress["summary"]["secondsPerPage"].as_f64(), Some(360.0));
@@ -177,10 +145,10 @@ async fn summary_uses_total_seconds_over_total_pages(pool: PgPool) {
 
 #[sqlx::test]
 async fn streak_counts_unique_consecutive_dates_and_history_can_rebuild_it(pool: PgPool) {
-    seed_accounts(&pool).await;
+    seed_access(&pool).await;
     let app = test_app(pool, TestClock::default_test());
-    let adult = adult_cookie(&app).await;
-    let book_id = create_book(&app, &adult, "Månebok").await["id"]
+    let cookie = app_cookie(&app).await;
+    let book_id = create_book(&app, &cookie, "Månebok").await["id"]
         .as_i64()
         .unwrap();
 
@@ -190,10 +158,10 @@ async fn streak_counts_unique_consecutive_dates_and_history_can_rebuild_it(pool:
         ("2026-12-21", 1, 60, 2),
         ("2026-12-19", 1, 60, 3),
     ] {
-        let response = create_reading(&app, &adult, book_id, date, pages, seconds).await;
+        let response = create_reading(&app, &cookie, book_id, date, pages, seconds).await;
         assert_eq!(response.status(), StatusCode::CREATED);
         let progress =
-            json_body(api(&app, Method::GET, "/api/progress", None, Some(&adult)).await).await;
+            json_body(api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await).await;
         assert_eq!(
             progress["summary"]["currentStreakDays"].as_i64(),
             Some(expected),
@@ -204,37 +172,37 @@ async fn streak_counts_unique_consecutive_dates_and_history_can_rebuild_it(pool:
 
 #[sqlx::test]
 async fn missing_day_breaks_the_run_until_it_is_filled(pool: PgPool) {
-    seed_accounts(&pool).await;
+    seed_access(&pool).await;
     let app = test_app(pool, TestClock::default_test());
-    let adult = adult_cookie(&app).await;
-    let book_id = create_book(&app, &adult, "Månebok").await["id"]
+    let cookie = app_cookie(&app).await;
+    let book_id = create_book(&app, &cookie, "Månebok").await["id"]
         .as_i64()
         .unwrap();
 
     for (date, expected) in [("2026-12-21", 1), ("2026-12-19", 1), ("2026-12-20", 3)] {
-        let response = create_reading(&app, &adult, book_id, date, 1, 60).await;
+        let response = create_reading(&app, &cookie, book_id, date, 1, 60).await;
         assert_eq!(response.status(), StatusCode::CREATED);
         let progress =
-            json_body(api(&app, Method::GET, "/api/progress", None, Some(&adult)).await).await;
+            json_body(api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await).await;
         assert_eq!(progress["summary"]["currentStreakDays"], expected);
     }
 }
 
 #[sqlx::test]
 async fn oslo_day_controls_today_and_future_date_validation(pool: PgPool) {
-    seed_accounts(&pool).await;
+    seed_access(&pool).await;
     let clock = TestClock::new(Utc.with_ymd_and_hms(2026, 12, 21, 23, 30, 0).unwrap());
     let app = test_app(pool, clock);
-    let adult = adult_cookie(&app).await;
-    let book_id = create_book(&app, &adult, "Månebok").await["id"]
+    let cookie = app_cookie(&app).await;
+    let book_id = create_book(&app, &cookie, "Månebok").await["id"]
         .as_i64()
         .unwrap();
 
-    let empty = json_body(api(&app, Method::GET, "/api/progress", None, Some(&adult)).await).await;
+    let empty = json_body(api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await).await;
     assert_eq!(empty["today"], "2026-12-22");
 
-    let today = create_reading(&app, &adult, book_id, "2026-12-22", 1, 60).await;
+    let today = create_reading(&app, &cookie, book_id, "2026-12-22", 1, 60).await;
     assert_eq!(today.status(), StatusCode::CREATED);
-    let future = create_reading(&app, &adult, book_id, "2026-12-23", 1, 60).await;
+    let future = create_reading(&app, &cookie, book_id, "2026-12-23", 1, 60).await;
     assert_eq!(future.status(), StatusCode::UNPROCESSABLE_ENTITY);
 }

@@ -124,26 +124,26 @@ export function BooksPage({ copy, books, onRefresh, onUnauthorized }: BooksPageP
 
   return (
     <>
-      <header className="page-heading adult-page-heading">
-        <h1 id="adult-books-title" tabIndex={-1}>
-          {copy.adult.booksTitle}
+      <header className="page-heading workspace-page-heading">
+        <h1 id="workspace-books-title" tabIndex={-1}>
+          {copy.workspace.booksTitle}
         </h1>
-        <p className="lede">{copy.adult.booksIntro}</p>
+        <p className="lede">{copy.workspace.booksIntro}</p>
       </header>
 
       <section className="panel books-panel" aria-labelledby="books-title">
         <div className="section-heading">
-          <h2 id="books-title">{copy.adult.bookListLabel}</h2>
+          <h2 id="books-title">{copy.workspace.bookListLabel}</h2>
         </div>
         <form className="book-form" onSubmit={handleAddBook} noValidate>
           <div className="field book-title-field">
-            <label htmlFor="book-title">{copy.adult.bookTitleLabel}</label>
+            <label htmlFor="book-title">{copy.workspace.bookTitleLabel}</label>
             <input
               id="book-title"
               type="text"
               autoComplete="off"
               maxLength={200}
-              placeholder={copy.adult.bookTitlePlaceholder}
+              placeholder={copy.workspace.bookTitlePlaceholder}
               value={title}
               onChange={(event) => {
                 setTitle(event.target.value)
@@ -157,22 +157,22 @@ export function BooksPage({ copy, books, onRefresh, onUnauthorized }: BooksPageP
             type="submit"
             disabled={savingBook}
           >
-            {savingBook ? copy.adult.saving : copy.adult.addBook}
+            {savingBook ? copy.workspace.saving : copy.workspace.addBook}
           </button>
         </form>
         {bookError && (
           <p className="form-error" role="alert">
-            {copy.adult[bookError]}
+            {copy.workspace[bookError]}
           </p>
         )}
         {bookNotice && (
           <p className="form-success" role="status">
-            {copy.adult[bookNotice]}
+            {copy.workspace[bookNotice]}
           </p>
         )}
         {books.length > 0 && (
           <div className="book-list-region">
-            <ul className="book-list" aria-label={copy.adult.bookListLabel}>
+            <ul className="book-list" aria-label={copy.workspace.bookListLabel}>
               {books.map((book) =>
                 editingBookId === book.id ? (
                   <li key={book.id} className="book-row book-row-editing">
@@ -183,7 +183,7 @@ export function BooksPage({ copy, books, onRefresh, onUnauthorized }: BooksPageP
                     >
                       <div className="field">
                         <label htmlFor={`book-rename-${book.id}`}>
-                          {copy.adult.newBookTitleLabel}
+                          {copy.workspace.newBookTitleLabel}
                         </label>
                         <input
                           id={`book-rename-${book.id}`}
@@ -206,8 +206,8 @@ export function BooksPage({ copy, books, onRefresh, onUnauthorized }: BooksPageP
                           disabled={savingBookId !== null}
                         >
                           {savingBookId === book.id
-                            ? copy.adult.saving
-                            : copy.adult.saveBookTitle}
+                            ? copy.workspace.saving
+                            : copy.workspace.saveBookTitle}
                         </button>
                         <button
                           className="button button-secondary button-small"
@@ -218,7 +218,7 @@ export function BooksPage({ copy, books, onRefresh, onUnauthorized }: BooksPageP
                           }}
                           disabled={savingBookId !== null}
                         >
-                          {copy.adult.cancel}
+                          {copy.workspace.cancel}
                         </button>
                       </div>
                     </form>
@@ -232,7 +232,7 @@ export function BooksPage({ copy, books, onRefresh, onUnauthorized }: BooksPageP
                       onClick={() => beginBookEdit(book)}
                       disabled={savingBookId !== null || savingBook}
                     >
-                      {copy.adult.editBookTitle}
+                      {copy.workspace.editBookTitle}
                     </button>
                   </li>
                 ),
@@ -240,12 +240,12 @@ export function BooksPage({ copy, books, onRefresh, onUnauthorized }: BooksPageP
             </ul>
             {bookRenameError && (
               <p className="form-error" role="alert">
-                {copy.adult[bookRenameError]}
+                {copy.workspace[bookRenameError]}
               </p>
             )}
             {bookRenameNotice && (
               <p className="form-success" role="status">
-                {copy.adult[bookRenameNotice]}
+                {copy.workspace[bookRenameNotice]}
               </p>
             )}
           </div>

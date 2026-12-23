@@ -4,7 +4,7 @@
 
 Skill Trail is a private, family-only web app for recording and visualizing one child's reading and writing progress. It is a record-and-visualize tool, not a practice or teaching app. [docs/PRODUCT.md](docs/PRODUCT.md) is the accepted first-version definition of behaviour, scope, non-goals and open decisions; do not silently settle an open point. Cut the first slice rather than invent details.
 
-At the start of build work, read [docs/PRODUCT.md](docs/PRODUCT.md), [docs/WORKING-AGREEMENT.md](docs/WORKING-AGREEMENT.md) and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). For production work, read [docs/OPERATIONS.md](docs/OPERATIONS.md); read [docs/ACCOUNT-OPERATIONS.md](docs/ACCOUNT-OPERATIONS.md) only for account operations. The repository is durable memory; chat is not.
+At the start of build work, read [docs/PRODUCT.md](docs/PRODUCT.md), [docs/WORKING-AGREEMENT.md](docs/WORKING-AGREEMENT.md) and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). For production work, read [docs/OPERATIONS.md](docs/OPERATIONS.md); read [docs/ACCOUNT-OPERATIONS.md](docs/ACCOUNT-OPERATIONS.md) only for shared access-password operations. The repository is durable memory; chat is not.
 
 ## Delivery workflow — mandatory
 
@@ -18,11 +18,11 @@ Read [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) before changing anything; it is 
 ## Names
 
 - Product: **Skill Trail**. Repository: `divanchyshyn/skill-trail` (local checkout `D:\Repositories\skill-trail`). Web: `skilltrail.divanchyshyn.com`.
-- Code, identifiers and technical notes are English. The child UI defaults to Norwegian Bokmål and the adult UI to American English; both interfaces support both languages, with the signed-in account's saved choice applied throughout. Do not reuse the old `skills…`/`skill-progress` names.
+- Code, identifiers and technical notes are English. The interface supports Norwegian Bokmål and American English, with one saved app-wide language choice (American English by default) that applies to everyone who signs in. Do not reuse the old `skills…`/`skill-progress` names.
 
 ## Current layout and stack
 
-The first reading loop is implemented, independently reviewed and merged; the user accepted the rendered screens on 2026-12-21. The first guarded production release is live in the approved European regions at <https://skilltrail.divanchyshyn.com/> with the migrated production database. There are still no family accounts or real child data. The live release includes the family access gate, reading correction, soft deletion, adult export of active data and adult editing of the child's display name. Writing, finished books and milestone recognition are still missing, and soft deletion is not backup erasure. The first-version scope is not complete. See [docs/OPERATIONS.md](docs/OPERATIONS.md). Current layout:
+The first reading loop is implemented, independently reviewed and merged; the user accepted the rendered screens on 2026-12-21. At the last recorded production check on 2026-12-22, the first guarded production release was live in the approved European regions at <https://skilltrail.divanchyshyn.com/> with the migrated production database. That release predates the single shared-access change now in the repository; at that recorded checkpoint production had not initialized family access or stored real child data. The current code has one shared password-protected workspace and one saved app-wide language, plus reading correction, soft deletion and export of active data. There are no accounts, roles, child view, child profile or display names; anyone who signs in can use every feature. Writing, finished books and milestone recognition are still missing, and soft deletion is not backup erasure. The first-version scope is not complete. See [docs/OPERATIONS.md](docs/OPERATIONS.md). Current layout:
 
 ```text
 .agents/skills/          delivery and independent-review skills
@@ -61,10 +61,10 @@ One Rust service (Axum, Tokio, SQLx, Postgres) serves both the frontend producti
 
 ## Commands
 
-These are the real commands, run from the repository root; [README.md](README.md) has the full startup, migration, account and browser-test detail. Keep this section, the README and the relevant production documentation in step when commands change.
+These are the real commands, run from the repository root; [README.md](README.md) has the full startup, migration, access and browser-test detail. Keep this section, the README and the relevant production documentation in step when commands change.
 
-- Start: copy `.env.example` to `.env`, `docker compose up -d --build`, then one-time `docker compose run --rm api skill-trail accounts init` (applies migrations, prompts without echo). Use <http://127.0.0.1:5173/>; health is <http://127.0.0.1:8080/api/health>. Later schema: `docker compose run --rm api skill-trail migrate`. Operator password reset: `docker compose run --rm api skill-trail accounts reset-password adult|child`.
-- Production accounts: use the one-off Cloud Run Job procedure in [docs/ACCOUNT-OPERATIONS.md](docs/ACCOUNT-OPERATIONS.md); the local account commands above are for the local stack only. Never put account passwords in command arguments, environment variables, logs or Git, and never use the serving image as an account-operation endpoint.
+- Start: copy `.env.example` to `.env`, `docker compose up -d --build`, then one-time `docker compose run --rm api skill-trail access init` (applies migrations, prompts without echo). Use <http://127.0.0.1:5173/>; health is <http://127.0.0.1:8080/api/health>. Later schema: `docker compose run --rm api skill-trail migrate`. Operator password reset: `docker compose run --rm api skill-trail access reset-password`.
+- Production access password: use the one-off Cloud Run Job procedure in [docs/ACCOUNT-OPERATIONS.md](docs/ACCOUNT-OPERATIONS.md); the local access commands above are for the local stack only. Never put the shared access password in command arguments, environment variables, logs or Git, and never expose an access-operation endpoint in the serving image.
 - API: `docker compose run --rm --no-deps api cargo fmt --all --check`; `docker compose run --rm --no-deps api cargo clippy --all-targets --all-features --locked -- -D warnings`; `docker compose --profile test run --rm api-test cargo test --locked`.
 - Web: `docker compose run --rm --no-deps web pnpm typecheck`; `... web pnpm lint`; `... web pnpm test`; `... web pnpm build`.
 - Release image: `docker build --target runtime -t skill-trail:local .`.

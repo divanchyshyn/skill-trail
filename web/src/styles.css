@@ -323,60 +323,6 @@ a {
   margin-top: 1.8rem;
 }
 
-.role-choice {
-  display: grid;
-  gap: 0.7rem;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.role-choice legend {
-  margin-bottom: 0.6rem;
-  padding: 0;
-  color: var(--ink);
-  font-weight: 650;
-}
-
-.role-option {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.8rem;
-  padding: 0.9rem 1rem;
-  border: 1px solid var(--line);
-  border-radius: 1rem;
-  background: rgba(255, 255, 255, 0.85);
-  cursor: pointer;
-}
-
-.role-option:has(input:checked) {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.role-option input {
-  width: 1.1rem;
-  height: 1.1rem;
-  margin-top: 0.2rem;
-  accent-color: var(--accent);
-}
-
-.role-option span {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-}
-
-.role-option strong {
-  font-size: 1.03rem;
-}
-
-.role-option small {
-  color: var(--ink-soft);
-  font-size: 0.9rem;
-  line-height: 1.4;
-}
-
 .field {
   display: flex;
   min-width: 0;
@@ -509,10 +455,6 @@ a {
   overflow-wrap: anywhere;
 }
 
-.child-heading h1 {
-  max-width: 13ch;
-}
-
 .section-heading {
   margin-bottom: 1.1rem;
 }
@@ -539,10 +481,6 @@ a {
   font-size: clamp(1.45rem, 2.4vw, 1.75rem);
   line-height: 1.15;
   letter-spacing: -0.02em;
-}
-
-.progress-section {
-  margin-bottom: clamp(2rem, 5vw, 3.25rem);
 }
 
 .stats-grid {
@@ -849,38 +787,6 @@ a {
   margin-top: 0.8rem;
 }
 
-.child-profile-panel {
-  margin-top: 2.75rem;
-}
-
-.profile-name-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 0.75rem;
-  margin-top: 1rem;
-}
-
-.profile-name-field {
-  flex: 1 1 15rem;
-}
-
-.profile-load-error {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.75rem;
-  margin-top: 1rem;
-}
-
-.profile-load-error .form-error {
-  margin: 0;
-}
-
-.profile-message {
-  margin-top: 0.8rem;
-}
-
 .stopwatch-clock {
   display: flex;
   align-items: baseline;
@@ -1010,33 +916,33 @@ a {
   }
 }
 
-/* Adult workspace layout and long-history controls */
-.adult-layout {
+/* Workspace layout and long-history controls */
+.workspace-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   align-items: start;
 }
 
-.adult-content {
+.workspace-content {
   min-width: 0;
 }
 
-.adult-page-heading {
+.workspace-page-heading {
   margin-bottom: clamp(1.4rem, 3vw, 2rem);
 }
 
-.adult-page-heading h1 {
+.workspace-page-heading h1 {
   margin-bottom: 0.7rem;
   font-size: clamp(2.35rem, 5vw, 3.7rem);
   line-height: 1;
 }
 
-.adult-nav {
+.workspace-nav {
   z-index: 30;
 }
 
-.adult-nav-list {
+.workspace-nav-list {
   display: flex;
   gap: 0.35rem;
   margin: 0;
@@ -1044,7 +950,7 @@ a {
   list-style: none;
 }
 
-.adult-nav-link {
+.workspace-nav-link {
   display: flex;
   min-height: 2.75rem;
   align-items: center;
@@ -1056,12 +962,12 @@ a {
   text-decoration: none;
 }
 
-.adult-nav-link:hover {
+.workspace-nav-link:hover {
   color: var(--ink);
   background: var(--surface-muted);
 }
 
-.adult-nav-link[aria-current="page"] {
+.workspace-nav-link[aria-current="page"] {
   color: var(--accent-strong);
   background: var(--accent-soft);
   font-weight: 750;
@@ -1241,11 +1147,11 @@ a {
 }
 
 @media (max-width: 47.99rem) {
-  .adult-shell {
+  .workspace-shell {
     padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
   }
 
-  .adult-nav {
+  .workspace-nav {
     position: fixed;
     right: 0;
     bottom: 0;
@@ -1257,13 +1163,13 @@ a {
     backdrop-filter: blur(10px);
   }
 
-  .adult-nav-list {
+  .workspace-nav-list {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 0.1rem;
   }
 
-  .adult-nav-link {
+  .workspace-nav-link {
     min-height: 3.25rem;
     flex-direction: column;
     justify-content: center;
@@ -1276,12 +1182,12 @@ a {
 }
 
 @media (min-width: 48rem) {
-  .adult-layout {
+  .workspace-layout {
     grid-template-columns: 11.5rem minmax(0, 1fr);
     gap: clamp(1.25rem, 3vw, 2.25rem);
   }
 
-  .adult-nav {
+  .workspace-nav {
     position: sticky;
     top: 1rem;
     padding: 0.65rem;
@@ -1291,7 +1197,7 @@ a {
     box-shadow: 0 10px 30px rgba(20, 43, 74, 0.04);
   }
 
-  .adult-nav-list {
+  .workspace-nav-list {
     flex-direction: column;
   }
 }

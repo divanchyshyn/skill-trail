@@ -164,8 +164,7 @@ jobs:
       PUBLIC_ORIGIN: http://127.0.0.1:15173
       COOKIE_SECURE: "false"
       E2E_BASE_URL: http://127.0.0.1:15173
-      E2E_ADULT_PASSWORD: SkillTrailAdult!2026
-      E2E_CHILD_PASSWORD: SkillTrailChild!2026
+      E2E_APP_PASSWORD: SkillTrailApp!2026
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -192,8 +191,8 @@ jobs:
           done
           docker compose -p skill-trail-e2e logs --no-color
           exit 1
-      - name: Seed disposable test accounts
-        run: printf 'Testleser\n%s\n%s\n' "$E2E_ADULT_PASSWORD" "$E2E_CHILD_PASSWORD" | docker compose -p skill-trail-e2e run --rm -T api skill-trail accounts init --stdin
+      - name: Set the disposable test password
+        run: printf '%s\n' "$E2E_APP_PASSWORD" | docker compose -p skill-trail-e2e run --rm -T api skill-trail access init --stdin
       - name: Browser acceptance tests
         run: pnpm --dir web test:e2e
       - name: Tear down the browser stack

@@ -1,6 +1,6 @@
 # Skill Trail — product definition
 
-> First version · 2026-12-21. This document defines behaviour and boundaries, not implementation. Open points are listed in §6.
+> First version · 2026-12-21; single shared-access revision · 2026-12-23. This document defines behaviour and boundaries, not implementation. Open points are listed in §6.
 
 ## 1. Problem and users
 
@@ -10,11 +10,11 @@ It is a **record-and-visualize** tool, not a practice app. It does not supply ex
 
 **Users in the first version**
 
-- **One adult — owner and administrator.** Uses their own credentials. Adds and corrects records, marks books finished, exports data and administers access. The adult interface supports American English (the default) and Norwegian Bokmål, with the choice saved to the adult account. The adult observes the work and supplies any judgement in a count.
-- **One child — the learner.** A beginning reader who reads slowly, often letter by letter, and can get through roughly two pages of a beginner's book. Uses separate credentials. Sees his progress but cannot add or change records in the first version. He uses it with the adult now; the experience should not prevent him from using it more independently later.
-- No other roles and no public registration.
+- **One adult — the family organiser.** Sets the shared password, usually adds and corrects records, exports data and observes the work, and supplies any judgement in a count. There is no separate administrator login: anyone who signs in can use every workspace feature.
+- **One child — the learner.** A beginning reader who reads slowly, often letter by letter, and can get through roughly two pages of a beginner's book. Uses the same shared password and workspace as the adult. There is no read-only child view, child account or child profile; anyone who signs in can use every feature. He uses it with the adult now; the experience should not prevent him from using it more independently later.
+- There are no roles and no public registration.
 
-Both use the same responsive web application in a browser on a **smartphone, tablet or desktop**. There is no native app. Because the child is still learning to read, child-facing text must be short, concrete and legible. That is not a reason to make the product childish; see §3.8. There is no spoken support.
+Both use the same responsive web application in a browser on a **smartphone, tablet or desktop**. The interface is available in **American English** (the default saved app language) and **Norwegian Bokmål**, with one saved language choice for the whole workspace. There is no native app. Because the child is still learning to read, learner-facing text must be short, concrete and legible. That is not a reason to make the product childish; see §3.8. There is no spoken support.
 
 ## 2. Real scenarios
 
@@ -22,7 +22,7 @@ Both use the same responsive web application in a browser on a **smartphone, tab
 2. **Entering an earlier reading.** The adult records a reading from yesterday or months ago: date, book, whole pages and elapsed time. This has the same standing as a timed record. It shows up in the history and can contribute to the current streak.
 3. **A finished book.** On the day the child finishes a book, the adult marks it finished and records that date. No timed session is needed. The book joins the count of books read and its completion is acknowledged. If the child rereads it later, it is not counted again.
 4. **Writing in a notebook.** The child writes in his notebook; the app is not open for the writing. The adult later enters the date, the number of words and the number of sentences. The writing totals increase. No time, correctness mark or text is recorded.
-5. **Looking at progress together.** The child opens his own view and sees his reading streak, growing totals and how time per page has changed. He switches the whole interface to the language he wants. The view has no editing controls and no comparison with anyone else.
+5. **Looking at progress together.** The child opens the shared workspace and sees the reading streak, growing totals and how time per page has changed. The language switch changes the whole interface at once; the one saved choice applies to everyone who signs in. There is no comparison with anyone else and no separate read-only view: anyone who signs in has the same controls.
 
 ## 3. Agreed rules and definitions
 
@@ -95,45 +95,44 @@ Streaks are recognized at 7, 14 and 30 days. The exact reward treatment is not y
 
 ### 3.6 Language and access
 
-- The child-facing interface exists completely in **Norwegian Bokmål** and **American English**.
-- **Norwegian Bokmål is the default.** The preference is stored in the child's profile and remains after signing out and back in. An obvious switch changes the entire child-facing interface at once. Interface copy is never mixed and labels are never repeated in both languages.
-- English is only a second interface language. The child is not meant to practise English in Skill Trail. There is no spoken support in either language.
-- The adult interface supports American English (the default) and Norwegian Bokmål. Its choice is stored on the adult account and remains after signing out and back in.
-- There is one adult account and one child account, with separate credentials. The adult is the only role that can add, correct or delete data. The child can view progress but not change records. No public registration exists.
+- The interface exists completely in **Norwegian Bokmål** and **American English**.
+- **American English is the default saved app language.** The preference is one app-wide setting stored in the shared workspace and remains after signing out and back in. A language switch is available on the sign-in gate and in the workspace. A choice made on the gate is local and is not saved until sign-in. After sign-in, the workspace's one saved choice applies to everyone who signs in and changes the entire interface at once. Interface copy is never mixed and labels are never repeated in both languages.
+- English is only another interface language, not a practice subject. There is no spoken support in either language.
+- **Access is one shared password set by the operator.** There are no adult and child accounts, no roles, no read-only child view, no child profile or display name and no child-specific endpoint. Anyone who signs in can use every feature. No public registration or self-service recovery screen exists.
 
 ### 3.7 Privacy, retention, export and deletion
 
-- The child's profile stores only a display name, together with the records and book titles needed for the tracker. No birth date, photograph, child email address, location or free-text notes are collected.
+- The workspace stores only the records, book titles, shared password hash, one app-wide language setting and session data needed for the tracker. No display name, birth date, photograph, child email address, location or free-text notes are collected.
 - There are no public profiles, sharing features, third-party analytics or advertising trackers. Personal data is used only to provide Skill Trail to this family.
 - **Retention:** all records are kept indefinitely. There is no automatic deletion for age or inactivity. Removal happens only by deliberate action.
-- **Correction and deletion:** the adult can correct records, and derived totals and streaks reflect the correction. Deletion is a soft delete so that a mistaken deletion can be reversed by direct database access. Not every administrative action needs a UI. Soft-deleted records are hidden from the app and excluded from totals and streaks; they remain recoverable through direct database access.
-- **Export:** the adult can export all reading records, writing records, books and finish dates as spreadsheet-friendly CSV together with a complete JSON copy. Export is adult-only; import is not part of the first version.
+- **Correction and deletion:** a signed-in user can correct records, and derived totals and streaks reflect the correction. Deletion is a soft delete so that a mistaken deletion can be reversed by direct database access. Not every administrative action needs a UI. Soft-deleted records are hidden from the app and excluded from totals and streaks; they remain recoverable through direct database access.
+- **Export:** anyone who signs in can export the active data as spreadsheet-friendly CSV together with a complete JSON copy. The current export covers active reading records, their books and the one saved app language; writing records and finish dates are not included because those features are not implemented. The JSON copy is format version 2: it has `settings.language` instead of the removed child `profile` object, and it contains no display names. Import is not part of the first version.
 - **Hosting:** hosting must be within Europe, since the family is in Norway. The current production choices and their provider-documentation references are recorded in [OPERATIONS.md](OPERATIONS.md#production-settings): Cloud Run `europe-north1` (Finland) and Neon `aws-eu-central-1` (Frankfurt). The US locations used for the disposable spike are not approved for real child data. Confirm region and free-tier usage during setup; if these choices cannot meet the project's constraints, decide explicitly before storing real data.
 - No real child data is stored until the family access gate exists and is tested. Export and a tested deletion path must exist before the family relies on a deployed service for real history.
 
 ### 3.8 Visual character
 
-Skill Trail should look modern, considered and pleasant to use. It is a tool for a learner who does not like very childish things, so the child view must not be infantile: clarity for a beginning reader is not a reason for baby talk, cartoon mascots or toy-like decoration. Take the visual identity from the domain—books, reading, writing, time and visible progress—and make progress feel worth looking at. The child view can be simpler than the adult view, but it should feel like a real product for the child, not a preschool game. This applies to wording, illustration, colour, typography and reward treatments.
+Skill Trail should look modern, considered and pleasant to use. It is a tool for a learner who does not like very childish things, so the interface must not be infantile: clarity for a beginning reader is not a reason for baby talk, cartoon mascots or toy-like decoration. Take the visual identity from the domain—books, reading, writing, time and visible progress—and make progress feel worth looking at. The shared workspace can be simple where that helps a beginning reader, but it should feel like a real product for the child, not a preschool game. This applies to wording, illustration, colour, typography and reward treatments.
 
-### 3.9 Adult workspace
+### 3.9 Shared workspace
 
-- The adult workspace has five destinations: **Record**, **Progress**, **History**, **Books** and **Settings**. Record is the default and puts the stopwatch first. The language switch and sign-out remain in the global top bar.
-- The stopwatch continues to count while the adult moves between these destinations, and an unfinished confirmation keeps its draft. It is still discarded on reload or close, as in §3.2. Correcting an existing reading and entering a past reading happen in History; the export and the child's display name live in Settings.
+- The shared workspace has five destinations: **Record**, **Progress**, **History**, **Books** and **Settings**. Record is the default and puts the stopwatch first. The language switch and sign-out remain in the global top bar.
+- The stopwatch continues to count while the user moves between these destinations, and an unfinished confirmation keeps its draft. It is still discarded on reload or close, as in §3.2. Correcting an existing reading and entering a past reading happen in History; the export lives in Settings.
 - Large reading histories stay navigable without changing what the totals mean. The all-time summary always covers all active readings. The chart can be filtered by period (all dates, 30 days, 3 months or 1 year) and shows windows of up to 12 readings; History shows up to 20 readings per page. Both expose their current page, and the chart exposes the same detail as readable text for touch and assistive technology.
-- The whole website has one modern light-blue identity: a cool blue-tinted canvas, white cards, navy text, blue primary controls and blue selected and highlight states, with restrained shadows and spacing. The sign-in gate, child view and adult workspace use the same palette for every screen and state; no role or flow switches to the earlier warm paper or green treatment.
+- The whole website has one modern light-blue identity: a cool blue-tinted canvas, white cards, navy text, blue primary controls and blue selected and highlight states, with restrained shadows and spacing. The sign-in gate and workspace use the same palette for every screen and state; no separate role or flow switches to the earlier warm paper or green treatment.
 
 ## 4. Scope and explicit non-goals
 
 **First-version scope**
 
-- one adult and one child account, separate credentials, no public signup;
+- one shared password-protected workspace, no roles or public signup;
 - browser use on smartphone, tablet and desktop;
 - reading records with book title, whole pages and active time; stopwatch with pause/resume and manual historical entry; finished-book marking and count;
 - writing records with date, words and sentences;
-- progress for the child and adult from their own history: time-per-page trend, totals, current reading streak with 7/14/30-day milestones, personal-best highlight, finished-book acknowledgement and growing writing totals;
-- child interface in Bokmål or American English, with the saved choice;
+- progress from the child's own history: time-per-page trend, totals, current reading streak with 7/14/30-day milestones, personal-best highlight, finished-book acknowledgement and growing writing totals;
+- interface in Bokmål or American English, with one saved app-wide choice;
 - modern, domain-focused visual design, readable for a beginning reader without being childish;
-- corrections, soft deletion and the adult export described above;
+- corrections, soft deletion and export described above;
 - the privacy and hosting requirements above.
 
 **Explicit non-goals**
@@ -154,38 +153,45 @@ Skill Trail should look modern, considered and pleasant to use. It is a tool for
 
 The first coding slice proves **one complete reading loop**. It is a small checkpoint, not the whole first-version scope.
 
-- An operator can establish one adult account and one child account, and each can sign in separately. There is no public signup and no full account-management screen is required yet.
-- The adult can add a book by title, then save a reading record linked to it in either of two ways: a manual date/pages/time entry for a past reading, or the stopwatch with start, pause, resume, stop, and a confirmation step for active time and pages.
+- An operator can set one shared password; anyone who signs in can use the whole workspace. There is no public signup and no full access-management screen is required yet.
+- A signed-in user can add a book by title, then save a reading record linked to it in either of two ways: a manual date/pages/time entry for a past reading, or the stopwatch with start, pause, resume, stop, and a confirmation step for active time and pages.
 - The saved record appears in a shared progress view with a time-per-page trend, overall time per page, total reading time, total pages and current reading streak.
-- The child can sign in to a read-only version of that progress view, in Norwegian Bokmål by default or American English by an obvious saved switch.
+- The child can sign in to the same shared workspace and progress view with the one shared password. An obvious switch changes between Norwegian Bokmål and American English, and the one saved choice applies to the whole workspace.
 - The reading loop works in a phone, tablet and desktop browser.
 
 Writing records, marking books finished and counting them, streak milestones, recognition animations, export and deletion are **not** in this first slice. They remain in first-version scope and follow after the reading loop works. The slice may be tested locally with dummy data. Real family history must wait for the access gate and the export/deletion safeguards in §3.7.
 
 ### Observable acceptance criteria
 
-1. **Private access.** A signed-out visitor sees a sign-in gate, not progress. No public account creation is available. The adult and child sign in separately; the adult has data-entry controls and the child does not. A child session cannot add, edit or delete records.
-2. **Book and manual record.** As the adult, create a book with a title only. Save a past-dated reading record linked to it with whole pages and an elapsed time. After a reload and sign-in, the date, title, pages, time and time per page are still present. Fractional pages cannot be saved.
-3. **Stopwatch.** Start it. Pause, wait, then resume; the displayed active time does not advance during the pause. Stop it. The confirmation step displays active elapsed time and lets the adult change the time, pages, book and date before confirming. Cancelling leaves no saved record; confirming saves exactly the confirmed values.
+1. **Private access.** A signed-out visitor sees a password-only sign-in gate, not progress. No public account creation is available. One shared password grants access to the workspace, and anyone who signs in can add, edit and delete records. There are no roles, read-only child view, child profile or display names.
+2. **Book and manual record.** As a signed-in user, create a book with a title only. Save a past-dated reading record linked to it with whole pages and an elapsed time. After a reload and sign-in, the date, title, pages, time and time per page are still present. Fractional pages cannot be saved.
+3. **Stopwatch.** Start it. Pause, wait, then resume; the displayed active time does not advance during the pause. Stop it. The confirmation step displays active elapsed time and lets the user change the time, pages, book and date before confirming. Cancelling leaves no saved record; confirming saves exactly the confirmed values.
 4. **Correct arithmetic.** With recorded sessions of 10:00 for 1 page and 8:00 for 2 pages, the trend shows both results and the summary shows 18:00 total, 3 pages and 6:00 per page—not 7:00. Time is shown in minutes and seconds and persists after reload. No invented score or comparison with others appears.
 5. **Streak.** Records dated today and yesterday show a streak of 2. A second record today still shows 2. A record dated the day before yesterday shows 3. A missing calendar day breaks the run. Adding a historical record can rebuild the current streak.
-6. **Language.** A new child profile starts in Norwegian Bokmål and an adult without a saved preference starts in American English. Switching language changes all labels for that account to the other language with no bilingual labels. The choice survives reload and a later sign-in and is kept separately for each account. No audio is present.
+6. **Language.** The one saved app language starts as American English for a new workspace. The sign-in gate has a local language switch; its choice is not saved until sign-in. Switching after sign-in changes all labels at once with no bilingual labels. The choice survives reload and a later sign-in and applies to everyone who signs in. No audio is present.
 7. **Devices.** The complete path—sign in, add a book, enter a reading, see progress—is usable at phone width (360 CSS px), tablet width (768 CSS px) and a desktop width. There is no horizontal page scroll in this flow and the controls are usable by touch.
-8. **Visual character.** The child and adult screens have a coherent modern look and feel built around reading, writing and visible progress rather than a children's-game theme. Child-facing wording and visuals are clear without baby talk, cartoon-mascot-led styling or toy-like decoration. The adult reviews the slice against §3.8 before accepting it.
+8. **Visual character.** The gate and shared workspace screens have a coherent modern look and feel built around reading, writing and visible progress rather than a children's-game theme. Learner-facing wording and visuals are clear without baby talk, cartoon-mascot-led styling or toy-like decoration. The adult reviews the slice against §3.8 before accepting it.
 
 ## 6. Decisions and remaining open points
 
 ### Resolved for the first local slice — 2026-12-21
 
-- **Sign-in details.** The gate offers Grown-up or Child, each with a separate password set by the operator. There are no usernames or email addresses, no public signup and no self-service recovery screen. The operator creates the two accounts and can reset a password; a reset signs out that account's sessions. These choices cover the first slice; a fuller recovery flow can be decided later.
 - **An unfinished stopwatch.** The stopwatch warns before the page is left and is discarded on reload or closing; nothing is saved before confirmation. While the page stays open, active wall-clock spans count, including device sleep; the adult can correct the time on the confirmation step. A browser may suppress the leave warning.
 - **Calendar day boundary.** Europe/Oslo determines the calendar date used for today, the default reading date and the current streak. Records remain date-only.
 
 ### Resolved for the data-safety slice — 2026-12-22
 
 - **Export of soft-deleted readings.** Export contains active books and records only. Soft-deleted records are hidden from the app and export but remain recoverable through direct database access. Restoring is not an app action.
-- **What an export is.** The adult download is one ZIP containing spreadsheet-friendly CSV files and a versioned complete JSON copy of the active data the app holds. It is not an import format, and its guarantee grows with the data model: writing records and finish dates must be added when those features exist.
+- **What an export is.** The download is one ZIP containing spreadsheet-friendly CSV files and a versioned complete JSON copy of the active data the app holds. It is not an import format, and its guarantee grows with the data model: writing records and finish dates must be added when those features exist.
 - **Backup erasure and full-history deletion.** Soft deletion and correction are not guarantees of erasure from database backups or write-ahead logs. Backup retention and any whole-history hard purge remain unsettled; no such UI or operator procedure is implemented.
+
+### Resolved for the single shared-access change — 2026-12-23
+
+- **One shared password-protected workspace.** This supersedes the 2026-12-21 two-account sign-in choice and every earlier rule built on separate adult and child credentials, roles, a read-only child view, a child profile or display name, or per-account languages. One password, set and reset by the operator, grants access to the whole workspace; anyone who signs in can use every feature. There are no roles, child-specific endpoints or public signup. The sign-in gate asks only for the password, plus the language switch.
+- **Migration and credentials.** Database migration 4 creates the singleton `app_access` record with the password hash and one language. It copies the existing Grown-up password hash and saved language, or English when no language was saved. It deletes both accounts and their display names and all sessions, while preserving books and readings, including soft-deleted readings. If there was no main credential, access stays unconfigured and the former child password is not promoted.
+- **One saved language.** The one saved app language belongs to the shared workspace and defaults to American English; an existing Grown-up saved choice is carried over. The language switch remains on the gate and in the workspace. A gate choice is local and is not saved until sign-in; a language change after sign-in is saved for the workspace and applies to everyone who signs in.
+- **Export format version 2.** The complete JSON copy has `settings.language` instead of the removed child `profile` object and contains no display names. Books and readings data are unchanged. Writing records and finish dates are still not included because those features remain unimplemented; finished books are future work.
+- **Operator commands.** Access is managed with `skill-trail access init [--stdin]` and `skill-trail access reset-password [--stdin]`. The commands take no child name, second password or role argument. Initialization refuses to replace an existing password; a reset signs out every session. `--stdin` takes one LF-terminated password line.
 
 ### Still open
 

@@ -2,7 +2,6 @@ import { useState } from 'react'
 
 import { ApiError, api } from '../api'
 import type { Copy } from '../i18n'
-import { ChildProfilePanel } from './ChildProfilePanel'
 
 const EXPORT_URL_LIFETIME_MS = 1000
 
@@ -53,18 +52,18 @@ export function SettingsPage({ copy, onUnauthorized }: SettingsPageProps) {
 
   return (
     <>
-      <header className="page-heading adult-page-heading">
-        <h1 id="adult-settings-title" tabIndex={-1}>
-          {copy.adult.settingsTitle}
+      <header className="page-heading workspace-page-heading">
+        <h1 id="workspace-settings-title" tabIndex={-1}>
+          {copy.workspace.settingsTitle}
         </h1>
-        <p className="lede">{copy.adult.settingsIntro}</p>
+        <p className="lede">{copy.workspace.settingsIntro}</p>
       </header>
 
       <section className="panel export-panel" aria-labelledby="export-title">
         <div className="section-heading">
-          <h2 id="export-title">{copy.adult.exportTitle}</h2>
+          <h2 id="export-title">{copy.workspace.exportTitle}</h2>
         </div>
-        <p className="form-note">{copy.adult.exportIntro}</p>
+        <p className="form-note">{copy.workspace.exportIntro}</p>
         <div className="export-actions">
           <button
             className="button button-primary"
@@ -72,22 +71,20 @@ export function SettingsPage({ copy, onUnauthorized }: SettingsPageProps) {
             onClick={() => void handleExport()}
             disabled={exporting}
           >
-            {exporting ? copy.adult.exporting : copy.adult.downloadExport}
+            {exporting ? copy.workspace.exporting : copy.workspace.downloadExport}
           </button>
         </div>
         {exportError && (
           <p className="form-error" role="alert">
-            {copy.adult.exportFailed}
+            {copy.workspace.exportFailed}
           </p>
         )}
         {exportNotice && (
           <p className="form-success" role="status">
-            {copy.adult.exportStarted}
+            {copy.workspace.exportStarted}
           </p>
         )}
       </section>
-
-      <ChildProfilePanel copy={copy} onUnauthorized={onUnauthorized} />
     </>
   )
 }

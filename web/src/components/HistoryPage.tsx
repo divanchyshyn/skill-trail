@@ -95,7 +95,7 @@ export function HistoryPage({
   }
 
   async function handleDelete(reading: Reading) {
-    if (!window.confirm(copy.adult.deleteReadingConfirm)) return
+    if (!window.confirm(copy.workspace.deleteReadingConfirm)) return
     setDeletingId(reading.id)
     setActionError(null)
     setActionNotice(null)
@@ -122,11 +122,11 @@ export function HistoryPage({
 
   return (
     <>
-      <header className="page-heading adult-page-heading">
-        <h1 id="adult-history-title" tabIndex={-1}>
-          {copy.adult.historyTitle}
+      <header className="page-heading workspace-page-heading">
+        <h1 id="workspace-history-title" tabIndex={-1}>
+          {copy.workspace.historyTitle}
         </h1>
-        <p className="lede">{copy.adult.historyIntro}</p>
+        <p className="lede">{copy.workspace.historyIntro}</p>
       </header>
 
       <div className="section-actions">
@@ -137,7 +137,7 @@ export function HistoryPage({
           aria-expanded={addOpen}
           aria-controls="history-add-form"
         >
-          {addOpen ? copy.adult.cancel : copy.adult.addPastReading}
+          {addOpen ? copy.workspace.cancel : copy.workspace.addPastReading}
         </button>
       </div>
 
@@ -147,15 +147,15 @@ export function HistoryPage({
           className="entry-card history-add-card"
           aria-labelledby="manual-title"
         >
-          <h2 id="manual-title">{copy.adult.manualTitle}</h2>
-          <p className="form-note">{copy.adult.manualIntro}</p>
+          <h2 id="manual-title">{copy.workspace.manualTitle}</h2>
+          <p className="form-note">{copy.workspace.manualIntro}</p>
           <ReadingFields
             uid="manual"
             copy={copy}
             books={books}
             today={today}
             initialSeconds={0}
-            submitLabel={copy.adult.saveReading}
+            submitLabel={copy.workspace.saveReading}
             onSubmit={onAddReading}
             onUnauthorized={onUnauthorized}
           />
@@ -164,18 +164,18 @@ export function HistoryPage({
 
       {actionError && (
         <p className="form-error reading-action-message" role="alert">
-          {copy.adult[actionError]}
+          {copy.workspace[actionError]}
         </p>
       )}
       {actionNotice && (
         <p className="form-success reading-action-message" role="status">
-          {copy.adult[actionNotice]}
+          {copy.workspace[actionNotice]}
         </p>
       )}
 
       {readings.length === 0 ? (
         <div className="empty-card">
-          <p>{copy.adult.historyEmpty}</p>
+          <p>{copy.workspace.historyEmpty}</p>
         </div>
       ) : (
         <section className="panel readings-card history-list-card" aria-labelledby="history-list-title">
@@ -185,7 +185,7 @@ export function HistoryPage({
               if (activeEditingId === reading.id) {
                 return (
                   <li key={reading.id} className="reading-row reading-row-editing">
-                    <h3>{copy.adult.editReadingTitle}</h3>
+                    <h3>{copy.workspace.editReadingTitle}</h3>
                     <ReadingFields
                       uid={`edit-reading-${reading.id}`}
                       copy={copy}
@@ -195,14 +195,14 @@ export function HistoryPage({
                       initialDate={reading.activityDate}
                       initialPages={reading.pages}
                       initialSeconds={reading.activeSeconds}
-                      submitLabel={copy.adult.saveChanges}
+                      submitLabel={copy.workspace.saveChanges}
                       onSubmit={(nextReading) => handleUpdate(reading.id, nextReading)}
                       onUnauthorized={onUnauthorized}
                       onCancel={() => {
                         setEditingId(null)
                         setActionError(null)
                       }}
-                      cancelLabel={copy.adult.cancel}
+                      cancelLabel={copy.workspace.cancel}
                     />
                   </li>
                 )
@@ -230,7 +230,7 @@ export function HistoryPage({
                         onClick={() => beginEdit(reading)}
                         disabled={deletingId !== null || activeEditingId !== null}
                       >
-                        {copy.adult.editReading}
+                        {copy.workspace.editReading}
                       </button>
                       <button
                         className="button button-secondary button-small"
@@ -239,8 +239,8 @@ export function HistoryPage({
                         disabled={deletingId !== null || activeEditingId !== null}
                       >
                         {deletingId === reading.id
-                          ? copy.adult.deleting
-                          : copy.adult.deleteReading}
+                          ? copy.workspace.deleting
+                          : copy.workspace.deleteReading}
                       </button>
                     </div>
                   </div>
@@ -249,17 +249,17 @@ export function HistoryPage({
             })}
           </ol>
 
-          <div className="pager" aria-label={copy.adult.historyTitle}>
+          <div className="pager" aria-label={copy.workspace.historyTitle}>
             <button
               className="button button-secondary button-small"
               type="button"
               onClick={() => onPageChange(safePage - 1)}
               disabled={safePage === 0}
             >
-              {copy.adult.newer}
+              {copy.workspace.newer}
             </button>
             <span className="pager-status">
-              {copy.adult.page} {safePage + 1} {copy.adult.of} {pages}
+              {copy.workspace.page} {safePage + 1} {copy.workspace.of} {pages}
             </span>
             <button
               className="button button-secondary button-small"
@@ -267,7 +267,7 @@ export function HistoryPage({
               onClick={() => onPageChange(safePage + 1)}
               disabled={safePage >= pages - 1}
             >
-              {copy.adult.older}
+              {copy.workspace.older}
             </button>
           </div>
           <p className="pager-range">

@@ -39,14 +39,6 @@ impl ApiError {
         )
     }
 
-    pub fn forbidden_role() -> Self {
-        Self::new(
-            StatusCode::FORBIDDEN,
-            "forbidden",
-            "This account cannot change that data.",
-        )
-    }
-
     pub fn forbidden_origin() -> Self {
         Self::new(
             StatusCode::FORBIDDEN,

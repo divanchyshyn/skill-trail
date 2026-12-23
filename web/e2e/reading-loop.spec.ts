@@ -2,8 +2,7 @@ import { readFile } from 'node:fs/promises'
 
 import { expect, test, type Page } from '@playwright/test'
 
-const ADULT_PASSWORD = process.env.E2E_ADULT_PASSWORD ?? 'SkillTrailAdult!2026'
-const CHILD_PASSWORD = process.env.E2E_CHILD_PASSWORD ?? 'SkillTrailChild!2026'
+const APP_PASSWORD = process.env.E2E_APP_PASSWORD ?? 'SkillTrailApp!2026'
 
 const blueTheme = {
   canvas: 'rgb(243, 247, 252)',
@@ -44,10 +43,9 @@ const legacyThemeRgb: string[] = [
 
 test.describe.configure({ mode: 'serial' })
 
-async function signInAdult(page: Page) {
+async function signIn(page: Page) {
   await page.goto('/')
-  await page.getByLabel('Voksen').check()
-  await page.getByLabel('Passord').fill(ADULT_PASSWORD)
+  await page.getByLabel('Passord').fill(APP_PASSWORD)
   await page.getByRole('button', { name: 'Logg inn' }).click()
   await expect(
     page.getByRole('heading', { level: 1, name: 'Record a reading' }),
@@ -55,17 +53,7 @@ async function signInAdult(page: Page) {
 }
 
 async function openPage(page: Page, name: string) {
-  await page.locator('nav.adult-nav').getByRole('link', { name, exact: true }).click()
-}
-
-async function signInChild(page: Page) {
-  await page.getByLabel('Barn').check()
-  await page.getByLabel('Passord').fill(CHILD_PASSWORD)
-  await page.getByRole('button', { name: 'Logg inn' }).click()
-  await expect(page.getByRole('heading', { name: /^(Hei|Hi), Testleser$/ })).toBeVisible()
-  await expect(
-    page.getByRole('heading', { name: /^(Framgang i lesing|Reading progress)$/ }),
-  ).toBeVisible()
+  await page.locator('nav.workspace-nav').getByRole('link', { name, exact: true }).click()
 }
 
 function stat(page: Page, label: string) {
@@ -125,7 +113,7 @@ async function expectNoHorizontalOverflow(page: Page) {
 async function expectTouchTargets(page: Page) {
   const tooSmall = await page
     .locator(
-      'button:visible, input:not([type="radio"]):not([type="checkbox"]):visible, select:visible, .role-option:visible, .adult-nav-link:visible, .range-option:visible, .chart-data summary:visible',
+      'button:visible, input:not([type="radio"]):not([type="checkbox"]):visible, select:visible, .workspace-nav-link:visible, .range-option:visible, .chart-data summary:visible',
     )
     .evaluateAll((elements) =>
       elements
@@ -189,9 +177,9 @@ async function expectNoLegacyTheme(page: Page) {
   expect(matches, 'the removed warm, green and terracotta palette should not return').toEqual([])
 }
 
-test('signed-out access is only a private gate; the adult can add a book', async ({ page }) => {
+test('signed-out access is only a private gate; the user can add a book', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Hvem vil inn?' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Velkommen tilbake' })).toBeVisible()
   await expectBlueFoundation(page)
   await expectNoLegacyTheme(page)
   await expect(page.locator('.stat-card')).toHaveCount(0)
@@ -200,22 +188,18 @@ test('signed-out access is only a private gate; the adult can add a book', async
   await expectTouchTargets(page)
 
   await page.getByRole('button', { name: 'English' }).click()
-  await expect(page.getByRole('heading', { name: 'Who is signing in?' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByRole('alert')).toBeVisible()
   await expectNoLegacyTheme(page)
-  await page.getByLabel('Grown-up').check()
-  await expect(page.locator('.role-option:has(input:checked)')).toHaveCSS(
-    'background-color',
-    blueTheme.accentSoft,
-  )
-  await expect(page.getByLabel('Grown-up')).toHaveCSS('accent-color', blueTheme.accent)
+  await expect(page.getByRole('radio')).toHaveCount(0)
+  await expect(page.getByText(/Grown-up|Child|Voksen|Barn/)).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Sign in' })).toHaveCSS(
     'background-color',
     blueTheme.accent,
   )
   await expectNoLegacyTheme(page)
-  await page.getByLabel('Password').fill(ADULT_PASSWORD)
+  await page.getByLabel('Password').fill(APP_PASSWORD)
   await page.getByRole('button', { name: 'Sign in' }).click()
 
   await expect(
@@ -224,7 +208,7 @@ test('signed-out access is only a private gate; the adult can add a book', async
   await expectBlueFoundation(page)
   await expectNoLegacyTheme(page)
   await expect(page.locator('.brand-mark')).toHaveCSS('background-color', 'rgb(23, 99, 198)')
-  await expect(page.getByRole('navigation', { name: 'Adult sections' }).getByRole('link')).toHaveCount(5)
+  await expect(page.getByRole('navigation', { name: 'Sections' }).getByRole('link')).toHaveCount(5)
   await expect(page.locator('.stat-card')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'English' })).toBeVisible()
   await openPage(page, 'History')
@@ -242,8 +226,8 @@ test('signed-out access is only a private gate; the adult can add a book', async
   ).toContainText('Månebok')
 })
 
-test('the adult language choice changes the whole workspace and persists', async ({ page }) => {
-  await signInAdult(page)
+test('the user language choice changes the whole workspace and persists', async ({ page }) => {
+  await signIn(page)
   await page.getByRole('button', { name: 'Norsk', exact: true }).click()
 
   await expect(page.getByRole('heading', { level: 1, name: 'Registrer en lesing' })).toBeVisible()
@@ -261,7 +245,7 @@ test('the adult language choice changes the whole workspace and persists', async
 })
 
 test('manual readings persist and the summary uses aggregate arithmetic', async ({ page }) => {
-  await signInAdult(page)
+  await signIn(page)
   const today = await todayFromServer(page)
 
   await addManualReading(page, {
@@ -318,7 +302,7 @@ test('manual readings persist and the summary uses aggregate arithmetic', async 
 })
 
 test('a streak counts each day once and historical entries can extend it', async ({ page }) => {
-  await signInAdult(page)
+  await signIn(page)
   const today = await todayFromServer(page)
 
   await addManualReading(page, {
@@ -348,7 +332,7 @@ test('a streak counts each day once and historical entries can extend it', async
 test('the stopwatch excludes pause time and saves exactly the confirmed edits', async ({
   page,
 }) => {
-  await signInAdult(page)
+  await signIn(page)
   const today = await todayFromServer(page)
   await addBook(page, 'Nattboken')
   await openPage(page, 'Record')
@@ -448,72 +432,22 @@ test('the stopwatch excludes pause time and saves exactly the confirmed edits', 
   })
   await page.getByRole('button', { name: 'Sign out' }).click()
   expect(await acceptedDialog).toBe('confirm')
-  await expect(page.getByRole('heading', { name: 'Hvem vil inn?' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
 
-  await signInAdult(page)
+  await signIn(page)
   await openPage(page, 'History')
   await expect(page.locator('.reading-row')).toHaveCount(5)
   await openPage(page, 'Progress')
   await expect(stat(page, 'Time spent reading')).toHaveText('24:05')
 })
 
-test('the child reads shared progress only and the language choice persists', async ({
-  page,
-}) => {
-  await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Hvem vil inn?' })).toBeVisible()
-  await expect(page.locator('.stat-card')).toHaveCount(0)
-  await expect(page.getByText('Månebok')).toHaveCount(0)
-
-  await signInChild(page)
-  await expectBlueFoundation(page)
-  await expect(page.locator('.adult-shell')).toHaveCount(0)
-  await expect(page.locator('.stat-streak')).toHaveCSS('background-color', blueTheme.accent)
-  await expect(page.locator('.chart-line')).toHaveCSS('stroke', blueTheme.accent)
-  await expect(page.locator('.chart-point').first()).toHaveCSS('fill', blueTheme.accentStrong)
-  await expect(page.getByRole('button', { name: 'Norsk', exact: true })).toHaveCSS(
-    'background-color',
-    blueTheme.accent,
-  )
-  await expectNoLegacyTheme(page)
-  await expect(stat(page, 'Tid med lesing')).toHaveText('24:05')
-  await expect(stat(page, 'Sider lest')).toHaveText('6')
-  await expect(stat(page, 'Dager på rad')).toHaveText('3 dager')
-  await expect(page.locator('form')).toHaveCount(0)
-  await expect(page.getByLabel('Boktittel')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Legg til bok' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Start' })).toHaveCount(0)
-  await expectTouchTargets(page)
-
-  await page.getByRole('button', { name: 'English' }).click()
-  await expect(page.getByRole('heading', { name: 'Hi, Testleser' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Reading progress' })).toBeVisible()
-  await expect(page.getByText('Framgang i lesing')).toHaveCount(0)
-  await expect(page.getByText('Dager på rad')).toHaveCount(0)
-  await expect(stat(page, 'Time spent reading')).toHaveText('24:05')
-  await expect(page.locator('.reading-row')).toHaveCount(5)
-
-  await page.reload()
-  await expect(page.getByRole('heading', { name: 'Hi, Testleser' })).toBeVisible()
-  await expect(stat(page, 'Pages read')).toHaveText('6')
-
-  await page.getByRole('button', { name: 'Sign out' }).click()
-  await expect(page.getByRole('heading', { name: 'Who is signing in?' })).toBeVisible()
-  await expect(page.getByText('Månebok')).toHaveCount(0)
-  await page.getByLabel('Child').check()
-  await page.getByLabel('Password').fill(CHILD_PASSWORD)
-  await page.getByRole('button', { name: 'Sign in' }).click()
-  await expect(page.getByRole('heading', { name: 'Hi, Testleser' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Reading progress' })).toBeVisible()
-})
-
 test('the complete path works at phone, tablet and desktop widths', async ({ page }) => {
   for (const width of [360, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/')
-    await expect(page.getByRole('heading', { name: 'Hvem vil inn?' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Velkommen tilbake' })).toBeVisible()
     await expectNoHorizontalOverflow(page)
-    await signInAdult(page)
+    await signIn(page)
     await expectNoHorizontalOverflow(page)
 
     const today = await todayFromServer(page)
@@ -542,43 +476,13 @@ test('the complete path works at phone, tablet and desktop widths', async ({ pag
     expect(Math.min(...chartLabelHeights)).toBeGreaterThanOrEqual(13)
 
     await page.getByRole('button', { name: 'Sign out' }).click()
-    await expect(page.getByRole('heading', { name: 'Hvem vil inn?' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
   }
 })
 
-test('a long child name wraps without sideways scrolling at phone width', async ({ page }) => {
+test('the user can correct a book and reading, then delete the reading', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 900 })
-  await page.goto('/')
-  await page.getByLabel('Barn').check()
-  await page.getByLabel('Passord').fill(CHILD_PASSWORD)
-  await page.getByRole('button', { name: 'Logg inn' }).click()
-  await page.locator('h1').filter({ hasText: 'Testleser' }).waitFor()
-
-  const longName = 'MaximilianAlexanderTheGreatTheThird'
-  await page.route('**/api/auth/me', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ role: 'child', displayName: longName, language: 'en' }),
-    })
-  })
-  await page.reload()
-  await expect(page.getByRole('heading', { name: `Hi, ${longName}` })).toBeVisible()
-  await expectNoHorizontalOverflow(page)
-  await expectTouchTargets(page)
-
-  const chartLabelHeights = await page
-    .locator('.chart-scale span, .chart-dates span')
-    .evaluateAll((elements) =>
-      elements.map((element) => element.getBoundingClientRect().height),
-    )
-  expect(chartLabelHeights.length).toBeGreaterThan(0)
-  expect(Math.min(...chartLabelHeights)).toBeGreaterThanOrEqual(13)
-})
-
-test('the adult can correct a book and reading, then delete the reading', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 900 })
-  await signInAdult(page)
+  await signIn(page)
   const today = await todayFromServer(page)
   const originalTitle = 'Endrebok'
   const correctedTitle = 'Endrebok, rettet'
@@ -628,20 +532,15 @@ test('the adult can correct a book and reading, then delete the reading', async 
   await page.reload()
   await expect(page.locator('.reading-row').filter({ hasText: correctedTitle })).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'Sign out' }).click()
-  await signInChild(page)
-  await expect(page.locator('.reading-actions')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /Edit|Delete|Endre|Slett/ })).toHaveCount(0)
-  await expect(page.locator('.book-list')).toHaveCount(0)
 })
 
-test('the adult can download the export archive and the child cannot export', async ({
-  page,
-}) => {
+test('the user can download the export archive', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 900 })
-  await signInAdult(page)
+  await signIn(page)
   await openPage(page, 'Settings')
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Child profile' })).toHaveCount(0)
+  await expect(page.getByLabel('Display name')).toHaveCount(0)
   await expectNoHorizontalOverflow(page)
   await expectTouchTargets(page)
 
@@ -666,33 +565,25 @@ test('the adult can download the export archive and the child cannot export', as
   )
 
   await page.getByRole('button', { name: 'Sign out' }).click()
-  await signInChild(page)
-  await expect(page.locator('.export-panel')).toHaveCount(0)
-  await expect(
-    page.getByRole('button', { name: /^(Download export|Last ned eksport)$/ }),
-  ).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
 })
 
-test('the blue theme covers the gate, child view and every adult page', async ({ page }) => {
+test('the blue theme covers the gate and every workspace page', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 900 })
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Hvem vil inn?' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Velkommen tilbake' })).toBeVisible()
   await expectBlueFoundation(page)
   await expectNoLegacyTheme(page)
   await page.keyboard.press('Tab')
   await expect(page.locator(':focus')).toHaveCSS('outline-color', blueTheme.focus)
 
-  await page.getByLabel('Voksen').check()
-  await expect(page.locator('.role-option:has(input:checked)')).toHaveCSS(
-    'background-color',
-    blueTheme.accentSoft,
-  )
+  await expect(page.getByRole('radio')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Logg inn' })).toHaveCSS(
     'background-color',
     blueTheme.accent,
   )
   await expectNoLegacyTheme(page)
-  await page.getByLabel('Passord').fill(ADULT_PASSWORD)
+  await page.getByLabel('Passord').fill(APP_PASSWORD)
   await page.getByRole('button', { name: 'Logg inn' }).click()
   await expect(
     page.getByRole('heading', { level: 1, name: 'Record a reading' }),
@@ -700,8 +591,8 @@ test('the blue theme covers the gate, child view and every adult page', async ({
 
   for (const destination of ['Record', 'Progress', 'History', 'Books', 'Settings']) {
     await openPage(page, destination)
-    await expect(page.locator('.adult-page-heading h1:visible')).toBeVisible()
-    await expect(page.locator('.adult-nav-link[aria-current="page"]')).toHaveCSS(
+    await expect(page.locator('.workspace-page-heading h1:visible')).toBeVisible()
+    await expect(page.locator('.workspace-nav-link[aria-current="page"]')).toHaveCSS(
       'background-color',
       blueTheme.accentSoft,
     )
@@ -711,74 +602,17 @@ test('the blue theme covers the gate, child view and every adult page', async ({
 
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(
-    page.getByRole('heading', { name: /^(Hvem vil inn\?|Who is signing in\?)$/ }),
+    page.getByRole('heading', { name: /^(Velkommen tilbake|Welcome back)$/ }),
   ).toBeVisible()
   await expectBlueFoundation(page)
   await expectNoLegacyTheme(page)
-
-  await page.locator('input[name="role"][value="child"]').check()
-  await page.locator('#gate-password').fill(CHILD_PASSWORD)
-  await page.locator('.gate-form .button-primary').click()
-  await expect(page.getByRole('heading', { name: /^(Hei|Hi), Testleser$/ })).toBeVisible()
-  await expectBlueFoundation(page)
-  await expect(page.locator('.stat-streak')).toHaveCSS('background-color', blueTheme.accent)
-  await expect(page.locator('.chart-line')).toHaveCSS('stroke', blueTheme.accent)
-  await expect(page.locator('.language-option[aria-pressed="true"]')).toHaveCSS(
-    'background-color',
-    blueTheme.accent,
-  )
-  await expectNoLegacyTheme(page)
-})
-
-test('the adult can change the child display name and the child sees it after signing in', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 360, height: 900 })
-  await signInAdult(page)
-  await openPage(page, 'Settings')
-  const profile = page.locator('.child-profile-panel')
-  const nameInput = profile.getByLabel('Display name')
-  const sixtyEmoji = '🙂'.repeat(60)
-  const sixtyAs = 'a'.repeat(60)
-
-  await expect(nameInput).toHaveValue('Testleser')
-  await nameInput.fill('')
-  await nameInput.pressSequentially(sixtyEmoji)
-  await expect(nameInput).toHaveValue(sixtyEmoji)
-  await profile.getByRole('button', { name: 'Save name' }).click()
-  await expect(nameInput).toHaveValue(sixtyEmoji)
-
-  await nameInput.fill('')
-  await nameInput.pressSequentially(`  ${sixtyAs}  `)
-  await expect(nameInput).toHaveValue(`  ${sixtyAs}  `)
-  await profile.getByRole('button', { name: 'Save name' }).click()
-  await expect(nameInput).toHaveValue(sixtyAs)
-
-  await nameInput.fill('  Lise  ')
-  await profile.getByRole('button', { name: 'Save name' }).click()
-  await expect(page.getByText('Child name updated.', { exact: true })).toBeVisible()
-  await expect(nameInput).toHaveValue('Lise')
-  await expectNoHorizontalOverflow(page)
-  await expectTouchTargets(page)
-
-  await page.reload()
-  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
-  await expect(page.locator('.child-profile-panel').getByLabel('Display name')).toHaveValue('Lise')
-
-  await page.getByRole('button', { name: 'Sign out' }).click()
-  await page.getByLabel('Barn').check()
-  await page.getByLabel('Passord').fill(CHILD_PASSWORD)
-  await page.getByRole('button', { name: 'Logg inn' }).click()
-  await expect(page.getByRole('heading', { name: /^(Hei|Hi), Lise$/ })).toBeVisible()
-  await expect(page.locator('.child-profile-panel')).toHaveCount(0)
-  await expect(
-    page.getByRole('button', { name: /^(Save name|Lagre navn|Edit title|Endre tittel)$/ }),
-  ).toHaveCount(0)
+  await expect(page.getByRole('radio')).toHaveCount(0)
+  await expect(page.getByLabel(/^(Passord|Password)$/)).toBeVisible()
 })
 
 test('the chart and History stay navigable with many readings', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 900 })
-  await signInAdult(page)
+  await signIn(page)
   const today = await todayFromServer(page)
   const bookId = await page.evaluate(async () => {
     const response = await fetch('/api/books')

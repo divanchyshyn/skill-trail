@@ -1,20 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { ApiError, api } from './api'
-import { AdultWorkspace } from './components/AdultWorkspace'
 import { AppFrame } from './components/AppFrame'
 import { Brand } from './components/Brand'
-import { ChildWorkspace } from './components/ChildWorkspace'
 import { Gate } from './components/Gate'
+import { Workspace } from './components/Workspace'
 import { copyFor } from './i18n'
-import type { Account, Book, Language, Progress } from './types'
+import type { Book, Language, Progress, Session } from './types'
 import { useOsloDate } from './useOsloDate'
 
 export default function App() {
   const [checking, setChecking] = useState(true)
   const [bootError, setBootError] = useState(false)
   const [bootAttempt, setBootAttempt] = useState(0)
-  const [account, setAccount] = useState<Account | null>(null)
+  const [session, setSession] = useState<Session | null>(null)
   const [gateLanguage, setGateLanguage] = useState<Language>('nb')
   const [sessionExpired, setSessionExpired] = useState(false)
   const [progress, setProgress] = useState<Progress | null>(null)
@@ -30,10 +29,8 @@ export default function App() {
   const hasWorkspaceData = useRef(false)
   const todayInOslo = useOsloDate()
 
-  const role = account?.role
-  const uiLanguage: Language = account
-    ? (account.language ?? (account.role === 'child' ? 'nb' : 'en'))
-    : gateLanguage
+  const signedIn = session !== null
+  const uiLanguage: Language = session ? session.language : gateLanguage
   const copy = copyFor(uiLanguage)
 
   useEffect(() => {
@@ -43,13 +40,11 @@ export default function App() {
   useEffect(() => {
     let active = true
     api
-      .me()
-      .then((nextAccount) => {
+      .session()
+      .then((nextSession) => {
         if (!active) return
-        setAccount(nextAccount)
-        if (nextAccount.role === 'child' && nextAccount.language) {
-          setGateLanguage(nextAccount.language)
-        }
+        setSession(nextSession)
+        setGateLanguage(nextSession.language)
         setBootError(false)
         setChecking(false)
       })
@@ -66,7 +61,7 @@ export default function App() {
   }, [bootAttempt])
 
   const expireSession = useCallback(() => {
-    setAccount(null)
+    setSession(null)
     setProgress(null)
     setBooks(null)
     setStopwatchActive(false)
@@ -80,7 +75,7 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    if (!role) return
+    if (!signedIn) return
     let active = true
     Promise.all([api.progress(), api.books()])
       .then(([nextProgress, nextBooks]) => {
@@ -104,7 +99,7 @@ export default function App() {
     return () => {
       active = false
     }
-  }, [role, workspaceAttempt, todayInOslo, expireSession])
+  }, [signedIn, workspaceAttempt, todayInOslo, expireSession])
 
   const refreshWorkspace = useCallback(async () => {
     try {
@@ -122,8 +117,9 @@ export default function App() {
     }
   }, [expireSession])
 
-  const handleAuthenticated = useCallback((nextAccount: Account) => {
-    setAccount(nextAccount)
+  const handleAuthenticated = useCallback((nextSession: Session) => {
+    setSession(nextSession)
+    setGateLanguage(nextSession.language)
     hasWorkspaceData.current = false
     setChecking(false)
     setBootError(false)
@@ -133,14 +129,11 @@ export default function App() {
     setLanguageError(false)
     setLogoutError(false)
     setStopwatchActive(false)
-    if (nextAccount.role === 'child' && nextAccount.language) {
-      setGateLanguage(nextAccount.language)
-    }
     setWorkspaceAttempt((attempt) => attempt + 1)
   }, [])
 
   const handleSignOut = useCallback(async () => {
-    if (stopwatchActive && !window.confirm(copy.adult.stopwatchSignOutConfirm)) {
+    if (stopwatchActive && !window.confirm(copy.workspace.stopwatchSignOutConfirm)) {
       return
     }
     setSigningOut(true)
@@ -155,10 +148,8 @@ export default function App() {
       }
     }
     setSigningOut(false)
-    if (account?.role === 'child' && account.language) {
-      setGateLanguage(account.language)
-    }
-    setAccount(null)
+    setGateLanguage(uiLanguage)
+    setSession(null)
     setProgress(null)
     setBooks(null)
     hasWorkspaceData.current = false
@@ -168,7 +159,7 @@ export default function App() {
     setSessionExpired(false)
     setLogoutError(false)
     setStopwatchActive(false)
-  }, [account, copy, stopwatchActive])
+  }, [copy, stopwatchActive, uiLanguage])
 
   const handleStopwatchActiveChange = useCallback((active: boolean) => {
     setStopwatchActive(active)
@@ -180,10 +171,7 @@ export default function App() {
       setLanguageError(false)
       try {
         const updated = await api.setLanguage(language)
-        setAccount(updated)
-        if (updated.role === 'child') {
-          setGateLanguage(updated.language ?? language)
-        }
+        setSession(updated)
       } catch (error: unknown) {
         if (error instanceof ApiError && error.status === 401) {
           expireSession()
@@ -229,7 +217,7 @@ export default function App() {
     )
   }
 
-  if (!account) {
+  if (!session) {
     return (
       <Gate
         language={gateLanguage}
@@ -244,13 +232,11 @@ export default function App() {
     <AppFrame
       copy={copy}
       language={uiLanguage}
-      canSwitchLanguage
       languagePending={languagePending}
       onLanguageChange={handleLanguageChange}
       onSignOut={handleSignOut}
       signingOut={signingOut}
       logoutError={logoutError}
-      variant={account.role === 'adult' ? 'adult' : 'child'}
     >
       {languageError && (
         <p className="shell-alert" role="alert">
@@ -283,25 +269,16 @@ export default function App() {
               </button>
             </section>
           )}
-          {account.role === 'adult' ? (
-            <AdultWorkspace
-              copy={copy}
-              language={uiLanguage}
-              progress={progress}
-              books={books}
-              today={todayInOslo}
-              onRefresh={refreshWorkspace}
-              onUnauthorized={expireSession}
-              onStopwatchActiveChange={handleStopwatchActiveChange}
-            />
-          ) : (
-            <ChildWorkspace
-              account={account}
-              language={uiLanguage}
-              progress={progress}
-              copy={copy}
-            />
-          )}
+          <Workspace
+            copy={copy}
+            language={uiLanguage}
+            progress={progress}
+            books={books}
+            today={todayInOslo}
+            onRefresh={refreshWorkspace}
+            onUnauthorized={expireSession}
+            onStopwatchActiveChange={handleStopwatchActiveChange}
+          />
         </>
       )}
     </AppFrame>

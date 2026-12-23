@@ -5,30 +5,6 @@ use chrono_tz::Europe::Oslo;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
-#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Role {
-    Adult,
-    Child,
-}
-
-impl Role {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Adult => "adult",
-            Self::Child => "child",
-        }
-    }
-
-    pub fn from_db(value: &str) -> Option<Self> {
-        match value {
-            "adult" => Some(Self::Adult),
-            "child" => Some(Self::Child),
-            _ => None,
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Language {
@@ -50,15 +26,6 @@ impl Language {
             "en" => Some(Self::En),
             _ => None,
         }
-    }
-}
-
-pub fn normalize_display_name(input: &str) -> Option<&str> {
-    let name = input.trim();
-    if name.is_empty() || name.chars().count() > 60 || name.chars().any(char::is_control) {
-        None
-    } else {
-        Some(name)
     }
 }
 
