@@ -14,8 +14,10 @@ on:
           - reviewed-with-snapshot
       snapshot_reference:
         description: >-
-          A non-secret label for the snapshot taken before a reviewed schema change.
-          Never enter credentials or personal data.
+          For a reviewed schema change, paste the Neon snapshot name, for example
+          "main at 2026-12-23 09:05:11 UTC (manual)". Up to 100 characters:
+          letters, digits, spaces and . _ : - ( ) + only. Never enter credentials
+          or personal data.
         type: string
         required: false
         default: ""
@@ -233,8 +235,9 @@ jobs:
             echo "::error::Migrations are pending. Take a Neon snapshot, review compatibility, then dispatch again with reviewed-with-snapshot and a snapshot reference."
             exit 1
           fi
-          if [[ ! "$SNAPSHOT_REFERENCE" =~ ^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$ ]]; then
-            echo "::error::A short, non-secret snapshot reference is required for a schema release."
+          snapshot_pattern='^[A-Za-z0-9][A-Za-z0-9 ._():+-]{0,99}$'
+          if [[ ! "$SNAPSHOT_REFERENCE" =~ $snapshot_pattern ]]; then
+            echo "::error::A non-secret snapshot reference is required for a schema release: paste the Neon snapshot name (letters, digits, spaces and . _ : - ( ) +; up to 100 characters)."
             exit 1
           fi
           {
