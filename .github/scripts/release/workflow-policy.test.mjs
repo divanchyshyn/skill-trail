@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
+const readWorkflow = (path) => readFileSync(path, "utf8").replaceAll("\r\n", "\n");
+
 const workflows = {
-  ci: readFileSync(".github/workflows/ci.yml", "utf8"),
-  release: readFileSync(".github/workflows/release.yml", "utf8"),
-  rollback: readFileSync(".github/workflows/rollback.yml", "utf8"),
+  ci: readWorkflow(".github/workflows/ci.yml"),
+  release: readWorkflow(".github/workflows/release.yml"),
+  rollback: readWorkflow(".github/workflows/rollback.yml"),
 };
 
 test("every workflow action is pinned to a full commit SHA", () => {
@@ -92,4 +94,30 @@ test("rollback evidence distinguishes traffic recovery from database recovery", 
     workflows.release,
     /This traffic rollback did not alter or restore the database; any migrations already applied by this release remain applied\./,
   );
+});
+
+test("snapshot reference accepts a Neon snapshot name and rejects unsafe or oversized values", () => {
+  const validation = workflows.release.match(
+    /snapshot_pattern='([^']+)'\n\s*if \[\[ ! "\$SNAPSHOT_REFERENCE" =~ \$snapshot_pattern \]\]; then/,
+  );
+  assert.ok(validation, "the release workflow must validate the snapshot reference");
+  const pattern = new RegExp(validation[1]);
+
+  for (const reference of [
+    "main at 2026-12-23 09:05:11 UTC (manual)",
+    "main-2026-12-22T21:09:44Z-manual",
+    "a".repeat(100),
+  ]) {
+    assert.equal(pattern.test(reference), true, `should accept ${JSON.stringify(reference)}`);
+  }
+
+  for (const reference of [
+    "",
+    " main",
+    "main` at 2026-12-23",
+    "main\nat 2026-12-23",
+    "a".repeat(101),
+  ]) {
+    assert.equal(pattern.test(reference), false, `should reject ${JSON.stringify(reference)}`);
+  }
 });
