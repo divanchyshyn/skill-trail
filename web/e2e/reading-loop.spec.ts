@@ -5,6 +5,37 @@ import { expect, test, type Page } from '@playwright/test'
 const ADULT_PASSWORD = process.env.E2E_ADULT_PASSWORD ?? 'SkillTrailAdult!2026'
 const CHILD_PASSWORD = process.env.E2E_CHILD_PASSWORD ?? 'SkillTrailChild!2026'
 
+const blueTheme = {
+  canvas: 'rgb(243, 247, 252)',
+  surface: 'rgb(255, 255, 255)',
+  ink: 'rgb(20, 36, 58)',
+  accent: 'rgb(23, 99, 198)',
+  accentStrong: 'rgb(15, 79, 163)',
+  accentSoft: 'rgb(232, 241, 251)',
+  focus: 'rgb(11, 87, 208)',
+} as const
+
+const legacyThemeRgb: string[] = [
+  '31,90,74',
+  '22,69,54',
+  '220,233,223',
+  '143,79,44',
+  '244,223,207',
+  '245,240,229',
+  '255,250,240',
+  '236,228,212',
+  '216,207,188',
+  '32,51,43',
+  '83,100,91',
+  '30,88,70',
+  '226,238,229',
+  '20,108,67',
+  '231,245,237',
+  '126,136,127',
+  '255,253,247',
+  '244,239,228',
+]
+
 test.describe.configure({ mode: 'serial' })
 
 async function signInAdult(page: Page) {
@@ -101,10 +132,62 @@ async function expectTouchTargets(page: Page) {
   expect(tooSmall).toEqual([])
 }
 
+async function expectBlueFoundation(page: Page) {
+  await expect(page.locator('html')).toHaveCSS('background-color', blueTheme.canvas)
+  await expect(page.locator('body')).toHaveCSS('background-color', blueTheme.canvas)
+  await expect(page.locator('body')).toHaveCSS('color', blueTheme.ink)
+  await expect(page.locator('.brand-mark')).toHaveCSS('background-color', blueTheme.accent)
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#f3f7fc')
+}
+
+async function expectNoLegacyTheme(page: Page) {
+  const matches = await page.locator('body, body *').evaluateAll((elements, legacy) => {
+    const banned = new Set(legacy)
+    const properties = [
+      'color',
+      'background-color',
+      'background-image',
+      'border-top-color',
+      'border-right-color',
+      'border-bottom-color',
+      'border-left-color',
+      'box-shadow',
+      'outline-color',
+      'text-decoration-color',
+      'accent-color',
+      'fill',
+      'stroke',
+    ]
+    const found = new Set<string>()
+
+    for (const element of elements) {
+      if (element.getClientRects().length === 0) continue
+      const style = getComputedStyle(element)
+      for (const property of properties) {
+        const value = style.getPropertyValue(property)
+        for (const match of value.matchAll(/rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)/g)) {
+          const rgb = `${match[1]},${match[2]},${match[3]}`
+          if (!banned.has(rgb)) continue
+          const className =
+            typeof element.className === 'string' && element.className
+              ? `.${element.className.trim().replace(/\s+/g, '.')}`
+              : ''
+          found.add(`${element.tagName.toLowerCase()}${className} ${property}: ${match[0]}`)
+        }
+      }
+    }
+
+    return [...found].slice(0, 20)
+  }, legacyThemeRgb)
+
+  expect(matches, 'the removed warm, green and terracotta palette should not return').toEqual([])
+}
+
 test('signed-out access is only a private gate; the adult can add a book', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Hvem vil inn?' })).toBeVisible()
-  await expect(page.locator('body')).not.toHaveClass(/adult-theme/)
+  await expectBlueFoundation(page)
+  await expectNoLegacyTheme(page)
   await expect(page.locator('.stat-card')).toHaveCount(0)
   await expect(page.getByText('Månebok')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /create|sign up|opprett/i })).toHaveCount(0)
@@ -112,18 +195,39 @@ test('signed-out access is only a private gate; the adult can add a book', async
 
   await page.getByRole('button', { name: 'English' }).click()
   await expect(page.getByRole('heading', { name: 'Who is signing in?' })).toBeVisible()
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expectNoLegacyTheme(page)
   await page.getByLabel('Grown-up').check()
+  await expect(page.locator('.role-option:has(input:checked)')).toHaveCSS(
+    'background-color',
+    blueTheme.accentSoft,
+  )
+  await expect(page.getByLabel('Grown-up')).toHaveCSS('accent-color', blueTheme.accent)
+  await expect(page.getByRole('button', { name: 'Sign in' })).toHaveCSS(
+    'background-color',
+    blueTheme.accent,
+  )
+  await expectNoLegacyTheme(page)
   await page.getByLabel('Password').fill(ADULT_PASSWORD)
   await page.getByRole('button', { name: 'Sign in' }).click()
 
   await expect(
     page.getByRole('heading', { level: 1, name: 'Record a reading' }),
   ).toBeVisible()
-  await expect(page.locator('body')).toHaveClass(/adult-theme/)
+  await expectBlueFoundation(page)
+  await expectNoLegacyTheme(page)
   await expect(page.locator('.brand-mark')).toHaveCSS('background-color', 'rgb(23, 99, 198)')
   await expect(page.getByRole('navigation', { name: 'Adult sections' }).getByRole('link')).toHaveCount(5)
   await expect(page.locator('.stat-card')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'English' })).toBeVisible()
+  await openPage(page, 'History')
+  await expect(page.locator('.empty-card')).toBeVisible()
+  await expect(page.locator('.empty-card')).toHaveCSS(
+    'background-color',
+    'rgba(255, 255, 255, 0.55)',
+  )
+  await expectNoLegacyTheme(page)
   await addBook(page, 'Månebok')
   await openPage(page, 'History')
   await page.getByRole('button', { name: 'Add a past reading' }).click()
@@ -356,9 +460,15 @@ test('the child reads shared progress only and the language choice persists', as
   await expect(page.getByText('Månebok')).toHaveCount(0)
 
   await signInChild(page)
-  await expect(page.locator('body')).not.toHaveClass(/adult-theme/)
+  await expectBlueFoundation(page)
   await expect(page.locator('.adult-shell')).toHaveCount(0)
-  await expect(page.locator('.stat-streak')).toHaveCSS('background-color', 'rgb(31, 90, 74)')
+  await expect(page.locator('.stat-streak')).toHaveCSS('background-color', blueTheme.accent)
+  await expect(page.locator('.chart-line')).toHaveCSS('stroke', blueTheme.accent)
+  await expect(page.getByRole('button', { name: 'Norsk', exact: true })).toHaveCSS(
+    'background-color',
+    blueTheme.accent,
+  )
+  await expectNoLegacyTheme(page)
   await expect(stat(page, 'Tid med lesing')).toHaveText('24:05')
   await expect(stat(page, 'Sider lest')).toHaveText('6')
   await expect(stat(page, 'Dager på rad')).toHaveText('3 dager')
@@ -539,6 +649,14 @@ test('the adult can download the export archive and the child cannot export', as
   expect(bytes.length).toBeGreaterThan(100)
   expect(bytes.subarray(0, 2).toString()).toBe('PK')
   await expect(page.getByText('Export download started.', { exact: true })).toBeVisible()
+  await expect(page.locator('.export-panel .form-success')).toHaveCSS(
+    'background-color',
+    blueTheme.accentSoft,
+  )
+  await expect(page.locator('.export-panel .form-success')).toHaveCSS(
+    'color',
+    blueTheme.accentStrong,
+  )
 
   await page.getByRole('button', { name: 'Sign out' }).click()
   await signInChild(page)
@@ -546,6 +664,63 @@ test('the adult can download the export archive and the child cannot export', as
   await expect(
     page.getByRole('button', { name: /^(Download export|Last ned eksport)$/ }),
   ).toHaveCount(0)
+})
+
+test('the blue theme covers the gate, child view and every adult page', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 900 })
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Hvem vil inn?' })).toBeVisible()
+  await expectBlueFoundation(page)
+  await expectNoLegacyTheme(page)
+  await page.keyboard.press('Tab')
+  await expect(page.locator(':focus')).toHaveCSS('outline-color', blueTheme.focus)
+
+  await page.getByLabel('Voksen').check()
+  await expect(page.locator('.role-option:has(input:checked)')).toHaveCSS(
+    'background-color',
+    blueTheme.accentSoft,
+  )
+  await expect(page.getByRole('button', { name: 'Logg inn' })).toHaveCSS(
+    'background-color',
+    blueTheme.accent,
+  )
+  await expectNoLegacyTheme(page)
+  await page.getByLabel('Passord').fill(ADULT_PASSWORD)
+  await page.getByRole('button', { name: 'Logg inn' }).click()
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Record a reading' }),
+  ).toBeVisible()
+
+  for (const destination of ['Record', 'Progress', 'History', 'Books', 'Settings']) {
+    await openPage(page, destination)
+    await expect(page.locator('.adult-page-heading h1:visible')).toBeVisible()
+    await expect(page.locator('.adult-nav-link[aria-current="page"]')).toHaveCSS(
+      'background-color',
+      blueTheme.accentSoft,
+    )
+    await expectBlueFoundation(page)
+    await expectNoLegacyTheme(page)
+  }
+
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await expect(
+    page.getByRole('heading', { name: /^(Hvem vil inn\?|Who is signing in\?)$/ }),
+  ).toBeVisible()
+  await expectBlueFoundation(page)
+  await expectNoLegacyTheme(page)
+
+  await page.locator('input[name="role"][value="child"]').check()
+  await page.locator('#gate-password').fill(CHILD_PASSWORD)
+  await page.locator('.gate-form .button-primary').click()
+  await expect(page.getByRole('heading', { name: /^(Hei|Hi), Testleser$/ })).toBeVisible()
+  await expectBlueFoundation(page)
+  await expect(page.locator('.stat-streak')).toHaveCSS('background-color', blueTheme.accent)
+  await expect(page.locator('.chart-line')).toHaveCSS('stroke', blueTheme.accent)
+  await expect(page.locator('.language-option[aria-pressed="true"]')).toHaveCSS(
+    'background-color',
+    blueTheme.accent,
+  )
+  await expectNoLegacyTheme(page)
 })
 
 test('the adult can change the child display name and the child sees it after signing in', async ({

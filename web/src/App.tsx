@@ -41,22 +41,6 @@ export default function App() {
   }, [uiLanguage])
 
   useEffect(() => {
-    const adult = account?.role === 'adult'
-    document.body.classList.toggle('adult-theme', adult)
-    document.documentElement.classList.toggle('adult-theme', adult)
-    const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-    const previousThemeColor = themeColor?.getAttribute('content') ?? null
-    if (adult && themeColor) themeColor.setAttribute('content', '#f3f7fc')
-    return () => {
-      document.body.classList.remove('adult-theme')
-      document.documentElement.classList.remove('adult-theme')
-      if (themeColor && previousThemeColor !== null) {
-        themeColor.setAttribute('content', previousThemeColor)
-      }
-    }
-  }, [account?.role])
-
-  useEffect(() => {
     let active = true
     api
       .me()

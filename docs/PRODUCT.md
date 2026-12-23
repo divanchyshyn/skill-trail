@@ -120,7 +120,7 @@ Skill Trail should look modern, considered and pleasant to use. It is a tool for
 - The adult workspace has five destinations: **Record**, **Progress**, **History**, **Books** and **Settings**. Record is the default and puts the stopwatch first. The language switch and sign-out remain in the global top bar.
 - The stopwatch continues to count while the adult moves between these destinations, and an unfinished confirmation keeps its draft. It is still discarded on reload or close, as in §3.2. Correcting an existing reading and entering a past reading happen in History; the export and the child's display name live in Settings.
 - Large reading histories stay navigable without changing what the totals mean. The all-time summary always covers all active readings. The chart can be filtered by period (all dates, 30 days, 3 months or 1 year) and shows windows of up to 12 readings; History shows up to 20 readings per page. Both expose their current page, and the chart exposes the same detail as readable text for touch and assistive technology.
-- The adult workspace has a modern light-blue identity: a cool blue-tinted canvas, white cards, navy text and blue primary controls, with restrained shadows and spacing. The sign-in gate and child view keep the earlier warm paper treatment until that part is deliberately redesigned.
+- The whole website has one modern light-blue identity: a cool blue-tinted canvas, white cards, navy text, blue primary controls and blue selected and highlight states, with restrained shadows and spacing. The sign-in gate, child view and adult workspace use the same palette for every screen and state; no role or flow switches to the earlier warm paper or green treatment.
 
 ## 4. Scope and explicit non-goals
 
