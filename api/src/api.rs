@@ -79,8 +79,12 @@ pub fn app(state: AppState, static_dir: Option<PathBuf>) -> Router {
         .with_state(state.clone());
     let router = match static_dir {
         Some(dir) => router
-            .nest_service("/assets", ServeDir::new(dir.join("assets")))
-            .fallback_service(ServeFile::new(dir.join("index.html"))),
+            // The build puts a compressed copy beside each of these files.
+            .nest_service(
+                "/assets",
+                ServeDir::new(dir.join("assets")).precompressed_gzip(),
+            )
+            .fallback_service(ServeDir::new(&dir).fallback(ServeFile::new(dir.join("index.html")))),
         None => router,
     };
     router.layer(middleware::from_fn_with_state(state, request_guard))
@@ -97,8 +101,9 @@ async fn request_guard(State(state): State<AppState>, request: Request, next: Ne
         }
     }
 
-    let is_api = is_api_path(request.uri().path());
+    let path = request.uri().path().to_owned();
     let mut response = next.run(request).await;
+    let cache_control = cache_control(&path, &response);
     let headers = response.headers_mut();
     headers.insert(
         CONTENT_SECURITY_POLICY,
@@ -116,10 +121,28 @@ async fn request_guard(State(state): State<AppState>, request: Request, next: Ne
         "permissions-policy",
         HeaderValue::from_static("camera=(), microphone=(), geolocation=(), payment=()"),
     );
-    if is_api {
-        headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    }
+    headers.insert(CACHE_CONTROL, HeaderValue::from_static(cache_control));
     response
+}
+
+/// How long the browser may keep an answer. The names of built files change with
+/// their contents, so those can stay for good. The page that points to them must
+/// always be the one from the version that is running, also after a rollback.
+fn cache_control(path: &str, response: &Response) -> &'static str {
+    let status = response.status();
+    let found = status.is_success() || status == StatusCode::NOT_MODIFIED;
+    let is_page = response
+        .headers()
+        .get(CONTENT_TYPE)
+        .is_some_and(|value| value.as_bytes().starts_with(b"text/html"));
+    if is_api_path(path) || !found || is_page {
+        "no-store"
+    } else if path.starts_with("/assets/") {
+        "public, max-age=31536000, immutable"
+    } else {
+        // The icons and the manifest keep their names, so ask whether they changed.
+        "no-cache"
+    }
 }
 
 fn is_unsafe_method(method: &Method) -> bool {
