@@ -32,7 +32,6 @@ web/        React + TypeScript + Vite: src/, e2e/ (Playwright)
 docs/       product, workflow, architecture, operations
 .github/    CI, release and rollback workflows
 .githooks/  guards for main
-spikes/     old hosting experiment, due to be deleted
 ```
 
 One Rust service serves both the built frontend and `/api/*`. Production is Cloud Run in Finland with a Neon Postgres database in Frankfurt.
