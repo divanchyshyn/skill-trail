@@ -1,6 +1,6 @@
 # Architecture
 
-How the current code works. The new screens described in [PRODUCT.md](PRODUCT.md) are not built yet.
+How the current code works. [PRODUCT.md](PRODUCT.md) says what is still planned.
 
 ## Shape
 
@@ -16,7 +16,7 @@ How the current code works. The new screens described in [PRODUCT.md](PRODUCT.md
 | `app_access` | One row: the Argon2id password hash and the saved language |
 | `sessions` | SHA-256 hash of each session token and its expiry, 30 days after login |
 | `books` | Title (unique, ignoring case) and an optional finish date |
-| `reading_records` | Book, date, whole pages, active seconds, `updated_at`, `deleted_at` |
+| `reading_records` | Book, date, whole pages, active seconds, `updated_at`, `deleted_at`, and an optional `request_id` |
 
 The database repeats the important rules: valid language, non-empty titles, positive pages and seconds, and an existing book.
 
@@ -41,10 +41,12 @@ JSON fields are camelCase and dates are `YYYY-MM-DD`. Everything except health, 
 | `GET`, `POST /api/books` | List, or add `{title}` |
 | `PATCH /api/books/{id}` | Correct the title |
 | `PUT`, `DELETE /api/books/{id}/finish` | Set `{finishedOn}`, or clear it |
-| `POST /api/readings` | `{bookId, activityDate, pages, activeSeconds}` |
+| `POST /api/readings` | `{bookId, activityDate, pages, activeSeconds}` and an optional `requestId` |
 | `PATCH`, `DELETE /api/readings/{id}` | Correct, or hide |
 | `GET /api/progress` | `{today, summary, readings}` |
 | `GET /api/export` | ZIP file |
+
+A client that may have to send a reading again puts the same `requestId` on every attempt. The first one stores it (201); later ones return the stored reading (200), so a page is never stored twice. The id is a technical key: it is not in any response or in the export.
 
 Errors look like `{error: {code, message}}`: 401 not signed in, 403 wrong origin, 404 not found, 409 duplicate title, 422 invalid input, 429 too many login attempts.
 
@@ -75,7 +77,11 @@ It never contains the password hash, sessions or deleted readings. New kinds of 
 
 ## Frontend
 
-- Five sections use hash addresses: `#/record`, `#/progress`, `#/history`, `#/books` and `#/settings`.
-- `web/src/stopwatch.ts` is a small state machine based on clock time, so a sleeping tab loses nothing. The browser keeps it in local storage (`web/src/device.ts`), so a reload continues it. Signing out removes it.
+- `#/` is the dive and `#/read` the reading screen. The grown-up area has `#/history`, `#/books`, `#/progress` and `#/settings`. The reading screen is open exactly while the clock runs (`web/src/useRoute.ts`), so the phone's back button pauses.
+- `web/src/readingSession.ts` holds the running clock and every finished page the server has not confirmed. Both are one value in local storage (`web/src/device.ts`), so "Side ferdig" keeps the page and restarts the clock in one step, and a reload continues both.
+- `web/src/useRecords.ts` sends waiting pages one at a time and keeps trying. A page leaves the device only after the server has answered with its number. Sending and reading never overlap, so no page counts twice in the depth.
+- Depth is `(pages on the server + waiting pages) × 10`. Each device remembers the depth it showed last; a greater one plays as a descent.
+- Signing out removes what the device remembers about reading. The choice to hide the clock stays.
+- `web/src/dive/` draws the submarine with three.js. `web/src/components/DiveScene.tsx` downloads it after sign-in, only for the dive. It is built in short slices so the page stays responsive; until it is ready, or without WebGL, the last picture or plain water is shown.
 - `web/src/i18n.ts` holds both languages with the same shape. Server messages are never shown directly.
 - `web/src/useOsloDate.ts` refreshes the date at midnight in Oslo and when the page returns to view.

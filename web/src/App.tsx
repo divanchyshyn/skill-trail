@@ -1,14 +1,100 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
 import { ApiError, api } from './api'
-import { STOPWATCH_KEY, forgetStored } from './device'
-import { AppFrame } from './components/AppFrame'
-import { Brand } from './components/Brand'
 import { Gate } from './components/Gate'
+import { PICTURE_KEY, SEEN_DEPTH_KEY } from './components/DiveScene'
 import { Workspace } from './components/Workspace'
-import { copyFor } from './i18n'
-import type { Book, Language, Progress, Session } from './types'
+import { BOOK_CHOICE_KEY } from './currentBook'
+import { forgetStored } from './device'
+import { copyFor, type Copy } from './i18n'
+import { SESSION_KEY } from './readingSession'
+import type { Language, Session } from './types'
 import { useOsloDate } from './useOsloDate'
+import { useRecords } from './useRecords'
+
+/** What this device remembers about the reader. It goes when somebody signs out. */
+const READER_KEYS = [SESSION_KEY, BOOK_CHOICE_KEY, SEEN_DEPTH_KEY, PICTURE_KEY]
+
+function StartScreen({ copy, onRetry }: { copy: Copy; onRetry?: () => void }) {
+  return (
+    <div className="start-screen">
+      {onRetry ? (
+        <>
+          <p role="alert">{copy.common.loadFailed}</p>
+          <button className="second-button" type="button" onClick={onRetry}>
+            {copy.common.retry}
+          </button>
+        </>
+      ) : (
+        <p role="status">{copy.common.loading}</p>
+      )}
+    </div>
+  )
+}
+
+interface SignedInProps {
+  session: Session
+  onSession: (session: Session) => void
+  onExpired: () => void
+  onSignedOut: () => void
+}
+
+function SignedIn({ session, onSession, onExpired, onSignedOut }: SignedInProps) {
+  const copy = copyFor(session.language)
+  const today = useOsloDate()
+  const records = useRecords(today, onExpired)
+  const [languagePending, setLanguagePending] = useState(false)
+  const [languageError, setLanguageError] = useState(false)
+  const [logoutError, setLogoutError] = useState(false)
+
+  async function changeLanguage(language: Language) {
+    setLanguagePending(true)
+    setLanguageError(false)
+    try {
+      onSession(await api.setLanguage(language))
+    } catch (error: unknown) {
+      if (error instanceof ApiError && error.status === 401) onExpired()
+      else setLanguageError(true)
+    } finally {
+      setLanguagePending(false)
+    }
+  }
+
+  async function signOut() {
+    setLogoutError(false)
+    try {
+      await api.logout()
+    } catch (error: unknown) {
+      if (!(error instanceof ApiError && error.status === 401)) {
+        setLogoutError(true)
+        return
+      }
+    }
+    READER_KEYS.forEach(forgetStored)
+    onSignedOut()
+  }
+
+  const { progress, books } = records
+  if (!progress || !books) {
+    return (
+      <StartScreen copy={copy} onRetry={records.loadFailed ? () => void records.sync() : undefined} />
+    )
+  }
+  return (
+    <Workspace
+      copy={copy}
+      language={session.language}
+      today={today}
+      records={{ ...records, progress, books }}
+      languagePending={languagePending}
+      languageError={languageError}
+      onLanguageChange={(language) => void changeLanguage(language)}
+      onSignOut={signOut}
+      logoutError={logoutError}
+      onUnauthorized={onExpired}
+    />
+  )
+}
 
 export default function App() {
   const [checking, setChecking] = useState(true)
@@ -17,205 +103,56 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [gateLanguage, setGateLanguage] = useState<Language>('nb')
   const [sessionExpired, setSessionExpired] = useState(false)
-  const [progress, setProgress] = useState<Progress | null>(null)
-  const [books, setBooks] = useState<Book[] | null>(null)
-  const [workspaceAttempt, setWorkspaceAttempt] = useState(0)
-  const [workspaceError, setWorkspaceError] = useState(false)
-  const [refreshError, setRefreshError] = useState(false)
-  const [languagePending, setLanguagePending] = useState(false)
-  const [languageError, setLanguageError] = useState(false)
-  const [signingOut, setSigningOut] = useState(false)
-  const [logoutError, setLogoutError] = useState(false)
-  const [stopwatchActive, setStopwatchActive] = useState(false)
-  const hasWorkspaceData = useRef(false)
-  const todayInOslo = useOsloDate()
 
-  const signedIn = session !== null
-  const uiLanguage: Language = session ? session.language : gateLanguage
-  const copy = copyFor(uiLanguage)
+  const language = session?.language ?? gateLanguage
 
   useEffect(() => {
-    document.documentElement.lang = uiLanguage
-  }, [uiLanguage])
+    document.documentElement.lang = language
+  }, [language])
+
+  const enter = useCallback((next: Session) => {
+    setSession(next)
+    setGateLanguage(next.language)
+    setSessionExpired(false)
+  }, [])
 
   useEffect(() => {
     let active = true
     api
       .session()
-      .then((nextSession) => {
-        if (!active) return
-        setSession(nextSession)
-        setGateLanguage(nextSession.language)
-        setBootError(false)
-        setChecking(false)
-      })
-      .catch((error: unknown) => {
-        if (!active) return
-        setChecking(false)
-        if (!(error instanceof ApiError && error.status === 401)) {
-          setBootError(true)
-        }
+      .then(
+        (next) => {
+          if (active) enter(next)
+        },
+        (error: unknown) => {
+          if (active && !(error instanceof ApiError && error.status === 401)) setBootError(true)
+        },
+      )
+      .finally(() => {
+        if (active) setChecking(false)
       })
     return () => {
       active = false
     }
-  }, [bootAttempt])
+  }, [bootAttempt, enter])
 
-  const expireSession = useCallback(() => {
+  const expire = useCallback(() => {
     setSession(null)
-    setProgress(null)
-    setBooks(null)
-    setStopwatchActive(false)
-    setWorkspaceError(false)
-    setRefreshError(false)
-    setLanguageError(false)
-    setLogoutError(false)
-    hasWorkspaceData.current = false
     setSessionExpired(true)
-    setChecking(false)
   }, [])
 
-  useEffect(() => {
-    if (!signedIn) return
-    let active = true
-    Promise.all([api.progress(), api.books()])
-      .then(([nextProgress, nextBooks]) => {
-        if (!active) return
-        setProgress(nextProgress)
-        setBooks(nextBooks)
-        hasWorkspaceData.current = true
-        setWorkspaceError(false)
-        setRefreshError(false)
-      })
-      .catch((error: unknown) => {
-        if (!active) return
-        if (error instanceof ApiError && error.status === 401) {
-          expireSession()
-        } else if (hasWorkspaceData.current) {
-          setRefreshError(true)
-        } else {
-          setWorkspaceError(true)
-        }
-      })
-    return () => {
-      active = false
-    }
-  }, [signedIn, workspaceAttempt, todayInOslo, expireSession])
-
-  const refreshWorkspace = useCallback(async () => {
-    try {
-      const [nextProgress, nextBooks] = await Promise.all([api.progress(), api.books()])
-      setProgress(nextProgress)
-      setBooks(nextBooks)
-      hasWorkspaceData.current = true
-      setRefreshError(false)
-    } catch (error: unknown) {
-      if (error instanceof ApiError && error.status === 401) {
-        expireSession()
-      } else {
-        setRefreshError(true)
-      }
-    }
-  }, [expireSession])
-
-  const handleAuthenticated = useCallback((nextSession: Session) => {
-    setSession(nextSession)
-    setGateLanguage(nextSession.language)
-    hasWorkspaceData.current = false
-    setChecking(false)
-    setBootError(false)
-    setSessionExpired(false)
-    setWorkspaceError(false)
-    setRefreshError(false)
-    setLanguageError(false)
-    setLogoutError(false)
-    setStopwatchActive(false)
-    setWorkspaceAttempt((attempt) => attempt + 1)
-  }, [])
-
-  const handleSignOut = useCallback(async () => {
-    if (stopwatchActive && !window.confirm(copy.workspace.stopwatchSignOutConfirm)) {
-      return
-    }
-    setSigningOut(true)
-    setLogoutError(false)
-    try {
-      await api.logout()
-    } catch (error: unknown) {
-      if (!(error instanceof ApiError && error.status === 401)) {
-        setLogoutError(true)
-        setSigningOut(false)
-        return
-      }
-    }
-    setSigningOut(false)
-    forgetStored(STOPWATCH_KEY)
-    setGateLanguage(uiLanguage)
-    setSession(null)
-    setProgress(null)
-    setBooks(null)
-    hasWorkspaceData.current = false
-    setWorkspaceError(false)
-    setRefreshError(false)
-    setLanguageError(false)
-    setSessionExpired(false)
-    setLogoutError(false)
-    setStopwatchActive(false)
-  }, [copy, stopwatchActive, uiLanguage])
-
-  const handleStopwatchActiveChange = useCallback((active: boolean) => {
-    setStopwatchActive(active)
-  }, [])
-
-  const handleLanguageChange = useCallback(
-    async (language: Language) => {
-      setLanguagePending(true)
-      setLanguageError(false)
-      try {
-        const updated = await api.setLanguage(language)
-        setSession(updated)
-      } catch (error: unknown) {
-        if (error instanceof ApiError && error.status === 401) {
-          expireSession()
-        } else {
-          setLanguageError(true)
-        }
-      } finally {
-        setLanguagePending(false)
-      }
-    },
-    [expireSession],
-  )
-
-  function retryBoot() {
-    setChecking(true)
-    setBootError(false)
-    setBootAttempt((attempt) => attempt + 1)
-  }
-
-  function retryWorkspace() {
-    setWorkspaceError(false)
-    setWorkspaceAttempt((attempt) => attempt + 1)
-  }
-
-  if (checking) {
-    return (
-      <div className="boot-screen">
-        <Brand />
-        <p role="status">{copy.common.loading}</p>
-      </div>
-    )
-  }
+  if (checking) return <StartScreen copy={copyFor(language)} />
 
   if (bootError) {
     return (
-      <div className="boot-screen">
-        <Brand />
-        <p role="alert">{copy.common.loadFailed}</p>
-        <button className="button button-primary" type="button" onClick={retryBoot}>
-          {copy.common.retry}
-        </button>
-      </div>
+      <StartScreen
+        copy={copyFor(language)}
+        onRetry={() => {
+          setChecking(true)
+          setBootError(false)
+          setBootAttempt((attempt) => attempt + 1)
+        }}
+      />
     )
   }
 
@@ -224,65 +161,18 @@ export default function App() {
       <Gate
         language={gateLanguage}
         onLanguageChange={setGateLanguage}
-        onAuthenticated={handleAuthenticated}
+        onAuthenticated={enter}
         sessionExpired={sessionExpired}
       />
     )
   }
 
   return (
-    <AppFrame
-      copy={copy}
-      language={uiLanguage}
-      languagePending={languagePending}
-      onLanguageChange={handleLanguageChange}
-      onSignOut={handleSignOut}
-      signingOut={signingOut}
-      logoutError={logoutError}
-    >
-      {languageError && (
-        <p className="shell-alert" role="alert">
-          {copy.common.languageFailed}
-        </p>
-      )}
-
-      {workspaceError ? (
-        <section className="state-card" role="alert">
-          <p>{copy.common.loadFailed}</p>
-          <button className="button button-primary" type="button" onClick={retryWorkspace}>
-            {copy.common.retry}
-          </button>
-        </section>
-      ) : !progress || !books ? (
-        <p className="loading-state" role="status">
-          {copy.common.loading}
-        </p>
-      ) : (
-        <>
-          {refreshError && (
-            <section className="shell-alert" role="alert">
-              <p>{copy.common.loadFailed}</p>
-              <button
-                className="button button-secondary button-small"
-                type="button"
-                onClick={() => void refreshWorkspace()}
-              >
-                {copy.common.retry}
-              </button>
-            </section>
-          )}
-          <Workspace
-            copy={copy}
-            language={uiLanguage}
-            progress={progress}
-            books={books}
-            today={todayInOslo}
-            onRefresh={refreshWorkspace}
-            onUnauthorized={expireSession}
-            onStopwatchActiveChange={handleStopwatchActiveChange}
-          />
-        </>
-      )}
-    </AppFrame>
+    <SignedIn
+      session={session}
+      onSession={enter}
+      onExpired={expire}
+      onSignedOut={() => setSession(null)}
+    />
   )
 }

@@ -1,0 +1,559 @@
+/* The reader's view: the dive, the reading screen, and what comes before them. */
+
+:root:not([data-view='grown-up']) {
+  color-scheme: dark;
+  --night: #050b10;
+  --raised: #0f1c25;
+  --edge: rgb(214 232 242 / 18%);
+  --light: #e9f1f5;
+  --light-soft: #a9bcc8;
+  --lamp: #ffd68a;
+  /* The names the shared parts use, such as the sign-in page. */
+  --canvas: var(--night);
+  --surface: #0b151c;
+  --surface-muted: #14242e;
+  --ink: var(--light);
+  --ink-soft: var(--light-soft);
+  --line: #22343f;
+  --control-line: #5f7785;
+  --accent: #eef5f7;
+  --accent-strong: #ffffff;
+  --accent-soft: #16303d;
+  --selection: #2b5063;
+  --focus: var(--lamp);
+  --error: #ffb4a5;
+  --error-bg: #3a1a15;
+  --serif: inherit;
+  background: var(--night);
+}
+
+:root:not([data-view='grown-up']) body {
+  background: var(--night);
+}
+
+:root:not([data-view='grown-up']) :is(.gate-card, .language-switch) {
+  background: var(--surface);
+}
+
+:root[data-view='reader'],
+:root[data-view='reader'] body {
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--night);
+}
+
+.dive-home,
+.reading-screen,
+.start-screen {
+  position: fixed;
+  inset: 0;
+  color: var(--light);
+  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dive-home h1,
+.dive-home h2,
+.reading-screen h1,
+.reading-screen h2 {
+  color: inherit;
+  font-family: inherit;
+}
+
+.start-screen {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1rem;
+  padding: 1.5rem;
+  background: var(--night);
+  color: var(--light-soft);
+  text-align: center;
+}
+
+/* Buttons */
+
+.main-button,
+.second-button,
+.page-done-button {
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: 1.1rem;
+  font-weight: 650;
+  line-height: 1.2;
+  touch-action: manipulation;
+  transition: transform 120ms ease, background-color 200ms ease, color 200ms ease;
+}
+
+.main-button {
+  min-height: 4.75rem;
+  color: #0a151c;
+  background: #eef5f7;
+  box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 35%);
+  font-size: 1.7rem;
+}
+
+.second-button {
+  min-height: 3.25rem;
+  padding: 0.6rem 1.2rem;
+  border-color: var(--edge);
+  color: var(--light);
+  background: rgb(8 20 28 / 72%);
+  font-size: 1.1rem;
+}
+
+.quiet-button {
+  min-height: 3rem;
+  padding: 0.5rem 0.9rem;
+  border: 0;
+  border-radius: 0.8rem;
+  color: var(--light-soft);
+  background: transparent;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+:is(.main-button, .second-button, .page-done-button):active:not([aria-disabled='true']) {
+  transform: scale(0.985);
+}
+
+:is(.dive-home, .reading-screen, .start-screen) :focus-visible {
+  outline-color: var(--lamp);
+}
+
+/* The dive */
+
+.dive-home {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: max(1.1rem, env(safe-area-inset-top)) max(1.1rem, env(safe-area-inset-right))
+    max(1.25rem, env(safe-area-inset-bottom)) max(1.1rem, env(safe-area-inset-left));
+}
+
+.dive-home-covered {
+  visibility: hidden;
+}
+
+.dive-scene,
+.dive-canvas,
+.dive-picture {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.dive-picture {
+  object-fit: cover;
+}
+
+/* Keeps words and lamps readable in the bright water near the surface. */
+.dive-scene::after {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(rgb(2 14 22 / 48%), transparent 32%),
+    linear-gradient(transparent 58%, rgb(2 12 19 / 62%));
+  content: '';
+  pointer-events: none;
+}
+
+/* Only what can be pressed takes the finger; the rest lets it turn the camera. */
+.dive-top,
+.dive-controls {
+  position: relative;
+  pointer-events: none;
+}
+
+.dive-top button,
+.dive-controls > * {
+  pointer-events: auto;
+}
+
+.dive-top h1 {
+  margin: 0;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.dive-top h1:focus-visible {
+  outline: 0;
+}
+
+.dive-label {
+  display: block;
+  margin-bottom: 0.35rem;
+  color: rgb(233 241 245 / 82%);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.dive-depth {
+  font-size: clamp(3.4rem, 17vw, 5rem);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  text-shadow: 0 0.1rem 1.2rem rgb(0 10 18 / 45%);
+}
+
+.dive-depth abbr {
+  margin-left: -0.3em;
+  font-size: 0.5em;
+  letter-spacing: 0;
+  text-decoration: none;
+}
+
+.grown-up-button {
+  position: absolute;
+  top: -0.4rem;
+  right: -0.4rem;
+  display: grid;
+  width: 3rem;
+  height: 3rem;
+  place-items: center;
+  border: 0;
+  border-radius: 0.8rem;
+  color: rgb(233 241 245 / 78%);
+  background: transparent;
+}
+
+.grown-up-button svg {
+  width: 1.5rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 1.8;
+}
+
+.week-lamps {
+  display: flex;
+  gap: 0.75rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.week-lamp {
+  display: grid;
+  justify-items: center;
+  gap: 0.3rem;
+  color: rgb(233 241 245 / 72%);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.week-lamp::before {
+  width: 0.8rem;
+  height: 0.8rem;
+  border: 1.5px solid rgb(233 241 245 / 55%);
+  border-radius: 50%;
+  background: rgb(5 16 24 / 45%);
+  content: '';
+}
+
+.week-lamp-lit {
+  color: var(--light);
+}
+
+.week-lamp-lit::before {
+  border-color: #fff3d6;
+  background: var(--lamp);
+  box-shadow: 0 0 0.7rem 0.12rem rgb(255 214 138 / 65%);
+}
+
+.week-lamp[aria-current='date'] span {
+  border-bottom: 2px solid currentColor;
+}
+
+.dive-today {
+  margin: 0.8rem 0 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.dive-controls {
+  display: flex;
+  width: 100%;
+  max-width: 27rem;
+  flex-direction: column;
+  align-self: center;
+  gap: 0.7rem;
+}
+
+.book-button {
+  text-shadow: 0 0 0.6rem rgb(0 10 18 / 70%);
+  display: flex;
+  min-height: 3rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0.2rem;
+  border: 0;
+  color: rgb(233 241 245 / 80%);
+  background: transparent;
+  font-size: 1rem;
+  text-align: left;
+}
+
+.book-button-title {
+  overflow: hidden;
+  color: var(--light);
+  font-size: 1.15rem;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.book-button span:last-child {
+  flex: none;
+  text-decoration: underline;
+  text-decoration-color: rgb(233 241 245 / 40%);
+  text-underline-offset: 0.25em;
+}
+
+.reader-card {
+  display: flex;
+  max-height: 70dvh;
+  flex-direction: column;
+  gap: 0.7rem;
+  padding: 1.1rem;
+  border: 1px solid var(--edge);
+  border-radius: 1.3rem;
+  background: rgb(9 21 29 / 92%);
+}
+
+.reader-card h2 {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 650;
+}
+
+.reader-card p,
+.reader-note {
+  margin: 0;
+  color: var(--light-soft);
+}
+
+.reader-note {
+  text-align: center;
+}
+
+.book-picker ul {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.book-option {
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.8rem;
+  color: var(--light);
+  background: transparent;
+  font-size: 1.1rem;
+  text-align: left;
+}
+
+.book-option[aria-pressed='true'] {
+  border-color: var(--light);
+  background: rgb(233 241 245 / 12%);
+}
+
+.reader-card-actions {
+  display: flex;
+  justify-content: space-between;
+}
+
+.waiting-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0.5rem 0.4rem 0.5rem 1rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.9rem;
+  color: var(--light);
+  background: rgb(9 21 29 / 88%);
+  font-size: 0.98rem;
+  line-height: 1.35;
+}
+
+.waiting-notice .quiet-button {
+  flex: none;
+  color: var(--light);
+}
+
+/* Reading */
+
+.reading-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: max(1.25rem, env(safe-area-inset-top)) max(1.1rem, env(safe-area-inset-right))
+    max(0.9rem, env(safe-area-inset-bottom)) max(1.1rem, env(safe-area-inset-left));
+  background: var(--night);
+}
+
+.reading-screen .reading-book {
+  overflow: hidden;
+  max-width: 100%;
+  margin: 0;
+  color: var(--light-soft);
+  font-size: 1.1rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reading-screen .reading-book:focus-visible {
+  outline: 0;
+}
+
+.reading-middle {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  place-content: center;
+  justify-items: center;
+  gap: 1.6rem;
+}
+
+.reading-time {
+  margin: 0;
+  color: #cfdde5;
+  font-size: clamp(5rem, 27vw, 9rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 300;
+  letter-spacing: -0.04em;
+  line-height: 0.9;
+}
+
+.reading-quiet {
+  margin: 0;
+  color: var(--light-soft);
+  font-size: 1.5rem;
+}
+
+.recent-pages {
+  color: var(--light-soft);
+  text-align: center;
+}
+
+.reading-screen .recent-pages h2 {
+  margin: 0 0 0.4rem;
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+
+.recent-pages ol {
+  display: flex;
+  justify-content: center;
+  gap: 1.4rem;
+  margin: 0;
+  padding: 0;
+  font-size: 1.35rem;
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+}
+
+.reading-controls {
+  display: flex;
+  width: 100%;
+  max-width: 34rem;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.page-saved {
+  min-height: 1.6rem;
+  margin: 0;
+  color: var(--light);
+  font-size: 1.1rem;
+  text-align: center;
+}
+
+.page-done-button {
+  min-height: min(32dvh, 15rem);
+  border-color: #2b5063;
+  color: #eaf3f7;
+  background: #17384a;
+  font-size: 2.1rem;
+}
+
+.page-done-button[aria-disabled='true'] {
+  border-color: #1b3341;
+  color: #8fa5b1;
+  background: #0f2430;
+}
+
+.reading-small-buttons {
+  display: flex;
+  justify-content: space-between;
+}
+
+/* A phone on its side: words to the left, buttons to the right. */
+@media (orientation: landscape) and (max-height: 32rem) {
+  .dive-home {
+    flex-direction: row;
+  }
+
+  .dive-controls {
+    max-width: 19rem;
+    align-self: flex-end;
+  }
+
+  .dive-depth {
+    font-size: 3.4rem;
+  }
+
+  .grown-up-button {
+    position: fixed;
+    top: 0.6rem;
+    right: 0.6rem;
+  }
+
+  .reading-screen {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto 1fr;
+    gap: 0 1.5rem;
+  }
+
+  .reading-screen .reading-book {
+    grid-column: 1;
+  }
+
+  .reading-middle {
+    grid-column: 1;
+  }
+
+  .reading-controls {
+    grid-row: 1 / -1;
+    grid-column: 2;
+    align-self: end;
+  }
+
+  .page-done-button {
+    min-height: 40dvh;
+  }
+
+  .reading-time {
+    font-size: min(17vw, 34dvh);
+  }
+}
+
+@media (min-width: 48rem) and (min-height: 32.01rem) {
+  .dive-home {
+    padding: 2rem 2.25rem;
+  }
+
+  .reading-screen {
+    padding: 2rem;
+  }
+}

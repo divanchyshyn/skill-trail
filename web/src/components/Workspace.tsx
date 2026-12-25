@@ -1,59 +1,97 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import { workspacePageFromHash, workspacePageHash, type WorkspacePage } from '../workspacePages'
-import { api } from '../api'
+import { BOOK_CHOICE_KEY, chooseBook, currentBook, restoreChoice } from '../currentBook'
+import { depthOf } from '../depth'
+import { readStored, writeStored } from '../device'
 import type { Copy } from '../i18n'
-import type { ChartRange } from '../readingHistory'
-import type { Book, Language, NewReading, Progress } from '../types'
-import { WorkspaceNav } from './WorkspaceNav'
-import { BooksPage } from './BooksPage'
-import { HistoryPage } from './HistoryPage'
-import { ProgressPage } from './ProgressPage'
-import { SettingsPage } from './SettingsPage'
-import { StopwatchPanel } from './StopwatchPanel'
+import {
+  endReading,
+  finishPage,
+  loadSession,
+  newRequestId,
+  pauseReading,
+  resumeReading,
+  startReading,
+  unsaved,
+} from '../readingSession'
+import { LONGEST_PAGE_MS, elapsedMs, elapsedWholeSeconds } from '../stopwatch'
+import type { Language } from '../types'
+import { osloDate } from '../useOsloDate'
+import type { Records } from '../useRecords'
+import { useRoute } from '../useRoute'
+import { useWakeLock } from '../useWakeLock'
+import { weekOf } from '../week'
+import { isGrownUpPage } from '../workspacePages'
+import { DiveHome } from './DiveHome'
+import { GrownUpArea } from './GrownUpArea'
+import { ReadingScreen } from './ReadingScreen'
+
+export const HIDE_CLOCK_KEY = 'hide-clock'
+
+const RECENT_PAGES = 4
+/** Less than this is an accidental start, not a page somebody was reading. */
+const NOTICEABLE_SECONDS = 20
 
 interface WorkspaceProps {
   copy: Copy
   language: Language
-  progress: Progress
-  books: Book[]
   today: string
-  onRefresh: () => Promise<void>
+  records: Records & { progress: NonNullable<Records['progress']>; books: NonNullable<Records['books']> }
+  languagePending: boolean
+  languageError: boolean
+  onLanguageChange: (language: Language) => void
+  /** Ends the session on the server and forgets what this device keeps. */
+  onSignOut: () => Promise<void>
+  logoutError: boolean
   onUnauthorized: () => void
-  onStopwatchActiveChange: (active: boolean) => void
 }
 
+/** Everything behind the password: the dive, the reading screen and the grown-up area. */
 export function Workspace({
   copy,
   language,
-  progress,
-  books,
   today,
-  onRefresh,
+  records,
+  languagePending,
+  languageError,
+  onLanguageChange,
+  onSignOut,
+  logoutError,
   onUnauthorized,
-  onStopwatchActiveChange,
 }: WorkspaceProps) {
-  const [page, setPage] = useState<WorkspacePage>(() =>
-    workspacePageFromHash(window.location.hash) ?? 'record',
-  )
-  const [historyPage, setHistoryPage] = useState(0)
-  const [chartRange, setChartRange] = useState<ChartRange>('all')
-  const [chartPage, setChartPage] = useState(0)
-  const [historyAddOpen, setHistoryAddOpen] = useState(false)
+  const { progress, books, session, change, sync } = records
+  const { clock, waiting } = session
+  const { readings } = progress
+
+  const pause = useCallback(() => change((current) => pauseReading(current, Date.now())), [change])
+  const [page, navigate] = useRoute(clock.phase === 'running', pause)
+  const [choice, setChoice] = useState(() => restoreChoice(readStored(BOOK_CHOICE_KEY)))
+  const [asking, setAsking] = useState(false)
+  const [hideClock, setHideClock] = useState(() => readStored(HIDE_CLOCK_KEY) === true)
+  const [signingOut, setSigningOut] = useState(false)
   const firstPage = useRef(true)
 
+  useWakeLock(clock.phase === 'running')
+
+  // A clock that was forgotten stops by itself.
   useEffect(() => {
-    const syncFromLocation = () => {
-      const next = workspacePageFromHash(window.location.hash)
-      if (next) setPage(next)
-    }
-    window.addEventListener('hashchange', syncFromLocation)
-    window.addEventListener('popstate', syncFromLocation)
+    if (clock.phase !== 'running') return
+    const timer = window.setTimeout(pause, LONGEST_PAGE_MS - elapsedMs(clock, Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [clock, pause])
+
+  const readerView = !isGrownUpPage(page)
+  useEffect(() => {
+    document.documentElement.dataset.view = readerView ? 'reader' : 'grown-up'
+    // The colour of the phone's own bar around the page.
+    const bar = document.querySelector('meta[name="theme-color"]')
+    const dark = bar?.getAttribute('content') ?? ''
+    if (!readerView) bar?.setAttribute('content', '#f3f7fc')
     return () => {
-      window.removeEventListener('hashchange', syncFromLocation)
-      window.removeEventListener('popstate', syncFromLocation)
+      delete document.documentElement.dataset.view
+      bar?.setAttribute('content', dark)
     }
-  }, [])
+  }, [readerView])
 
   useEffect(() => {
     if (firstPage.current) {
@@ -64,108 +102,154 @@ export function Workspace({
     window.scrollTo(0, 0)
   }, [page])
 
-  function navigate(next: WorkspacePage) {
-    if (next === page) return
-    const hash = workspacePageHash(next)
-    if (window.location.hash !== hash) {
-      window.history.pushState(null, '', hash)
+  const book = currentBook(books, readings, choice)
+  const depth = depthOf(progress.summary.totalPages, waiting)
+  const stuckPages = records.sendFailed ? unsaved(session).length : 0
+
+  const week = useMemo(
+    () => weekOf(today, [...readings, ...waiting].map((item) => item.activityDate), language),
+    [today, readings, waiting, language],
+  )
+  const pagesToday = [...readings, ...waiting]
+    .filter((item) => item.activityDate === today)
+    .reduce((sum, item) => sum + item.pages, 0)
+  const recentPages = useMemo(
+    () =>
+      [
+        ...[...readings]
+          .sort((a, b) => a.activityDate.localeCompare(b.activityDate) || a.id - b.id)
+          .map((item) => ({ key: `r${item.id}`, seconds: item.secondsPerPage })),
+        ...waiting.map((item) => ({ key: item.requestId, seconds: item.activeSeconds / item.pages })),
+      ].slice(-RECENT_PAGES),
+    [readings, waiting],
+  )
+
+  function keepPage(then: typeof endReading = (current) => current) {
+    const now = Date.now()
+    const requestId = newRequestId()
+    change((current) => then(finishPage(current, now, osloDate(new Date(now)), requestId)))
+    void sync()
+  }
+
+  /** Stops the clock, and asks about the page it was on unless it had only just begun. */
+  function finishDay() {
+    const now = Date.now()
+    const seconds = elapsedWholeSeconds(elapsedMs(clock, now))
+    if (seconds < NOTICEABLE_SECONDS) {
+      change(endReading)
+      return
     }
-    setPage(next)
+    change((current) => pauseReading(current, now))
+    setAsking(true)
   }
 
-  async function saveReading(reading: NewReading) {
-    await api.addReading(reading)
-    setHistoryPage(0)
-    setChartPage(0)
-    await onRefresh()
+  function answer(finished: boolean) {
+    setAsking(false)
+    if (finished) keepPage(endReading)
+    else change(endReading)
   }
 
-  function changeRange(next: ChartRange) {
-    setChartRange(next)
-    setChartPage(0)
+  function pickBook(bookId: number) {
+    const next = chooseBook(bookId, readings)
+    writeStored(BOOK_CHOICE_KEY, next)
+    setChoice(next)
   }
+
+  function changeHideClock(next: boolean) {
+    writeStored(HIDE_CLOCK_KEY, next)
+    setHideClock(next)
+  }
+
+  async function signOut() {
+    setSigningOut(true)
+    if (unsaved(session).length > 0) await sync()
+    const now = loadSession()
+    const question =
+      unsaved(now).length > 0
+        ? copy.workspace.signOutUnsaved
+        : now.clock.phase !== 'idle'
+          ? copy.workspace.signOutClock
+          : null
+    if (question === null || window.confirm(question)) await onSignOut()
+    setSigningOut(false)
+  }
+
+  const openSeconds = elapsedWholeSeconds(clock.accumulatedMs)
 
   return (
-    <div className="workspace-layout">
-      <WorkspaceNav page={page} copy={copy} onNavigate={navigate} />
-      <div className="workspace-content">
-        <div hidden={page !== 'record'}>
-          <header className="page-heading workspace-page-heading">
-            <h1 id="workspace-record-title" tabIndex={-1}>
-              {copy.workspace.readingTitle}
-            </h1>
-            <p className="lede">{copy.workspace.recordIntro}</p>
-          </header>
-        </div>
+    <>
+      <DiveHome
+        copy={copy}
+        language={language}
+        active={page === 'dive'}
+        depth={depth}
+        week={week}
+        pagesToday={pagesToday}
+        books={books}
+        book={book}
+        openPage={
+          clock.phase === 'paused'
+            ? {
+                seconds: openSeconds,
+                stoppedByItself: clock.accumulatedMs >= LONGEST_PAGE_MS,
+                asking,
+              }
+            : null
+        }
+        hideClock={hideClock}
+        stuckPages={stuckPages}
+        onRetry={() => void sync()}
+        onStart={() => {
+          if (book) change((current) => startReading(current, book.id, Date.now()))
+        }}
+        onResume={() => change((current) => resumeReading(current, Date.now()))}
+        onFinishDay={finishDay}
+        onAnswer={answer}
+        onChooseBook={pickBook}
+        onAddBook={() => navigate('books')}
+        onGrownUps={() => navigate('history')}
+      />
 
-        <StopwatchPanel
-          compact={page !== 'record'}
+      {page === 'read' && (
+        <ReadingScreen
           copy={copy}
+          language={language}
+          clock={clock}
+          bookTitle={books.find((item) => item.id === session.bookId)?.title ?? ''}
+          pagesRead={session.pagesRead}
+          depth={depth}
+          recentPages={recentPages}
+          hideClock={hideClock}
+          stuckPages={stuckPages}
+          onRetry={() => void sync()}
+          onPageDone={() => keepPage()}
+          onPause={pause}
+          onFinishDay={finishDay}
+        />
+      )}
+
+      {isGrownUpPage(page) && (
+        <GrownUpArea
+          copy={copy}
+          language={language}
+          page={page}
+          onNavigate={navigate}
+          progress={progress}
           books={books}
           today={today}
-          onOpen={() => navigate('record')}
-          onSubmit={saveReading}
+          loadFailed={records.loadFailed}
+          onRefresh={sync}
           onUnauthorized={onUnauthorized}
-          onActiveChange={onStopwatchActiveChange}
+          languagePending={languagePending}
+          languageError={languageError}
+          onLanguageChange={onLanguageChange}
+          hideClock={hideClock}
+          onHideClockChange={changeHideClock}
+          signingOut={signingOut}
+          logoutError={logoutError}
+          onSignOut={() => void signOut()}
         />
-
-        <div className="record-secondary" hidden={page !== 'record'}>
-          <button
-            className="text-button"
-            type="button"
-            onClick={() => {
-              setHistoryAddOpen(true)
-              navigate('history')
-            }}
-          >
-            {copy.workspace.pastReadingLink}
-          </button>
-        </div>
-
-        {page === 'progress' && (
-          <ProgressPage
-            progress={progress}
-            language={language}
-            copy={copy}
-            range={chartRange}
-            page={chartPage}
-            onRangeChange={changeRange}
-            onPageChange={setChartPage}
-          />
-        )}
-
-        {page === 'history' && (
-          <HistoryPage
-            readings={progress.readings}
-            books={books}
-            today={today}
-            copy={copy}
-            language={language}
-            page={historyPage}
-            onPageChange={setHistoryPage}
-            addOpen={historyAddOpen}
-            onAddOpenChange={setHistoryAddOpen}
-            onAddReading={saveReading}
-            onRefresh={onRefresh}
-            onUnauthorized={onUnauthorized}
-          />
-        )}
-
-        {page === 'books' && (
-          <BooksPage
-            copy={copy}
-            language={language}
-            books={books}
-            today={today}
-            onRefresh={onRefresh}
-            onUnauthorized={onUnauthorized}
-          />
-        )}
-
-        {page === 'settings' && (
-          <SettingsPage copy={copy} onUnauthorized={onUnauthorized} />
-        )}
-      </div>
-    </div>
+      )}
+    </>
   )
 }

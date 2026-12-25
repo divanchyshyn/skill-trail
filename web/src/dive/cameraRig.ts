@@ -37,6 +37,14 @@ export function distanceFor(halfWidth: number, aspect: number): number {
 }
 
 const LIMIT = { up: 48, down: -32 }
+/** The camera stays this far under the waves, or it would look at them from above. */
+const UNDER_WAVES = 1.2
+
+/** The steepest angle, in degrees, that keeps the camera below the surface. */
+export function highestAngle(depth: number, distance: number, targetHeight = 0): number {
+  const room = clamp((depth - UNDER_WAVES - targetHeight) / distance, -1, 1)
+  return Math.min(LIMIT.up, MathUtils.radToDeg(Math.asin(room)))
+}
 
 /** Camera on a slow, heavy vehicle. The viewer can swing it around the boat and move it closer. */
 export class CameraRig {
@@ -113,10 +121,11 @@ export class CameraRig {
     const aspect = this.camera.aspect
     const drift = (a: number, b: number): number => (Math.sin(time * a) * 0.6 + Math.sin(time * b + 1.7) * 0.4) * sway
     const azimuth = MathUtils.degToRad(shot.azimuth + this.swing.x + drift(0.11, 0.23) * 3)
-    const elevation = MathUtils.degToRad(clamp(shot.elevation + this.swing.y + drift(0.17, 0.31) * 1.2, LIMIT.down, LIMIT.up))
     const distance = distanceFor(shot.halfWidth, aspect) * this.zoom
-
     this.target.set(0.35, aspect < 1 ? -0.35 : -0.45, 0)
+    const wantedElevation = shot.elevation + this.swing.y + drift(0.17, 0.31) * 1.2
+    const elevation = MathUtils.degToRad(clamp(wantedElevation, LIMIT.down, highestAngle(depth, distance, this.target.y)))
+
     this.camera.position.set(
       this.target.x + Math.cos(elevation) * Math.cos(azimuth) * distance,
       this.target.y + Math.sin(elevation) * distance,

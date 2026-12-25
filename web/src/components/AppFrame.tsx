@@ -2,7 +2,6 @@ import { useRef, type MouseEvent, type ReactNode } from 'react'
 
 import type { Copy } from '../i18n'
 import type { Language } from '../types'
-import { Brand } from './Brand'
 import { LanguageSwitch } from './LanguageSwitch'
 
 interface AppFrameProps {
@@ -10,6 +9,8 @@ interface AppFrameProps {
   language: Language
   languagePending: boolean
   onLanguageChange: (language: Language) => void
+  /** Back to the dive. */
+  onBack: () => void
   onSignOut: () => void
   signingOut: boolean
   logoutError: boolean
@@ -21,6 +22,7 @@ export function AppFrame({
   language,
   languagePending,
   onLanguageChange,
+  onBack,
   onSignOut,
   signingOut,
   logoutError,
@@ -41,7 +43,10 @@ export function AppFrame({
         {copy.common.skipToContent}
       </a>
       <header className="topbar">
-        <Brand />
+        <button className="button button-secondary button-small" type="button" onClick={onBack}>
+          <span aria-hidden="true">←&nbsp;</span>
+          {copy.dive.backToDive}
+        </button>
         <div className="topbar-actions">
           <LanguageSwitch
             language={language}

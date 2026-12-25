@@ -94,8 +94,8 @@ export function ProgressPage({
         <div className="empty-card">
           <p>{copy.progress.noReadings}</p>
           <p>
-            <a className="text-link" href="#/record">
-              {copy.workspace.navRecord}
+            <a className="text-link" href="#/">
+              {copy.dive.backToDive}
             </a>
           </p>
         </div>

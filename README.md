@@ -1,6 +1,6 @@
 # Skill Trail
 
-A private web app for one family that makes everyday reading visible. Each page read in a real book will take a research submarine 10 m deeper into the ocean. Today the app has the working core: a stopwatch, reading records, books, progress and export. The dive is being built next; [docs/PRODUCT.md](docs/PRODUCT.md) has the direction and the current state.
+A private web app for one family that makes everyday reading visible. Each page read in a real book takes a research submarine 10 m deeper into the ocean. [docs/PRODUCT.md](docs/PRODUCT.md) has the direction and the current state.
 
 It is a hobby project, not a product. There is no public sign-up.
 

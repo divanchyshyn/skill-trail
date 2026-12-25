@@ -7,10 +7,17 @@ const EXPORT_URL_LIFETIME_MS = 1000
 
 interface SettingsPageProps {
   copy: Copy
+  hideClock: boolean
+  onHideClockChange: (hide: boolean) => void
   onUnauthorized: () => void
 }
 
-export function SettingsPage({ copy, onUnauthorized }: SettingsPageProps) {
+export function SettingsPage({
+  copy,
+  hideClock,
+  onHideClockChange,
+  onUnauthorized,
+}: SettingsPageProps) {
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState(false)
   const [exportNotice, setExportNotice] = useState(false)
@@ -58,6 +65,22 @@ export function SettingsPage({ copy, onUnauthorized }: SettingsPageProps) {
         </h1>
         <p className="lede">{copy.workspace.settingsIntro}</p>
       </header>
+
+      <section className="panel" aria-labelledby="clock-title">
+        <div className="section-heading">
+          <h2 id="clock-title">{copy.workspace.clockTitle}</h2>
+        </div>
+        <label className="switch-row">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={!hideClock}
+            onChange={(event) => onHideClockChange(!event.target.checked)}
+          />
+          <span>{copy.workspace.showClock}</span>
+        </label>
+        <p className="form-note">{copy.workspace.clockNote}</p>
+      </section>
 
       <section className="panel export-panel" aria-labelledby="export-title">
         <div className="section-heading">
