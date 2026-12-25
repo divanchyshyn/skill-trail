@@ -12,6 +12,7 @@ import { ProgressPage } from './ProgressPage'
 import { SettingsPage } from './SettingsPage'
 import { WaitingNotice } from './WaitingNotice'
 import { WorkspaceNav } from './WorkspaceNav'
+import { HistoryLooks } from '../looks/HistoryLooks'
 
 interface GrownUpAreaProps {
   copy: Copy
@@ -69,6 +70,42 @@ export function GrownUpArea({
   function changeRange(next: ChartRange) {
     setChartRange(next)
     setChartPage(0)
+  }
+
+  const look = new URLSearchParams(window.location.search).get('look')
+  if (page === 'history' && (look === 'a' || look === 'b')) {
+    return (
+      <div className="look-frame">
+        <header className="look-bar">
+          <button type="button" aria-label={copy.dive.backToDive} onClick={() => onNavigate('dive')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M15 5l-7 7 7 7" />
+            </svg>
+          </button>
+          <h1 id="workspace-history-title" tabIndex={-1}>
+            {copy.workspace.navHistory}
+          </h1>
+          <button type="button" className="look-add" onClick={() => onNavigate('notebook')}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            {copy.notebook.title}
+          </button>
+        </header>
+        <main className="look-main">
+          <HistoryLooks
+            look={look}
+            readings={progress.readings}
+            books={books}
+            today={today}
+            copy={copy}
+            language={language}
+            onRefresh={onRefresh}
+          />
+        </main>
+        <WorkspaceNav page={page} copy={copy} onNavigate={onNavigate} />
+      </div>
+    )
   }
 
   return (

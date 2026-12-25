@@ -1,6 +1,6 @@
 /* The reader's view: the dive, the reading screen, and what comes before them. */
 
-:root:not([data-view='grown-up']) {
+:root {
   color-scheme: dark;
   --night: #050b10;
   --raised: #0f1c25;
@@ -27,11 +27,11 @@
   background: var(--night);
 }
 
-:root:not([data-view='grown-up']) body {
+:root body {
   background: var(--night);
 }
 
-:root:not([data-view='grown-up']) :is(.gate-card, .language-switch) {
+:root :is(.gate-card, .language-switch) {
   background: var(--surface);
 }
 

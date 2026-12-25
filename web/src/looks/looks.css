@@ -1,0 +1,66 @@
+/* Throwaway: two directions for the pages behind the small button. */
+:root { background: var(--night); }
+body { background: var(--night) !important; color: var(--light); font-family: system-ui, 'Segoe UI', Roboto, sans-serif; }
+h1, h2, h3 { font-family: inherit; font-weight: 650; color: inherit; }
+.look-frame { min-height: 100dvh; padding-bottom: calc(4.1rem + env(safe-area-inset-bottom)); }
+.look-bar { position: sticky; z-index: 20; top: 0; display: flex; align-items: center; gap: 0.4rem; min-height: 3.75rem; padding: 0.3rem 0.6rem; background: rgb(5 11 16 / 94%); border-bottom: 1px solid var(--edge); }
+.look-bar h1 { flex: 1; margin: 0; font-size: 1.35rem; }
+.look-bar h1:focus { outline: 0; }
+.look-bar button { display: grid; min-width: 3rem; height: 3rem; place-items: center; border: 0; color: var(--light); background: transparent; }
+.look-bar svg { width: 1.6rem; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.look-bar .look-add { display: flex; gap: 0.45rem; align-items: center; padding: 0 0.95rem; height: 2.75rem; border: 1px solid var(--edge); border-radius: 0.8rem; background: var(--raised); font-weight: 600; }
+.look-bar .look-add svg { width: 1.15rem; }
+.look-main { max-width: 40rem; margin: 0 auto; }
+.workspace-nav { position: fixed; z-index: 20; right: 0; bottom: 0; left: 0; padding: 0.3rem 0.25rem calc(0.3rem + env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--edge); border-radius: 0; background: #08121a !important; box-shadow: none; backdrop-filter: none; }
+.workspace-nav-list { display: grid; grid-template-columns: repeat(4, 1fr); max-width: 40rem; margin: 0 auto; }
+.workspace-nav-link { flex-direction: column; justify-content: center; gap: 0.2rem; min-height: 3.4rem; font-size: 0.78rem; font-weight: 600; color: var(--light-soft); padding: 0; }
+.workspace-nav-link[aria-current='page'] { color: var(--light); background: transparent; box-shadow: none; }
+.workspace-nav-link[aria-current='page'] .nav-icon { color: var(--lamp); }
+.workspace-nav-link:hover { background: transparent; color: var(--light); }
+ol, ul { margin: 0; padding: 0; list-style: none; }
+
+/* A */
+.column { position: relative; }
+.column-surface { margin: 0; padding: 1rem 1.1rem 0.4rem; font-weight: 600; font-variant-numeric: tabular-nums; border-top: 2px solid rgb(233 241 245 / 65%); }
+.column-day { padding: 1.1rem 1.1rem 0.4rem; }
+.column-day h2 { margin: 0 0 0.35rem; padding-left: 5.4rem; font-size: 1.1rem; }
+.column-row { position: relative; display: grid; grid-template-columns: 3.4rem 1fr auto; gap: 2rem; align-items: center; width: 100%; min-height: 3.1rem; padding: 0; border: 0; color: inherit; background: transparent; text-align: left; font-variant-numeric: tabular-nums; }
+.column-depth { color: rgb(233 241 245 / 82%); font-size: 0.98rem; text-align: right; }
+.column-row::before { position: absolute; left: 4.4rem; top: 0; bottom: 0; width: 1px; background: rgb(233 241 245 / 38%); content: ''; }
+.column-row::after { position: absolute; left: 4.05rem; top: 50%; width: 0.75rem; height: 1.5px; background: var(--light); content: ''; }
+.column-day h2 { position: relative; padding-block: 0.3rem; }
+.column-day h2::before { position: absolute; left: 4.4rem; top: -1.4rem; bottom: -0.35rem; width: 1px; background: rgb(233 241 245 / 38%); content: ''; }
+.column-book { overflow: hidden; color: rgb(233 241 245 / 88%); font-size: 1.02rem; text-overflow: ellipsis; white-space: nowrap; }
+.column-book small { margin-left: 0.6rem; font-size: 0.92rem; color: rgb(233 241 245 / 78%); }
+.column-time { font-size: 1.35rem; }
+.column-boat { position: relative; height: 15rem; overflow: hidden; }
+.column-boat img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 52%; -webkit-mask-image: linear-gradient(transparent, #000 32%); mask-image: linear-gradient(transparent, #000 32%); }
+
+/* B */
+.days { padding: 0.4rem 1.1rem 1.5rem; }
+.days h2 { display: flex; justify-content: space-between; align-items: baseline; margin: 1.3rem 0 0.2rem; font-size: 1.2rem; }
+.days h2 span { color: var(--light-soft); font-size: 1rem; font-weight: 500; }
+.day { display: grid; grid-template-columns: 2.6rem 1fr; gap: 1rem; padding: 0.85rem 0 0.9rem; border-top: 1px solid var(--edge); }
+.day time { display: grid; justify-items: center; align-content: start; color: var(--light-soft); font-size: 0.92rem; line-height: 1.25; }
+.day time b { color: var(--light); font-size: 1.5rem; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.day p { margin: 0.1rem 0 0.5rem; color: var(--light-soft); font-size: 1rem; }
+.day div + div p { margin-top: 0.8rem; }
+.day ul { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.day button { min-width: 4.1rem; min-height: 2.85rem; padding: 0 0.8rem; border: 1px solid transparent; border-radius: 0.7rem; color: var(--light); background: #132530; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.day button small { margin-left: 0.4rem; color: var(--light-soft); font-size: 0.92rem; }
+
+/* Correcting, in both */
+.sheet { width: 100%; max-width: 27rem; margin: auto auto 0; padding: 1.3rem 1.1rem calc(1.1rem + env(safe-area-inset-bottom)); border: 1px solid var(--edge); border-bottom: 0; border-radius: 1.3rem 1.3rem 0 0; color: var(--light); background: #0d1b24; }
+.sheet::backdrop { background: rgb(2 6 9 / 66%); }
+.sheet h2 { margin: 0; font-size: 1.35rem; }
+.sheet .field label { color: var(--light-soft); font-weight: 600; }
+.sheet .field input, .sheet .field select { min-height: 3.1rem; font-size: 1.1rem; background: var(--night); border-color: var(--control-line); color: var(--light); }
+.sheet .field-pages { grid-column: 2; }
+.sheet .field-date { grid-column: 1; }
+.sheet .form-actions { flex-direction: column; align-items: stretch; margin-top: 0.3rem; }
+.sheet .form-actions .button { min-height: 3.3rem; border-radius: 1rem; font-size: 1.15rem; }
+.sheet .button-primary { color: #0a151c; background: #eef5f7; }
+.sheet .button-secondary { border-color: var(--edge); color: var(--light); }
+.sheet-delete { display: block; margin: 0.3rem auto 0; }
+
+.sheet h2:focus { outline: 0; }

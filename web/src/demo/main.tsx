@@ -18,9 +18,19 @@ const today = Date.now()
 server.language = 'nb'
 server.today = osloDate(new Date(today))
 server.books.push({ id: 2, title: 'Boka om broer', finishedOn: null })
-for (let page = 0; page < pages; page += 1) {
-  const daysAgo = Math.floor((pages - 1 - page) / 2) + 1
-  server.read(1, osloDate(new Date(today - daysAgo * 86_400_000)), 200 + ((page * 37) % 90))
+/** Pages on each day back from yesterday, so that some days have none. */
+const PAGES_A_DAY = [3, 2, 4, 1, 2, 0, 3, 2, 2, 0, 0, 1, 3, 2]
+const madeUp: [bookId: number, daysAgo: number, seconds: number][] = []
+for (let daysAgo = 1; madeUp.length < pages; daysAgo += 1) {
+  for (let left = PAGES_A_DAY[(daysAgo - 1) % PAGES_A_DAY.length]; left > 0; left -= 1) {
+    if (madeUp.length === pages) break
+    const page = madeUp.length
+    const book = page < pages * 0.4 ? 2 : 1
+    madeUp.push([book, daysAgo, Math.round(205 + page * 1.4 + ((page * 53) % 47))])
+  }
+}
+for (const [book, daysAgo, seconds] of madeUp.reverse()) {
+  server.read(book, osloDate(new Date(today - daysAgo * 86_400_000)), seconds)
 }
 window.fetch = server.answer
 
