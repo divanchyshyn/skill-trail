@@ -32,7 +32,8 @@ EXPOSE 5173
 CMD ["pnpm", "dev"]
 
 FROM web-deps AS web-build
-RUN pnpm build
+# The server sends the compressed copies, which makes the first visit much shorter.
+RUN pnpm build && gzip --best --keep dist/assets/*.js dist/assets/*.css
 
 FROM debian:bookworm-slim AS runtime
 ARG REVISION=local

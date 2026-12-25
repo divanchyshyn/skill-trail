@@ -5,7 +5,8 @@ import { call, depth, startWith } from './helpers'
 test('the 3D dive loads after signing in and plays pages from another device', async ({ page }) => {
   const threeDFiles: string[] = []
   page.on('request', (request) => {
-    if (/three|\/dive\/index/.test(request.url())) threeDFiles.push(request.url())
+    // Their names from the development server, and from the built app.
+    if (/three|\/dive\/index|\/assets\/dive-/.test(request.url())) threeDFiles.push(request.url())
   })
   await page.goto('/')
   await expect(page.getByLabel('Passord')).toBeVisible()

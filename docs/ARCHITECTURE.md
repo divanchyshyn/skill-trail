@@ -7,6 +7,8 @@ How the current code works. [PRODUCT.md](PRODUCT.md) says what is still planned.
 - `api/` is one Rust service (Axum, SQLx). It owns login, all writes and every calculation. Migrations are in `api/migrations/`.
 - `web/` is React, TypeScript and Vite, with no router, state library or CSS framework. The browser displays what the server calculates.
 - Locally, `compose.yaml` runs Postgres, the API and the Vite dev server, which forwards `/api`. In production the Rust service serves the built frontend too. Unknown page addresses return `index.html`; unknown API paths return a JSON 404.
+- Files in `/assets/` have names that change with their contents, so browsers keep them for good, and the image holds a compressed copy of each. `index.html` is never kept, so a release or a rollback takes effect at the next opening.
+- `web/public/manifest.webmanifest` and the icons let Android put the app on the home screen and open it without the browser's bars. There is no service worker: the app needs a connection to open, but not to keep a finished page.
 - Settings come from the environment: `DATABASE_URL` and `PUBLIC_ORIGIN` (required), `COOKIE_SECURE` (default true), `BIND_ADDR`, `STATIC_DIR` and `RUST_LOG`.
 
 ## Data
