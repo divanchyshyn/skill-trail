@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import App from './App'
-import { FakeServer } from './test/fakeServer'
+import { stubServer } from './test/stubServer'
 
 vi.mock('./dive', () => import('./test/fakeDive'))
 
@@ -52,7 +52,7 @@ describe('Skill Trail application', () => {
   })
 
   it('opens the dive with only a password', async () => {
-    const server = new FakeServer()
+    const server = stubServer()
     server.signedIn = false
     render(<App />)
     await screen.findByRole('heading', { name: 'Velkommen tilbake' })
@@ -69,7 +69,7 @@ describe('Skill Trail application', () => {
   })
 
   it('switches the one saved app language and offers only a password after signing out', async () => {
-    const server = new FakeServer()
+    const server = stubServer()
     window.history.replaceState(null, '', '#/progress')
     render(<App />)
     expect(await screen.findByRole('heading', { name: 'Reading progress' })).toBeInTheDocument()
@@ -103,7 +103,7 @@ describe('Skill Trail application', () => {
   it('keeps the reading screen when the refresh at midnight fails', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-12-21T22:59:45Z'))
-    const server = new FakeServer()
+    const server = stubServer()
     render(<App />)
     await act(() => vi.advanceTimersByTimeAsync(50))
     fireEvent.click(screen.getByRole('button', { name: 'Start' }))
