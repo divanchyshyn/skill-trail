@@ -378,9 +378,14 @@ test('the stopwatch excludes pause time and saves exactly the confirmed edits', 
   expect(pausedTime).not.toBe('0:00')
   await page.waitForTimeout(1_200)
   await expect(stopwatch.getByLabel('Active time')).toHaveText(pausedTime)
+  await page.reload()
+  await expect(stopwatch.getByLabel('Active time')).toHaveText(pausedTime)
 
   await stopwatch.getByRole('button', { name: 'Resume' }).click()
   await page.waitForTimeout(1_100)
+  await page.reload()
+  await expect(stopwatch.getByRole('button', { name: 'Pause' })).toBeVisible()
+  await expect(stopwatch.getByLabel('Active time')).not.toHaveText(pausedTime)
   await stopwatch.getByRole('button', { name: 'Stop' }).click()
   const confirmation = page.getByRole('article', {
     name: 'Check the reading before saving',
@@ -435,6 +440,7 @@ test('the stopwatch excludes pause time and saves exactly the confirmed edits', 
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
 
   await signIn(page)
+  await expect(stopwatch.getByRole('button', { name: 'Start' })).toBeVisible()
   await openPage(page, 'History')
   await expect(page.locator('.reading-row')).toHaveCount(5)
   await openPage(page, 'Progress')
