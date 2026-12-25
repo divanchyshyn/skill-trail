@@ -8,13 +8,14 @@ It is made for one family. This document is the direction, not a contract: chang
 
 | Part | State |
 | --- | --- |
-| Shared password, two languages, reading records, books, export | Built and live, in the old office-like design |
+| Shared password, two languages, reading records, books, export | Built and live; these pages still have the old design |
 | Deep Dive home and one-button reading | Built and live |
-| Quick notebook entry, home-screen app | Built, not released |
+| Quick notebook entry, home-screen app, login that renews itself | Built, not released |
 | Daily backup | Running |
-| Discoveries | Planned |
+| All older pages in the look of the dive, with a new numbers page | Next |
+| Discoveries | Being built |
 | Workshop | Planned |
-| Book covers, stations and the numbers page | Planned |
+| Book covers and stations | Planned |
 | Writing, maths | Later |
 
 ## The world: Deep Dive ("Dypdykk")
