@@ -3,12 +3,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import App from './App'
 import { TAP_GUARD_MS } from './components/ReadingScreen'
+<<<<<<< HEAD
 import { stubServer } from './test/stubServer'
+=======
+import { FakeServer } from './test/fakeServer'
+>>>>>>> origin/main
 import { fakeDive } from './test/fakeDive'
 
 vi.mock('./dive', () => import('./test/fakeDive'))
 
+<<<<<<< HEAD
 let server: ReturnType<typeof stubServer>
+=======
+let server: FakeServer
+>>>>>>> origin/main
 
 const realTimeout = window.setTimeout
 
@@ -47,7 +55,11 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(new Date('2026-12-21T15:00:00Z'))
   fakeDive.reset()
+<<<<<<< HEAD
   server = stubServer()
+=======
+  server = new FakeServer()
+>>>>>>> origin/main
 })
 
 afterEach(async () => {
