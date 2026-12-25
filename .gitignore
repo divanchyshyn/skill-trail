@@ -18,6 +18,12 @@ release-image/
 !.dev.vars.example
 !.dev.vars.*.example
 
+# Exports and backups hold family data and must never reach this public repository
+skill-trail*.zip
+skill-trail.json
+books.csv
+reading_records.csv
+
 # Editors
 .idea/
 .vscode/

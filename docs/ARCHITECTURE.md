@@ -73,6 +73,8 @@ Corrections overwrite the old values; no history is kept.
 
 It never contains the password hash, sessions or deleted readings. New kinds of data must be added to it, and to the restore below.
 
+`skill-trail backup <folder>` writes the same ZIP file into a folder, named after the time in UTC. It never replaces a file, reads the result back and checks that a restore would accept it. If anything is wrong it ends with an error.
+
 `skill-trail restore <file>` reads an export back, either the ZIP file or the `skill-trail.json` inside it. It is an operator command, not an API route.
 
 - It works only when the password is set and there are no books or readings, not even deleted ones. It never changes the password or signs anyone out.
