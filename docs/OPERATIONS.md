@@ -72,7 +72,7 @@ To undo a migration, restore the Neon snapshot. This has not been practised, so 
 
 An export holds everything the family would miss, but not the password or deleted readings. `skill-trail backup` makes the file and `skill-trail restore` reads it back; [ARCHITECTURE.md](ARCHITECTURE.md#export) describes both. The **Export** button in the app gives the same file, for a copy of your own.
 
-**State on 2026-12-25: set up; the first nightly run is on 26 December.** The timer was started once by hand and saved a file. A real backup was restored into an empty local copy, and a new backup of that copy was identical. Both kinds of failure opened an alert. The steps for restoring the live site have not been practised.
+**State on 2026-12-25: set up; the first nightly run is on 26 December.** The timer was started once by hand and saved a file. A real backup was restored into an empty local copy, and a new backup of that copy was identical. Both kinds of failure were caused on purpose, and both emails arrived. The steps for restoring the live site have not been practised.
 
 ### Check a backup
 
@@ -106,7 +106,7 @@ Only when the user asks, and only into an empty database. **Nobody opens the sit
 
 Every night at 03:00 Cloud Scheduler starts the Cloud Run job `skill-trail-backup`. It writes one file to a private bucket in Finland. Files are never deleted automatically; a deleted file can be brought back for 90 days. An account of its own does this, so the site itself cannot touch the backups. Each release gives the job the new image. The timetable itself is kept in Belgium (`europe-west1`), because Finland does not offer it; it holds no family data.
 
-A run that fails or cannot start sends an email. No email is sent if someone pauses the schedule or the whole project stops. Look now and then whether the newest file is from last night:
+A run that fails or cannot start sends an email. A second email, "Alert recovered", follows after some minutes. It only means that no new failure came in, **not that a backup was saved**: start the job again or check the newest file. No email is sent if someone pauses the schedule or the whole project stops. Look now and then whether the newest file is from last night:
 
 ```powershell
 & $gcloud storage ls -l gs://skill-trail-prod-backups
