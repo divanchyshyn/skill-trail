@@ -3,7 +3,7 @@ mod common;
 use std::{
     fs,
     path::PathBuf,
-    time::{SystemTime, UNIX_EPOCH},
+    sync::atomic::{AtomicU64, Ordering},
 };
 
 use axum::{
@@ -147,15 +147,18 @@ struct StaticFixture {
 
 impl StaticFixture {
     fn new() -> Self {
-        let unique = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
+        // Tests in this file run at the same time in one process, so a clock
+        // reading is not a safe name: two tests could get the same folder, and
+        // the first to finish would delete it under the other.
+        static NEXT_NUMBER: AtomicU64 = AtomicU64::new(0);
+        let number = NEXT_NUMBER.fetch_add(1, Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!(
-            "skill-trail-static-test-{}-{unique}",
+            "skill-trail-static-test-{}-{number}",
             std::process::id()
         ));
-        fs::create_dir_all(dir.join("assets")).unwrap();
+        // `create_dir` fails if the folder exists; `create_dir_all` would share it.
+        fs::create_dir(&dir).expect("the fixture folder must not exist yet");
+        fs::create_dir(dir.join("assets")).unwrap();
         fs::write(
             dir.join("index.html"),
             "<!doctype html><title>Skill Trail</title>index-marker",
