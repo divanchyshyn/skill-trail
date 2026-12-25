@@ -7,6 +7,9 @@ import type {
   Session,
 } from './types'
 
+/** A request that hangs counts as failed, so it can be tried again. */
+const TIMEOUT_MS = 20_000
+
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
@@ -38,6 +41,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers.set('Content-Type', 'application/json')
   }
   const response = await fetch(path, {
+    signal: AbortSignal.timeout(TIMEOUT_MS),
     ...init,
     headers,
     credentials: 'same-origin',
@@ -70,7 +74,8 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ title }),
     }),
-  addReading: (reading: NewReading) =>
+  /** The same `requestId` on every attempt makes it safe to send a reading again. */
+  addReading: (reading: NewReading & { requestId: string }) =>
     request<Reading>('/api/readings', {
       method: 'POST',
       body: JSON.stringify(reading),

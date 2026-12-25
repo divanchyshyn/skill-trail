@@ -1,4 +1,6 @@
-export type StopwatchPhase = 'idle' | 'running' | 'paused' | 'confirming'
+/** Times one page. Based on clock time, so a sleeping or reloaded tab loses nothing. */
+
+export type StopwatchPhase = 'idle' | 'running' | 'paused'
 
 export interface StopwatchState {
   phase: StopwatchPhase
@@ -12,11 +14,13 @@ export const IDLE_STOPWATCH: StopwatchState = {
   startedAt: null,
 }
 
+/** The clock stops here by itself, so a forgotten one neither runs all night nor keeps the screen on. */
+export const LONGEST_PAGE_MS = 60 * 60 * 1000
+
 export function elapsedMs(state: StopwatchState, now: number): number {
-  if (state.phase !== 'running' || state.startedAt === null) {
-    return state.accumulatedMs
-  }
-  return state.accumulatedMs + Math.max(0, now - state.startedAt)
+  const running =
+    state.phase === 'running' && state.startedAt !== null ? Math.max(0, now - state.startedAt) : 0
+  return Math.min(LONGEST_PAGE_MS, state.accumulatedMs + running)
 }
 
 export function startStopwatch(now: number): StopwatchState {
@@ -24,12 +28,8 @@ export function startStopwatch(now: number): StopwatchState {
 }
 
 export function pauseStopwatch(state: StopwatchState, now: number): StopwatchState {
-  if (state.phase !== 'running' || state.startedAt === null) return state
-  return {
-    phase: 'paused',
-    accumulatedMs: elapsedMs(state, now),
-    startedAt: null,
-  }
+  if (state.phase !== 'running') return state
+  return { phase: 'paused', accumulatedMs: elapsedMs(state, now), startedAt: null }
 }
 
 export function resumeStopwatch(state: StopwatchState, now: number): StopwatchState {
@@ -37,27 +37,11 @@ export function resumeStopwatch(state: StopwatchState, now: number): StopwatchSt
   return { ...state, phase: 'running', startedAt: now }
 }
 
-export function stopStopwatch(state: StopwatchState, now: number): StopwatchState {
-  if (state.phase !== 'running' && state.phase !== 'paused') return state
-  return {
-    phase: 'confirming',
-    accumulatedMs: elapsedMs(state, now),
-    startedAt: null,
-  }
-}
-
-export function cancelStopwatch(): StopwatchState {
-  return { ...IDLE_STOPWATCH }
-}
-
 export function elapsedWholeSeconds(ms: number): number {
   return Math.floor(Math.max(0, ms) / 1000)
 }
 
-/**
- * Reads a stopwatch written before a reload. A running one kept its start time,
- * so it simply goes on. Anything that does not make sense starts from nothing.
- */
+/** Reads a stopwatch written before a reload. Anything that does not make sense starts from nothing. */
 export function restoreStopwatch(stored: unknown): StopwatchState {
   if (typeof stored !== 'object' || stored === null) return IDLE_STOPWATCH
   const { phase, accumulatedMs, startedAt } = stored as Record<string, unknown>
@@ -67,8 +51,6 @@ export function restoreStopwatch(stored: unknown): StopwatchState {
   if (phase === 'running' && typeof startedAt === 'number' && Number.isFinite(startedAt)) {
     return { phase, accumulatedMs, startedAt }
   }
-  if (phase === 'paused' || phase === 'confirming') {
-    return { phase, accumulatedMs, startedAt: null }
-  }
+  if (phase === 'paused') return { phase, accumulatedMs, startedAt: null }
   return IDLE_STOPWATCH
 }

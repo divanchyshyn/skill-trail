@@ -1,46 +1,14 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError, api } from './api'
-import { Workspace } from './components/Workspace'
-import { copyFor } from './i18n'
-import type { Book, Language, Progress } from './types'
+import { renderGrownUps } from './test/renderWorkspace'
+import type { Book, Language } from './types'
 
-const emptyProgress: Progress = {
-  today: '2026-12-21',
-  summary: {
-    totalSeconds: 0,
-    totalPages: 0,
-    secondsPerPage: null,
-    currentStreakDays: 0,
-    finishedBooks: 0,
-  },
-  readings: [],
-}
+vi.mock('./dive', () => import('./test/fakeDive'))
 
-function renderWorkspace(
-  language: Language = 'en',
-  books: Book[] = [{ id: 1, title: 'Månebok', finishedOn: null }],
-) {
-  const onRefresh = vi.fn(async () => undefined)
-  const onUnauthorized = vi.fn()
-  const props = {
-    progress: emptyProgress,
-    books,
-    today: '2026-12-21',
-    onRefresh,
-    onUnauthorized,
-    onStopwatchActiveChange: vi.fn(),
-  }
-  const view = render(
-    <Workspace
-      {...props}
-      copy={copyFor(language)}
-      language={language}
-    />,
-  )
-  return { onRefresh, onUnauthorized, view, props }
-}
+const renderWorkspace = (language: Language = 'en', books?: Book[]) =>
+  renderGrownUps({ language, books })
 
 function openPage(name: string) {
   fireEvent.click(screen.getByRole('link', { name }))
@@ -226,7 +194,7 @@ describe('marking books finished', () => {
 describe('language changes with existing feedback', () => {
   it('shows a book-added notice in the newly selected language', async () => {
     vi.spyOn(api, 'addBook').mockResolvedValue({ id: 2, title: 'Nattboken', finishedOn: null })
-    const { view, props } = renderWorkspace()
+    const { changeLanguage } = renderWorkspace()
     openPage('Books')
 
     fireEvent.change(screen.getByLabelText('Book title'), {
@@ -235,9 +203,7 @@ describe('language changes with existing feedback', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add book' }))
     expect(await screen.findByText('Book added.')).toBeInTheDocument()
 
-    view.rerender(
-      <Workspace {...props} copy={copyFor('nb')} language="nb" />,
-    )
+    changeLanguage('nb')
 
     expect(screen.getByText('Boka er lagt til.')).toBeInTheDocument()
     expect(screen.queryByText('Book added.')).not.toBeInTheDocument()

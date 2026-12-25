@@ -2,76 +2,24 @@ import { readFile } from 'node:fs/promises'
 
 import { expect, test, type Page } from '@playwright/test'
 
-const APP_PASSWORD = process.env.E2E_APP_PASSWORD ?? 'SkillTrailApp!2026'
-
-const blueTheme = {
-  canvas: 'rgb(243, 247, 252)',
-  surface: 'rgb(255, 255, 255)',
-  ink: 'rgb(20, 36, 58)',
-  accent: 'rgb(23, 99, 198)',
-  accentStrong: 'rgb(15, 79, 163)',
-  accentSoft: 'rgb(232, 241, 251)',
-  focus: 'rgb(11, 87, 208)',
-} as const
-
-const legacyThemeRgb: string[] = [
-  '31,90,74',
-  '22,69,54',
-  '220,233,223',
-  '143,79,44',
-  '244,223,207',
-  '245,240,229',
-  '255,250,240',
-  '236,228,212',
-  '216,207,188',
-  '32,51,43',
-  '83,100,91',
-  '30,88,70',
-  '226,238,229',
-  '20,108,67',
-  '231,245,237',
-  '126,136,127',
-  '255,253,247',
-  '244,239,228',
-  '11,114,133',
-  '227,244,248',
-  '18,103,142',
-  '138,43,35',
-  '251,233,228',
-  '37,52,42',
-]
+import {
+  APP_PASSWORD,
+  expectNoHorizontalOverflow,
+  expectTouchTargets,
+  openPage,
+  progress,
+  shiftDate,
+  signIn,
+  startWith,
+} from './helpers'
 
 test.describe.configure({ mode: 'serial' })
-
-async function signIn(page: Page) {
-  await page.goto('/')
-  await page.getByLabel('Passord').fill(APP_PASSWORD)
-  await page.getByRole('button', { name: 'Logg inn' }).click()
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Record a reading' }),
-  ).toBeVisible()
-}
-
-async function openPage(page: Page, name: string) {
-  await page.locator('nav.workspace-nav').getByRole('link', { name, exact: true }).click()
-}
 
 function stat(page: Page, label: string) {
   return page.locator('.stat-card').filter({ hasText: label }).locator('.stat-value')
 }
 
-async function todayFromServer(page: Page): Promise<string> {
-  return page.evaluate(async () => {
-    const response = await fetch('/api/progress')
-    const data = (await response.json()) as { today: string }
-    return data.today
-  })
-}
-
-function shiftDate(isoDate: string, days: number): string {
-  const [year, month, day] = isoDate.split('-').map(Number)
-  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10)
-}
+const todayFromServer = async (page: Page) => (await progress(page)).today
 
 async function addBook(page: Page, title: string) {
   await openPage(page, 'Books')
@@ -100,90 +48,10 @@ async function addManualReading(
   await expect(manual.getByText('Reading saved.', { exact: true })).toBeVisible()
 }
 
-async function expectNoHorizontalOverflow(page: Page) {
-  const layout = await page.evaluate(() => ({
-    documentWidth: document.documentElement.scrollWidth,
-    viewportWidth: window.innerWidth,
-  }))
-  expect(layout.documentWidth, 'the page should not scroll sideways').toBeLessThanOrEqual(
-    layout.viewportWidth,
-  )
-}
-
-async function expectTouchTargets(page: Page) {
-  const tooSmall = await page
-    .locator(
-      'button:visible, input:not([type="radio"]):not([type="checkbox"]):visible, select:visible, .workspace-nav-link:visible, .range-option:visible, .chart-data summary:visible',
-    )
-    .evaluateAll((elements) =>
-      elements
-        .map((element) => {
-          const rect = element.getBoundingClientRect()
-          return { height: rect.height, label: element.getAttribute('aria-label') ?? element.id }
-        })
-        .filter(({ height }) => height < 44),
-    )
-  expect(tooSmall).toEqual([])
-}
-
-async function expectBlueFoundation(page: Page) {
-  await expect(page.locator('html')).toHaveCSS('background-color', blueTheme.canvas)
-  await expect(page.locator('body')).toHaveCSS('background-color', blueTheme.canvas)
-  await expect(page.locator('body')).toHaveCSS('color', blueTheme.ink)
-  await expect(page.locator('.brand-mark')).toHaveCSS('background-color', blueTheme.accent)
-  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#f3f7fc')
-}
-
-async function expectNoLegacyTheme(page: Page) {
-  const matches = await page.locator('body, body *').evaluateAll((elements, legacy) => {
-    const banned = new Set(legacy)
-    const properties = [
-      'color',
-      'background-color',
-      'background-image',
-      'border-top-color',
-      'border-right-color',
-      'border-bottom-color',
-      'border-left-color',
-      'box-shadow',
-      'outline-color',
-      'text-decoration-color',
-      'accent-color',
-      'fill',
-      'stroke',
-    ]
-    const found = new Set<string>()
-
-    for (const element of elements) {
-      if (element.getClientRects().length === 0) continue
-      const style = getComputedStyle(element)
-      for (const property of properties) {
-        const value = style.getPropertyValue(property)
-        for (const match of value.matchAll(/rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)/g)) {
-          const rgb = `${match[1]},${match[2]},${match[3]}`
-          if (!banned.has(rgb)) continue
-          const className =
-            typeof element.className === 'string' && element.className
-              ? `.${element.className.trim().replace(/\s+/g, '.')}`
-              : ''
-          found.add(`${element.tagName.toLowerCase()}${className} ${property}: ${match[0]}`)
-        }
-      }
-    }
-
-    return [...found].slice(0, 20)
-  }, legacyThemeRgb)
-
-  expect(matches, 'the removed warm, green and terracotta palette should not return').toEqual([])
-}
-
-test('signed-out access is only a private gate; the user can add a book', async ({ page }) => {
+test('signed-out access is only a private gate', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Velkommen tilbake' })).toBeVisible()
-  await expectBlueFoundation(page)
-  await expectNoLegacyTheme(page)
-  await expect(page.locator('.stat-card')).toHaveCount(0)
-  await expect(page.getByText('Månebok')).toHaveCount(0)
+  await expect(page.locator('.stat-card, .dive-home')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /create|sign up|opprett/i })).toHaveCount(0)
   await expectTouchTargets(page)
 
@@ -191,47 +59,32 @@ test('signed-out access is only a private gate; the user can add a book', async 
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByRole('alert')).toBeVisible()
-  await expectNoLegacyTheme(page)
-  await expect(page.getByRole('radio')).toHaveCount(0)
-  await expect(page.getByText(/Grown-up|Child|Voksen|Barn/)).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Sign in' })).toHaveCSS(
-    'background-color',
-    blueTheme.accent,
-  )
-  await expectNoLegacyTheme(page)
   await page.getByLabel('Password').fill(APP_PASSWORD)
   await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.locator('.dive-home')).toBeVisible()
+  await expect(page.getByRole('navigation')).toHaveCount(0)
+})
 
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Record a reading' }),
-  ).toBeVisible()
-  await expectBlueFoundation(page)
-  await expectNoLegacyTheme(page)
-  await expect(page.locator('.brand-mark')).toHaveCSS('background-color', 'rgb(23, 99, 198)')
-  await expect(page.getByRole('navigation', { name: 'Sections' }).getByRole('link')).toHaveCount(5)
-  await expect(page.locator('.stat-card')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'English' })).toBeVisible()
+test('the grown-up area is one small button away and has its own colours', async ({ page }) => {
+  await startWith(page, 'Månebok')
+  const bar = page.locator('meta[name="theme-color"]')
+  await expect(bar).toHaveAttribute('content', '#050b10')
   await openPage(page, 'History')
+  await expect(page.getByRole('navigation', { name: 'Sections' }).getByRole('link')).toHaveCount(4)
   await expect(page.locator('.empty-card')).toBeVisible()
-  await expect(page.locator('.empty-card')).toHaveCSS(
-    'background-color',
-    'rgba(255, 255, 255, 0.55)',
-  )
-  await expectNoLegacyTheme(page)
-  await addBook(page, 'Månebok')
-  await openPage(page, 'History')
-  await page.getByRole('button', { name: 'Add a past reading' }).click()
-  await expect(
-    page.getByRole('article', { name: 'Enter a past reading' }).getByLabel('Book'),
-  ).toContainText('Månebok')
+  await expect(bar).toHaveAttribute('content', '#f3f7fc')
+  await page.getByRole('button', { name: /To the dive/ }).click()
+  await expect(page.getByRole('heading', { level: 1, name: /Depth/ })).toBeFocused()
+  await expect(bar).toHaveAttribute('content', '#050b10')
 })
 
 test('the user language choice changes the whole workspace and persists', async ({ page }) => {
   await signIn(page)
+  await openPage(page, 'History')
   await page.getByRole('button', { name: 'Norsk', exact: true }).click()
-
-  await expect(page.getByRole('heading', { level: 1, name: 'Registrer en lesing' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Reading log' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1, name: 'Lesingshistorikk' })).toBeVisible()
+  await page.getByRole('button', { name: /Til dykket/ }).click()
+  await expect(page.getByRole('heading', { level: 1, name: /Dybde/ })).toBeVisible()
   await openPage(page, 'Bøker')
   await expect(page.getByRole('heading', { level: 1, name: 'Bøker' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Legg til bok' })).toBeVisible()
@@ -329,124 +182,6 @@ test('a streak counts each day once and historical entries can extend it', async
   await expect(stat(page, 'Time per page')).toHaveText('4:00')
 })
 
-test('the stopwatch excludes pause time and saves exactly the confirmed edits', async ({
-  page,
-}) => {
-  await signIn(page)
-  const today = await todayFromServer(page)
-  await addBook(page, 'Nattboken')
-  await openPage(page, 'Record')
-  const stopwatch = page.getByRole('article', { name: 'Use the stopwatch' })
-
-  await stopwatch.getByRole('button', { name: 'Start' }).click()
-  await page.waitForTimeout(500)
-  await openPage(page, 'Progress')
-  await expect(page.getByText('Stopwatch running')).toBeVisible()
-  await page.waitForTimeout(500)
-  await page.getByRole('link', { name: 'Return to stopwatch' }).click()
-  await expect(stopwatch.getByRole('button', { name: 'Stop' })).toBeVisible()
-  const dialogPromise = page.waitForEvent('dialog').then(async (dialog) => {
-    const type = dialog.type()
-    const message = dialog.message()
-    await dialog.dismiss()
-    return { type, message }
-  })
-  await page.getByRole('button', { name: 'Sign out' }).click()
-  const dialog = await dialogPromise
-  expect(dialog.type).toBe('confirm')
-  expect(dialog.message).toContain('stopwatch')
-  await expect(page.getByRole('heading', { level: 1, name: 'Record a reading' })).toBeVisible()
-  await expect(stopwatch.getByRole('button', { name: 'Stop' })).toBeVisible()
-  await page.waitForTimeout(600)
-  await stopwatch.getByRole('button', { name: 'Stop' }).click()
-  await expect(
-    page.getByRole('heading', { name: 'Check the reading before saving' }),
-  ).toBeVisible()
-  await page.getByRole('button', { name: 'Cancel' }).click()
-  await expect(page.getByRole('heading', { name: 'Use the stopwatch' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Use the stopwatch' })).toBeFocused()
-  await openPage(page, 'Progress')
-  await expect(stat(page, 'Time spent reading')).toHaveText('20:00')
-  await openPage(page, 'History')
-  await expect(page.locator('.reading-row')).toHaveCount(4)
-  await openPage(page, 'Record')
-
-  await stopwatch.getByRole('button', { name: 'Start' }).click()
-  await page.waitForTimeout(1_100)
-  await stopwatch.getByRole('button', { name: 'Pause' }).click()
-  const pausedTime = await stopwatch.getByLabel('Active time').innerText()
-  expect(pausedTime).not.toBe('0:00')
-  await page.waitForTimeout(1_200)
-  await expect(stopwatch.getByLabel('Active time')).toHaveText(pausedTime)
-  await page.reload()
-  await expect(stopwatch.getByLabel('Active time')).toHaveText(pausedTime)
-
-  await stopwatch.getByRole('button', { name: 'Resume' }).click()
-  await page.waitForTimeout(1_100)
-  await page.reload()
-  await expect(stopwatch.getByRole('button', { name: 'Pause' })).toBeVisible()
-  await expect(stopwatch.getByLabel('Active time')).not.toHaveText(pausedTime)
-  await stopwatch.getByRole('button', { name: 'Stop' }).click()
-  const confirmation = page.getByRole('article', {
-    name: 'Check the reading before saving',
-  })
-  await expect(confirmation).toBeVisible()
-  await expect(
-    page.getByRole('heading', { name: 'Check the reading before saving' }),
-  ).toBeFocused()
-  const prefilledMinutes = Number(await confirmation.getByLabel('Minutes').inputValue())
-  const prefilledSeconds = Number(await confirmation.getByLabel('Seconds').inputValue())
-  expect(prefilledMinutes * 60 + prefilledSeconds).toBeGreaterThan(0)
-  await confirmation.getByLabel('Minutes').fill('4')
-  await confirmation.getByLabel('Seconds').fill('5')
-  await confirmation.getByLabel('Whole pages').fill('1')
-  await confirmation.getByLabel('Book').selectOption({ label: 'Nattboken' })
-  await confirmation.getByLabel('Date').fill(shiftDate(today, -1))
-  await confirmation.getByRole('button', { name: 'Confirm reading' }).click()
-
-  await expect(page.getByText('Reading saved.', { exact: true })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Use the stopwatch' })).toBeFocused()
-  await openPage(page, 'Progress')
-  await expect(stat(page, 'Time spent reading')).toHaveText('24:05')
-  await expect(stat(page, 'Pages read')).toHaveText('6')
-  await expect(stat(page, 'Time per page')).toHaveText('4:01')
-  await openPage(page, 'History')
-  await expect(page.locator('.reading-row')).toHaveCount(5)
-  const stopwatchReading = page.locator('.reading-row').filter({ hasText: '4:05 per page' })
-  await expect(stopwatchReading).toHaveCount(1)
-  await expect(stopwatchReading).toContainText('Nattboken')
-  await expect(stopwatchReading.locator('time')).toHaveAttribute(
-    'datetime',
-    shiftDate(today, -1),
-  )
-
-  await page.reload()
-  await expect(page.getByRole('heading', { level: 1, name: 'Reading history' })).toBeVisible()
-  await expect(page.locator('.reading-row')).toHaveCount(5)
-  await openPage(page, 'Progress')
-  await expect(stat(page, 'Time spent reading')).toHaveText('24:05')
-  await expect(stat(page, 'Pages read')).toHaveText('6')
-
-  await openPage(page, 'Record')
-  await stopwatch.getByRole('button', { name: 'Start' }).click()
-  await page.waitForTimeout(300)
-  const acceptedDialog = page.waitForEvent('dialog').then(async (dialog) => {
-    const type = dialog.type()
-    await dialog.accept()
-    return type
-  })
-  await page.getByRole('button', { name: 'Sign out' }).click()
-  expect(await acceptedDialog).toBe('confirm')
-  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
-
-  await signIn(page)
-  await expect(stopwatch.getByRole('button', { name: 'Start' })).toBeVisible()
-  await openPage(page, 'History')
-  await expect(page.locator('.reading-row')).toHaveCount(5)
-  await openPage(page, 'Progress')
-  await expect(stat(page, 'Time spent reading')).toHaveText('24:05')
-})
-
 test('the complete path works at phone, tablet and desktop widths', async ({ page }) => {
   for (const width of [360, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 })
@@ -454,8 +189,6 @@ test('the complete path works at phone, tablet and desktop widths', async ({ pag
     await expect(page.getByRole('heading', { name: 'Velkommen tilbake' })).toBeVisible()
     await expectNoHorizontalOverflow(page)
     await signIn(page)
-    await expectNoHorizontalOverflow(page)
-
     const today = await todayFromServer(page)
     const title = `Bred bok ${width}`
     await addBook(page, title)
@@ -537,7 +270,6 @@ test('the user can correct a book and reading, then delete the reading', async (
   await expect(page.locator('.reading-row').filter({ hasText: correctedTitle })).toHaveCount(0)
   await page.reload()
   await expect(page.locator('.reading-row').filter({ hasText: correctedTitle })).toHaveCount(0)
-
 })
 
 test('the user can download the export archive', async ({ page }) => {
@@ -545,8 +277,6 @@ test('the user can download the export archive', async ({ page }) => {
   await signIn(page)
   await openPage(page, 'Settings')
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Child profile' })).toHaveCount(0)
-  await expect(page.getByLabel('Display name')).toHaveCount(0)
   await expectNoHorizontalOverflow(page)
   await expectTouchTargets(page)
 
@@ -561,59 +291,9 @@ test('the user can download the export archive', async ({ page }) => {
   expect(bytes.length).toBeGreaterThan(100)
   expect(bytes.subarray(0, 2).toString()).toBe('PK')
   await expect(page.getByText('Export download started.', { exact: true })).toBeVisible()
-  await expect(page.locator('.export-panel .form-success')).toHaveCSS(
-    'background-color',
-    blueTheme.accentSoft,
-  )
-  await expect(page.locator('.export-panel .form-success')).toHaveCSS(
-    'color',
-    blueTheme.accentStrong,
-  )
 
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
-})
-
-test('the blue theme covers the gate and every workspace page', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 900 })
-  await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Velkommen tilbake' })).toBeVisible()
-  await expectBlueFoundation(page)
-  await expectNoLegacyTheme(page)
-  await page.keyboard.press('Tab')
-  await expect(page.locator(':focus')).toHaveCSS('outline-color', blueTheme.focus)
-
-  await expect(page.getByRole('radio')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Logg inn' })).toHaveCSS(
-    'background-color',
-    blueTheme.accent,
-  )
-  await expectNoLegacyTheme(page)
-  await page.getByLabel('Passord').fill(APP_PASSWORD)
-  await page.getByRole('button', { name: 'Logg inn' }).click()
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Record a reading' }),
-  ).toBeVisible()
-
-  for (const destination of ['Record', 'Progress', 'History', 'Books', 'Settings']) {
-    await openPage(page, destination)
-    await expect(page.locator('.workspace-page-heading h1:visible')).toBeVisible()
-    await expect(page.locator('.workspace-nav-link[aria-current="page"]')).toHaveCSS(
-      'background-color',
-      blueTheme.accentSoft,
-    )
-    await expectBlueFoundation(page)
-    await expectNoLegacyTheme(page)
-  }
-
-  await page.getByRole('button', { name: 'Sign out' }).click()
-  await expect(
-    page.getByRole('heading', { name: /^(Velkommen tilbake|Welcome back)$/ }),
-  ).toBeVisible()
-  await expectBlueFoundation(page)
-  await expectNoLegacyTheme(page)
-  await expect(page.getByRole('radio')).toHaveCount(0)
-  await expect(page.getByLabel(/^(Passord|Password)$/)).toBeVisible()
 })
 
 test('the chart and History stay navigable with many readings', async ({ page }) => {
@@ -648,7 +328,7 @@ test('the chart and History stay navigable with many readings', async ({ page })
   await expect(progressHeading).toBeVisible()
   await page.locator('.skip-link').focus()
   await page.keyboard.press('Enter')
-  await expect(page.locator('main')).toBeFocused()
+  await expect(page.locator('main#main')).toBeFocused()
   await expect(progressHeading).toBeVisible()
   await expect(page).toHaveURL(/#\/progress$/)
   await expect(page.locator('.chart-point')).toHaveCount(12)

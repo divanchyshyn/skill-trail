@@ -2,14 +2,13 @@ import { describe, expect, it } from 'vitest'
 
 import {
   IDLE_STOPWATCH,
-  cancelStopwatch,
+  LONGEST_PAGE_MS,
   elapsedMs,
   elapsedWholeSeconds,
   pauseStopwatch,
   restoreStopwatch,
   resumeStopwatch,
   startStopwatch,
-  stopStopwatch,
 } from './stopwatch'
 
 describe('stopwatch state', () => {
@@ -23,22 +22,17 @@ describe('stopwatch state', () => {
 
     const resumed = resumeStopwatch(paused, 20_000)
     expect(elapsedMs(resumed, 22_500)).toBe(5_500)
-
-    const stopped = stopStopwatch(resumed, 22_500)
-    expect(stopped.phase).toBe('confirming')
-    expect(stopped.accumulatedMs).toBe(5_500)
-    expect(elapsedMs(stopped, 99_000)).toBe(5_500)
   })
 
-  it('can stop while paused without adding the paused time', () => {
-    const paused = pauseStopwatch(startStopwatch(0), 2_000)
-    expect(stopStopwatch(paused, 30_000).accumulatedMs).toBe(2_000)
-  })
-
-  it('discards an unfinished timer on cancel', () => {
-    expect(cancelStopwatch()).toEqual(IDLE_STOPWATCH)
+  it('counts whole seconds that have passed', () => {
     expect(elapsedWholeSeconds(1_999)).toBe(1)
     expect(elapsedWholeSeconds(2_000)).toBe(2)
+  })
+
+  it('counts no further than an hour', () => {
+    const started = startStopwatch(0)
+    expect(elapsedMs(started, LONGEST_PAGE_MS + 5_000)).toBe(LONGEST_PAGE_MS)
+    expect(pauseStopwatch(started, 9 * LONGEST_PAGE_MS).accumulatedMs).toBe(LONGEST_PAGE_MS)
   })
 
   it('continues from its start time after being stored and read back', () => {
@@ -48,7 +42,6 @@ describe('stopwatch state', () => {
 
     const paused = pauseStopwatch(restored, 12_000)
     expect(elapsedMs(restoreStopwatch(JSON.parse(JSON.stringify(paused))), 99_000)).toBe(5_000)
-    expect(restoreStopwatch(stopStopwatch(paused, 99_000)).phase).toBe('confirming')
   })
 
   it('starts from nothing when the stored stopwatch makes no sense', () => {

@@ -4,8 +4,6 @@
  */
 const PREFIX = 'skill-trail.'
 
-export const STOPWATCH_KEY = 'stopwatch'
-
 /** Used when the browser refuses storage, so the app still works until the page closes. */
 const memory = new Map<string, string>()
 

@@ -249,15 +249,6 @@ a {
   background: var(--accent-soft);
 }
 
-.button-stop {
-  color: var(--surface);
-  background: var(--error);
-}
-
-.button-stop:hover:not(:disabled) {
-  background: #8f1d14;
-}
-
 .button-wide {
   width: 100%;
 }
@@ -536,13 +527,6 @@ a {
   color: rgba(255, 255, 255, 0.84);
 }
 
-.progress-detail {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
-  margin-top: 1rem;
-}
-
 .chart-card {
   min-width: 0;
 }
@@ -809,12 +793,6 @@ a {
   gap: 0.75rem;
 }
 
-.entry-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
-}
-
 .export-panel {
   margin-top: 2.75rem;
 }
@@ -828,81 +806,6 @@ a {
   margin-top: 0.8rem;
 }
 
-.stopwatch-clock {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-  margin: 1.2rem 0;
-  padding: 0.9rem 0;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-}
-
-.stopwatch-label {
-  color: var(--ink-soft);
-  font-size: 0.76rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.stopwatch-time {
-  color: var(--ink);
-  font-family: var(--serif);
-  font-size: clamp(2.4rem, 10vw, 4.2rem);
-  font-variant-numeric: tabular-nums;
-  font-weight: 500;
-  line-height: 0.9;
-  letter-spacing: -0.045em;
-}
-
-.stopwatch-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.65rem;
-  margin-bottom: 0.9rem;
-}
-
-.entry-card .form-note + .form-note {
-  margin-top: 0.75rem;
-}
-
-.loading-state,
-.state-card {
-  margin: 3rem auto;
-  color: var(--ink-soft);
-  text-align: center;
-}
-
-.state-card {
-  max-width: 34rem;
-  padding: 2rem;
-  border: 1px solid var(--line);
-  border-radius: 1.5rem;
-  background: var(--surface);
-}
-
-.state-card p {
-  margin-bottom: 1.25rem;
-}
-
-.boot-screen {
-  display: flex;
-  min-height: 100vh;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
-  gap: 1.25rem;
-  padding: 2rem;
-  text-align: center;
-}
-
-.boot-screen p {
-  margin: 0;
-  color: var(--ink-soft);
-}
-
 @media (min-width: 48rem) {
   .stats-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -912,20 +815,6 @@ a {
 @media (min-width: 64rem) {
   .stats-grid {
     grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 68rem) {
-  .progress-detail {
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-    align-items: start;
-  }
-}
-
-@media (min-width: 62rem) {
-  .entry-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
   }
 }
 
@@ -1027,10 +916,6 @@ a {
   flex: none;
 }
 
-.record-secondary {
-  margin-top: 1rem;
-}
-
 .section-actions {
   display: flex;
   margin-bottom: 1rem;
@@ -1052,37 +937,6 @@ a {
 .history-list-card,
 .progress-chart-card {
   margin-top: 1rem;
-}
-
-.stopwatch-dock {
-  position: sticky;
-  z-index: 5;
-  top: 0.5rem;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.45rem 0.9rem;
-  margin-bottom: 1rem;
-  padding: 0.65rem 0.85rem;
-  border: 1px solid var(--accent);
-  border-radius: 1rem;
-  background: var(--accent-soft);
-  box-shadow: 0 8px 24px rgba(20, 43, 74, 0.07);
-}
-
-.stopwatch-dock-label {
-  font-weight: 700;
-}
-
-.stopwatch-dock-time {
-  font-family: var(--serif);
-  font-size: 1.35rem;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-}
-
-.stopwatch-dock .button {
-  margin-left: auto;
 }
 
 .chart-toolbar {
@@ -1212,7 +1066,7 @@ a {
 
   .workspace-nav-list {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 0.1rem;
   }
 
@@ -1247,4 +1101,18 @@ a {
   .workspace-nav-list {
     flex-direction: column;
   }
+}
+
+.switch-row {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.75rem;
+  font-weight: 650;
+}
+
+.switch-row input {
+  width: 1.4rem;
+  height: 1.4rem;
+  accent-color: var(--accent);
 }
