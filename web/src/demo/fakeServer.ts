@@ -1,5 +1,3 @@
-import { vi } from 'vitest'
-
 import type { Book, Language, NewReading, Progress, Reading } from '../types'
 
 function json(body: unknown, status = 200): Response {
@@ -13,7 +11,10 @@ const failure = (status: number, code: string) => json({ error: { code, message:
 
 type StoredReading = NewReading & { id: number; requestId?: string }
 
-/** A small stand-in for the API. It stores a repeated request id once, like the real one. */
+/**
+ * A small stand-in for the API, for the tests and the demo page. It keeps its
+ * records in memory and stores a repeated request id once, like the real one.
+ */
 export class FakeServer {
   signedIn = true
   language: Language = 'en'
@@ -22,10 +23,6 @@ export class FakeServer {
   today = '2026-12-21'
   /** `offline` fails before the server is reached, `lost-answer` after it has done its work. */
   trouble: 'offline' | 'lost-answer' | 'refuses-readings' | null = null
-
-  constructor() {
-    vi.stubGlobal('fetch', vi.fn(this.answer))
-  }
 
   read(bookId: number, activityDate: string, activeSeconds = 240, pages = 1): void {
     this.store({ bookId, activityDate, pages, activeSeconds })
@@ -36,7 +33,7 @@ export class FakeServer {
       (item) => reading.requestId !== undefined && item.requestId === reading.requestId,
     )
     if (earlier) return earlier
-    const stored = { ...reading, id: this.readings.length + 1 }
+    const stored = { ...reading, id: (this.readings.at(-1)?.id ?? 0) + 1 }
     this.readings.push(stored)
     return stored
   }
@@ -70,7 +67,8 @@ export class FakeServer {
     }
   }
 
-  private answer = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+  /** Takes the place of `fetch`. */
+  answer = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     if (this.trouble === 'offline') throw new TypeError('Failed to fetch')
     const call = `${init?.method ?? 'GET'} ${String(input)}`
     const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
@@ -99,8 +97,31 @@ export class FakeServer {
         if (this.trouble === 'lost-answer') throw new TypeError('Failed to fetch')
         return json(this.view(stored), 201)
       }
-      default:
-        throw new Error(`Unexpected request ${call}`)
+      case 'POST /api/books': {
+        const book = { id: this.books.length + 1, title: String(body.title), finishedOn: null }
+        this.books.push(book)
+        return json(book, 201)
+      }
     }
+    return this.change(init?.method ?? 'GET', String(input).split('/').slice(2), body)
+  }
+
+  /** Requests about one book or reading: /api/readings/{id} and /api/books/{id}(/finish). */
+  private change(method: string, [kind, id]: string[], body: Record<string, unknown>): Response {
+    if (kind === 'readings') {
+      const index = this.readings.findIndex((reading) => reading.id === Number(id))
+      if (index < 0) return failure(404, 'reading_not_found')
+      if (method === 'DELETE') {
+        this.readings.splice(index, 1)
+        return new Response(null, { status: 204 })
+      }
+      Object.assign(this.readings[index], body)
+      return json(this.view(this.readings[index]))
+    }
+    const book = kind === 'books' && this.books.find((item) => item.id === Number(id))
+    if (!book) return failure(404, 'not_found')
+    if (method === 'PATCH') book.title = String(body.title)
+    else book.finishedOn = method === 'PUT' ? String(body.finishedOn) : null
+    return json(book)
   }
 }

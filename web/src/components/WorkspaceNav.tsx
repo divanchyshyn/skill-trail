@@ -1,16 +1,16 @@
 import type { MouseEvent } from 'react'
 
-import { grownUpPages, pageHash, type GrownUpPage } from '../workspacePages'
+import { menuPages, pageHash, type GrownUpPage, type MenuPage } from '../workspacePages'
 import type { Copy } from '../i18n'
 
-const labels: Record<GrownUpPage, keyof Copy['workspace']> = {
+const labels: Record<MenuPage, keyof Copy['workspace']> = {
   progress: 'navProgress',
   history: 'navHistory',
   books: 'navBooks',
   settings: 'navSettings',
 }
 
-function NavIcon({ page }: { page: GrownUpPage }) {
+function NavIcon({ page }: { page: MenuPage }) {
   return (
     <svg
       className="nav-icon"
@@ -60,21 +60,23 @@ interface WorkspaceNavProps {
 }
 
 export function WorkspaceNav({ page, copy, onNavigate }: WorkspaceNavProps) {
-  function follow(event: MouseEvent<HTMLAnchorElement>, next: GrownUpPage) {
+  function follow(event: MouseEvent<HTMLAnchorElement>, next: MenuPage) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
     onNavigate(next)
   }
 
+  const open: MenuPage = page === 'notebook' ? 'history' : page
+
   return (
     <nav className="workspace-nav" aria-label={copy.workspace.navLabel}>
       <ul className="workspace-nav-list">
-        {grownUpPages.map((item) => (
+        {menuPages.map((item) => (
           <li key={item}>
             <a
               className="workspace-nav-link"
               href={pageHash(item)}
-              aria-current={page === item ? 'page' : undefined}
+              aria-current={open === item ? 'page' : undefined}
               onClick={(event) => follow(event, item)}
             >
               <NavIcon page={item} />

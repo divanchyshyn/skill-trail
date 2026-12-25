@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import App from './App'
-import { FakeServer } from './test/fakeServer'
+import { stubServer } from './test/stubServer'
 
 vi.mock('./dive', () => import('./test/fakeDive'))
 
@@ -52,7 +52,7 @@ describe('Skill Trail application', () => {
   })
 
   it('opens the dive with only a password', async () => {
-    const server = new FakeServer()
+    const server = stubServer()
     server.signedIn = false
     render(<App />)
     await screen.findByRole('heading', { name: 'Velkommen tilbake' })
@@ -69,13 +69,13 @@ describe('Skill Trail application', () => {
   })
 
   it('switches the one saved app language and offers only a password after signing out', async () => {
-    const server = new FakeServer()
-    window.history.replaceState(null, '', '#/progress')
+    const server = stubServer()
+    window.history.replaceState(null, '', '#/settings')
     render(<App />)
-    expect(await screen.findByRole('heading', { name: 'Reading progress' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Norsk' }))
-    expect(await screen.findByRole('heading', { name: 'Framgang i lesing' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Innstillinger' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Bøker' })).toBeInTheDocument()
     await waitFor(() => expect(document.documentElement.lang).toBe('nb'))
     expect(server.language).toBe('nb')
@@ -85,15 +85,15 @@ describe('Skill Trail application', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Kunne ikke lagre språkvalget. Prøv igjen.',
     )
-    expect(screen.getByRole('heading', { name: 'Framgang i lesing' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Innstillinger' })).toBeInTheDocument()
 
     server.trouble = null
     fireEvent.click(screen.getByRole('button', { name: 'English' }))
-    expect(await screen.findByRole('heading', { name: 'Reading progress' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('link', { name: 'Skip to content' }))
-    expect(screen.getByText('Reading progress').closest('main')).toHaveFocus()
-    expect(window.location.hash).toBe('#/progress')
+    expect(screen.getByRole('heading', { name: 'Settings' }).closest('main')).toHaveFocus()
+    expect(window.location.hash).toBe('#/settings')
 
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
@@ -103,7 +103,7 @@ describe('Skill Trail application', () => {
   it('keeps the reading screen when the refresh at midnight fails', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-12-21T22:59:45Z'))
-    const server = new FakeServer()
+    const server = stubServer()
     render(<App />)
     await act(() => vi.advanceTimersByTimeAsync(50))
     fireEvent.click(screen.getByRole('button', { name: 'Start' }))

@@ -47,9 +47,7 @@ function renderHistory(readings: Reading[] = progress.readings) {
     language: 'en' as const,
     page: 0,
     onPageChange: vi.fn(),
-    addOpen: false,
-    onAddOpenChange: vi.fn(),
-    onAddReading: vi.fn(async () => undefined),
+    onOpenNotebook: vi.fn(),
     onRefresh,
     onUnauthorized: vi.fn(),
   }

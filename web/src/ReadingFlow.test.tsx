@@ -3,12 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import App from './App'
 import { TAP_GUARD_MS } from './components/ReadingScreen'
-import { FakeServer } from './test/fakeServer'
+import { stubServer } from './test/stubServer'
 import { fakeDive } from './test/fakeDive'
 
 vi.mock('./dive', () => import('./test/fakeDive'))
 
-let server: FakeServer
+let server: ReturnType<typeof stubServer>
 
 const realTimeout = window.setTimeout
 
@@ -47,7 +47,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(new Date('2026-12-21T15:00:00Z'))
   fakeDive.reset()
-  server = new FakeServer()
+  server = stubServer()
 })
 
 afterEach(async () => {
@@ -266,6 +266,7 @@ describe('a poor connection', () => {
 describe('signing out', () => {
   async function signOut() {
     press('For grown-ups')
+    fireEvent.click(screen.getByRole('link', { name: 'Settings' }))
     press('Sign out')
     await wait()
   }

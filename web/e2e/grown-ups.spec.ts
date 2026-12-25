@@ -34,18 +34,15 @@ async function addManualReading(
   values: { book: string; date: string; pages: number; minutes: number; seconds: number },
 ) {
   await openPage(page, 'History')
-  const manual = page.getByRole('article', { name: 'Enter a past reading' })
-  if (!(await manual.isVisible())) {
-    await page.getByRole('button', { name: 'Add a past reading' }).click()
-  }
-  await expect(manual).toBeVisible()
-  await manual.getByLabel('Book').selectOption({ label: values.book })
-  await manual.getByLabel('Date').fill(values.date)
-  await manual.getByLabel('Whole pages').fill(String(values.pages))
-  await manual.getByLabel('Minutes').fill(String(values.minutes))
-  await manual.getByLabel('Seconds').fill(String(values.seconds))
-  await manual.getByRole('button', { name: 'Save reading' }).click()
-  await expect(manual.getByText('Reading saved.', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Add from the notebook' }).click()
+  await page.getByLabel('Book', { exact: true }).selectOption({ label: values.book })
+  await page.getByLabel('Date, line 1').fill(values.date)
+  await page.getByLabel('Pages, line 1').fill(String(values.pages))
+  await page.getByLabel('Minutes, line 1').fill(String(values.minutes))
+  await page.getByLabel('Seconds, line 1').fill(String(values.seconds))
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText(/^\d+ pages? added\.$/)).toBeVisible()
+  await openPage(page, 'History')
 }
 
 test('signed-out access is only a private gate', async ({ page }) => {
@@ -80,9 +77,9 @@ test('the grown-up area is one small button away and has its own colours', async
 
 test('the user language choice changes the whole workspace and persists', async ({ page }) => {
   await signIn(page)
-  await openPage(page, 'History')
+  await openPage(page, 'Settings')
   await page.getByRole('button', { name: 'Norsk', exact: true }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Lesingshistorikk' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Innstillinger' })).toBeVisible()
   await page.getByRole('button', { name: /Til dykket/ }).click()
   await expect(page.getByRole('heading', { level: 1, name: /Dybde/ })).toBeVisible()
   await openPage(page, 'Bøker')
@@ -93,8 +90,9 @@ test('the user language choice changes the whole workspace and persists', async 
   await expect(page.getByRole('heading', { level: 1, name: 'Bøker' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Legg til bok' })).toBeVisible()
 
+  await openPage(page, 'Innstillinger')
   await page.getByRole('button', { name: 'English', exact: true }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Books' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
 })
 
 test('manual readings persist and the summary uses aggregate arithmetic', async ({ page }) => {
@@ -140,18 +138,6 @@ test('manual readings persist and the summary uses aggregate arithmetic', async 
   await expect(firstReading).toContainText('Månebok')
   await expect(firstReading).toContainText('1 page')
   await expect(firstReading.locator('time')).toHaveAttribute('datetime', today)
-
-  await page.getByRole('button', { name: 'Add a past reading' }).click()
-  const manual = page.getByRole('article', { name: 'Enter a past reading' })
-  await manual.getByLabel('Date').fill(today)
-  await manual.getByLabel('Whole pages').fill('1.5')
-  await manual.getByLabel('Minutes').fill('1')
-  await manual.getByLabel('Seconds').fill('0')
-  await manual.getByRole('button', { name: 'Save reading' }).click()
-  await expect(manual.getByRole('alert')).toHaveText(
-    'Pages must be a positive whole number.',
-  )
-  await expect(page.locator('.reading-row')).toHaveCount(2)
 })
 
 test('a streak counts each day once and historical entries can extend it', async ({ page }) => {
@@ -214,6 +200,7 @@ test('the complete path works at phone, tablet and desktop widths', async ({ pag
     expect(chartLabelHeights.length).toBeGreaterThan(0)
     expect(Math.min(...chartLabelHeights)).toBeGreaterThanOrEqual(13)
 
+    await openPage(page, 'Settings')
     await page.getByRole('button', { name: 'Sign out' }).click()
     await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
   }
@@ -412,4 +399,39 @@ test('a book can be marked finished, corrected and cleared without a reading', a
   await expect(stat(page, 'Books finished')).toHaveText('0')
   await expectNoHorizontalOverflow(page)
   await expectTouchTargets(page)
+})
+
+test('pages from a paper notebook are typed many lines in one go', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  const { today } = await startWith(page, 'Månebok')
+  await openPage(page, 'History')
+  await page.getByRole('button', { name: 'Add from the notebook' }).click()
+  await expectNoHorizontalOverflow(page)
+  await expectTouchTargets(page)
+
+  await page.getByLabel('Date, line 1').fill(shiftDate(today, -3))
+  await page.getByLabel('Minutes, line 1').click()
+  await page.keyboard.type('4')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('10')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('3')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('50')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('2')
+  await page.reload()
+  await expect(page.getByLabel('Seconds, line 2')).toHaveValue('50')
+  await page.getByLabel('Seconds, line 3').fill('70')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('alert')).toHaveText(/^Line 3: Seconds/)
+  await page.getByLabel('Seconds, line 3').fill('30')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('3 pages added.')).toBeVisible()
+
+  await openPage(page, 'History')
+  await expect(page.locator('.reading-row')).toHaveCount(3)
+  await expect(page.locator(`time[datetime="${shiftDate(today, -3)}"]`)).toHaveCount(3)
+  await page.getByRole('button', { name: /To the dive/ }).click()
+  await expect(page.getByRole('heading', { level: 1, name: /Depth/ })).toContainText('30')
 })
