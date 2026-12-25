@@ -2,15 +2,15 @@
 
 > Operator procedures for the production shared access password. The local access commands in [README](../README.md) apply only to the local stack. These procedures require a separate explicit request and follow the production rules in [OPERATIONS.md](OPERATIONS.md). Only the human operator enters credentials; agents must not receive or read them.
 
-The last recorded production state has no family access password initialized and no real child data. Do not initialize access or enter child history as a test. After an access operation, ask the operator to sign in themselves and verify only the permitted sign-in and empty progress state.
+This document does not record whether the password has been set; ask the operator. Do not set it or enter real readings as a test. Afterwards, the operator signs in themselves to confirm it works.
 
 The service has no password-setup or password-reset HTTP route. Use the existing CLI in a one-off Cloud Run Job instead. Cloud Run Jobs have no interactive terminal, so the password goes into a short-lived, randomly named Secret Manager secret and is mounted read-only as a file. The job redirects that file to the CLI's standard-input mode. The password is never a command argument, an environment variable, a log line or a repository file.
 
-Migration 4 replaces the former accounts with the singleton `app_access` row. On a database that had a Grown-up credential, the upgrade keeps that password hash and its saved language (or English) and clears every session; books and readings are preserved. If no main credential existed, access stays unconfigured after the migration, and the former child password is never promoted. These procedures then initialize or reset the one shared password. Do not use them to apply a schema change.
+The live site already has the database change these commands need (migration 4, released on 2026-12-23). Do not use this procedure to apply a schema change.
 
 This procedure uses the image already serving production. Do not build or deploy another image for an access operation, and do not change the service or the migration job. The image must contain the one-password access CLI and must already have passed the migration gate with its schema applied. `access init` also invokes the migration runner; it is safe here only because this procedure pins the already-migrated live image. A newer image is not a way to apply schema changes.
 
-The human operator enters the shared password in their own terminal and signs in through the normal website. DSH may perform the non-secret resource work below, but must not receive or read the credential file, secret payload, password or a copy of the sign-in request. Do not put a name, child data or any other value in the credential input.
+The human operator enters the shared password in their own terminal and signs in through the normal website. An agent may perform the non-secret resource work below, but must not receive or read the credential file, secret payload, password or a copy of the sign-in request. Do not put a name, child data or any other value in the credential input.
 
 The input is UTF-8 without a byte-order mark. Initial setup has exactly one LF-terminated line: the shared password. The password is used exactly as entered and must not be trimmed; it must be a single line and is subject to the application's 8–256 character password rule. `access reset-password --stdin` takes one LF-terminated line containing the new password and no role argument. The commands do not accept a child name or second password.
 
@@ -74,7 +74,7 @@ if ($imageDigest -notmatch '@sha256:[0-9a-f]{64}$') { throw 'No resolved image d
 Write-Output "$revision`n$imageDigest"
 ```
 
-Stop unless there is one traffic revision, it is the latest ready revision, and the deployment records in [OPERATIONS.md](OPERATIONS.md) show that this image passed the migration gate. Also stop if that recorded deployment predates the single shared-access change: a serving revision without migration 4 or the `access` commands cannot use this procedure, and an access job is not a way to apply that change. Do not substitute a locally built image or a tag.
+Stop unless there is one traffic revision, it is the latest ready revision, and the release history in [OPERATIONS.md](OPERATIONS.md#release-history) lists it. Also stop if it is older than `skill-trail-00011-wez`: earlier versions do not have the `access` commands. Do not substitute a locally built image or a tag.
 
 ## Load the masked-prompt helper
 
