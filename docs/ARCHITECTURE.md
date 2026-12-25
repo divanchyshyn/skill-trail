@@ -88,10 +88,11 @@ It never contains the password hash, sessions or deleted readings. New kinds of 
 
 ## Frontend
 
-- `#/` is the dive and `#/read` the reading screen. The grown-up area has `#/history`, `#/books`, `#/progress` and `#/settings`. The reading screen is open exactly while the clock runs (`web/src/useRoute.ts`), so the phone's back button pauses.
+- `#/` is the dive and `#/read` the reading screen. The grown-up area has `#/history`, `#/books`, `#/progress` and `#/settings`, and `#/notebook` behind History. The reading screen is open exactly while the clock runs (`web/src/useRoute.ts`), so the phone's back button pauses.
 - `web/src/readingSession.ts` holds the running clock and every finished page the server has not confirmed. Both are one value in local storage (`web/src/device.ts`), so "Side ferdig" keeps the page and restarts the clock in one step, and a reload continues both.
 - `web/src/useRecords.ts` sends waiting pages one at a time and keeps trying. A page leaves the device only after the server has answered with its number. Sending and reading never overlap, so no page counts twice in the depth.
 - Depth is `(pages on the server + waiting pages) × 10`. Each device remembers the depth it showed last; a greater one plays as a descent.
+- Lines typed on the notebook page (`web/src/notebook.ts`) are kept on the device too, and go to the server as waiting pages.
 - Signing out removes what the device remembers about reading. The choice to hide the clock stays.
 - `web/src/dive/` draws the submarine with three.js. `web/src/components/DiveScene.tsx` downloads it after sign-in, only for the dive. It is built in short slices so the page stays responsive; until it is ready, or without WebGL, the last picture or plain water is shown.
 - `web/src/i18n.ts` holds both languages with the same shape. Server messages are never shown directly.
