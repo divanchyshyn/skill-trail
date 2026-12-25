@@ -8,6 +8,7 @@ import {
   SRGBColorSpace,
 } from 'three'
 import type { Texture } from 'three'
+import type { Breathe } from './breathe'
 
 /** Everything here is computed once at start-up; nothing is downloaded. */
 
@@ -75,13 +76,12 @@ function tiling(data: Uint8Array<ArrayBuffer>, size: number): DataTexture {
 }
 
 /** Four unrelated noises, one per channel, from broad to fine. */
-export function noiseTexture(size = 256): DataTexture {
-  const layers = [
-    tilingNoise(size, 4, 6, 11),
-    tilingNoise(size, 6, 6, 23, true),
-    tilingNoise(size, 32, 3, 37),
-    tilingNoise(size, 3, 4, 41),
-  ]
+export async function noiseTexture(breathe: Breathe, size = 256): Promise<DataTexture> {
+  const layers: Float32Array[] = []
+  for (const [cells, octaves, seed, ridged] of [[4, 6, 11], [6, 6, 23, true], [32, 3, 37], [3, 4, 41]] as const) {
+    layers.push(tilingNoise(size, cells, octaves, seed, ridged))
+    await breathe()
+  }
   const data = new Uint8Array(size * size * 4)
   for (let i = 0; i < size * size; i += 1) {
     for (let channel = 0; channel < 4; channel += 1) data[i * 4 + channel] = layers[channel][i] * 255
@@ -94,29 +94,40 @@ export function noiseTexture(size = 256): DataTexture {
  * happens: a grid of light rays is bent by a wavy surface and counted where it
  * lands.
  */
-export function causticTexture(size = 256): DataTexture {
+export async function causticTexture(breathe: Breathe, size = 256): Promise<DataTexture> {
   const random = randomFrom(5)
+  const rays = size * 2
   const waves = Array.from({ length: 11 }, () => {
     const angle = random() * Math.PI * 2
     const frequency = 2 + random() * 5
     const kx = Math.round(Math.cos(angle) * frequency)
     const ky = Math.round(Math.sin(angle) * frequency)
     const k = Math.hypot(kx, ky) || 1
-    return { kx, ky, phase: random() * Math.PI * 2, bend: 0.03 / Math.pow(k, 0.55) }
+    const phase = random() * Math.PI * 2
+    const bend = 0.03 / Math.pow(k, 0.55)
+    // Whole waves fit the texture, so the slope repeats and can be looked up.
+    const slope = Float32Array.from({ length: rays }, (_, i) => (Math.cos((i / rays) * Math.PI * 2 + phase) * bend) / 3.2)
+    return { kx, ky, slope }
   })
-  const rays = size * 2
   const energy = new Float32Array(size * size)
+  const alongX = new Float32Array(rays)
+  const alongY = new Float32Array(rays)
   for (let ry = 0; ry < rays; ry += 1) {
-    const v = ry / rays
-    for (let rx = 0; rx < rays; rx += 1) {
-      const u = rx / rays
-      let x = u
-      let y = v
-      for (const wave of waves) {
-        const slope = Math.cos((wave.kx * u + wave.ky * v) * Math.PI * 2 + wave.phase) * wave.bend
-        x += (slope * wave.kx) / 3.2
-        y += (slope * wave.ky) / 3.2
+    alongX.fill(0)
+    alongY.fill(0)
+    for (const { kx, ky, slope } of waves) {
+      const step = (kx + rays) % rays
+      let at = (((ky * ry) % rays) + rays) % rays
+      for (let rx = 0; rx < rays; rx += 1) {
+        alongX[rx] += slope[at] * kx
+        alongY[rx] += slope[at] * ky
+        at += step
+        if (at >= rays) at -= rays
       }
+    }
+    for (let rx = 0; rx < rays; rx += 1) {
+      const x = rx / rays + alongX[rx]
+      const y = ry / rays + alongY[rx]
       const px = (((x % 1) + 1) % 1) * size
       const py = (((y % 1) + 1) % 1) * size
       const x0 = Math.floor(px) % size
@@ -130,6 +141,7 @@ export function causticTexture(size = 256): DataTexture {
       energy[y1 * size + x0] += (1 - fx) * fy
       energy[y1 * size + x1] += fx * fy
     }
+    if (ry % 16 === 0) await breathe()
   }
   const data = new Uint8Array(size * size * 4)
   for (let i = 0; i < size * size; i += 1) {

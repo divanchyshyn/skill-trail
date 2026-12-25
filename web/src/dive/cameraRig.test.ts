@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { distanceFor, shotAt } from './cameraRig'
+import { distanceFor, highestAngle, shotAt } from './cameraRig'
 
 describe('camera position', () => {
   it('looks up towards the light near the surface and down on the seabed in the deep', () => {
@@ -20,5 +20,13 @@ describe('camera position', () => {
     expect(distanceFor(2.4, 0.45)).toBeGreaterThan(distanceFor(2.4, 0.6))
     expect(distanceFor(2.4, 0.45)).toBeLessThanOrEqual(12)
     expect(distanceFor(2.4, 2.2)).toBe(distanceFor(2.4, 1.8))
+  })
+
+  it('never lifts the camera out of the water', () => {
+    for (const depth of [5, 6, 8, 12]) {
+      const height = Math.sin((highestAngle(depth, 9) * Math.PI) / 180) * 9
+      expect(height).toBeLessThan(depth - 1)
+    }
+    expect(highestAngle(300, 9)).toBe(48)
   })
 })

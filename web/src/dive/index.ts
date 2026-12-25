@@ -1,68 +1,97 @@
 import './dive.css'
-import { createOverlay } from './overlay'
-import { createDive, WebglUnavailable } from './scene'
+import { createDive } from './scene'
 import type { Dive } from './scene'
 
+export interface DiveEvents {
+  /** The first picture is on the screen. */
+  onReady?(): void
+  onDepth?(depth: number): void
+  onArrive?(depth: number): void
+  /** There is no 3D picture, or no longer one. Show something plain instead. */
+  onFailure?(): void
+}
+
 export interface MountedDive {
+  sailTo(depth: number): void
+  placeAt(depth: number): void
+  setActive(active: boolean): void
+  /** The current picture as a small image, or null when there is none. */
+  snapshot(width: number): string | null
   dispose(): void
 }
 
-/** Puts the dive, picture and instruments, into an element that has a size. Framework-free: a component only has to call this and dispose of it. */
-export function mountDive(host: HTMLElement): MountedDive {
+/**
+ * Puts the 3D picture into an element that has a size, with the boat at this
+ * depth. Everything asked of it before the picture is ready happens once it is.
+ */
+export function mountDive(host: HTMLElement, depth: number, events: DiveEvents = {}): MountedDive {
   const root = document.createElement('div')
   root.className = 'dive'
   host.append(root)
 
-  let dive: Dive | null = null
-  const overlay = createOverlay(root, {
-    onDive: () => dive?.dive(),
-    onHalt: () => dive?.halt(),
-    onJump: (depth) => dive?.jumpTo(depth),
-    onLamps: (on) => dive?.setLamps(on),
-  })
+  const wanted = new AbortController()
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
   const onMotion = (): void => dive?.setReducedMotion(motion.matches)
   motion.addEventListener('change', onMotion)
 
-  const fail = (title: string, detail: string): void => {
+  let dive: Dive | null = null
+  let active = true
+  const waiting: ((dive: Dive) => void)[] = []
+  const ask = (request: (dive: Dive) => void): void => {
+    if (dive) request(dive)
+    else waiting.push(request)
+  }
+
+  const clear = (): void => {
+    wanted.abort()
+    motion.removeEventListener('change', onMotion)
     dive?.dispose()
     dive = null
-    overlay.showMessage(title, detail)
+    root.remove()
+  }
+  const fail = (): void => {
+    if (wanted.signal.aborted) return
+    clear()
+    events.onFailure?.()
   }
 
-  let disposed = false
-  overlay.showMessage('Gjør klar ubåten', 'Dette tar noen sekunder.')
-  // Let the message reach the screen before the heavy start-up work blocks it.
-  requestAnimationFrame(() => setTimeout(() => void begin(), 30))
-
-  async function begin(): Promise<void> {
-    if (disposed) return
-    try {
-      dive = createDive(root, {
-        reducedMotion: motion.matches,
-        onReading: (reading) => overlay.show(reading),
-        onFrameRate: (rate, pixels) => overlay.showFrameRate(rate, pixels),
-        onFailure: () => fail('3D-bildet stoppet', 'Last siden på nytt for å prøve igjen.'),
-      })
-      await dive.start()
-      if (dive) overlay.hideMessage()
-    } catch (error) {
-      if (error instanceof WebglUnavailable) {
-        fail('Kan ikke vise 3D', 'Nettleseren mangler WebGL. Prøv en oppdatert Chrome.')
-      } else {
-        console.error(error)
-        fail('Kan ikke vise 3D', 'Noe gikk galt med grafikken på denne enheten.')
+  createDive(
+    root,
+    {
+      depth,
+      reducedMotion: motion.matches,
+      onDepth: (next) => events.onDepth?.(next),
+      onArrive: (next) => events.onArrive?.(next),
+      onFailure: fail,
+    },
+    wanted.signal,
+  ).then(
+    (built) => {
+      if (wanted.signal.aborted) {
+        built.dispose()
+        return
       }
-    }
-  }
+      dive = built
+      dive.setActive(active)
+      root.classList.add('dive-ready')
+      events.onReady?.()
+      waiting.splice(0).forEach((request) => request(built))
+    },
+    (error: unknown) => {
+      if (wanted.signal.aborted) return
+      console.warn('The 3D picture could not start.', error)
+      fail()
+    },
+  )
 
   return {
-    dispose() {
-      disposed = true
-      motion.removeEventListener('change', onMotion)
-      dive?.dispose()
-      overlay.dispose()
-      root.remove()
+    sailTo: (next) => ask((ready) => ready.sailTo(next)),
+    placeAt: (next) => ask((ready) => ready.placeAt(next)),
+    setActive(next) {
+      active = next
+      dive?.setActive(next)
     },
+    snapshot: (width) => dive?.snapshot(width) ?? null,
+    dispose: clear,
   }
 }

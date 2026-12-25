@@ -3,7 +3,7 @@ import { defineConfig } from 'vite'
 import type { Plugin } from 'vite'
 
 /**
- * Builds the look test into one HTML file with everything inside it, so it can
+ * Builds the picture into one HTML file with everything inside it, so it can
  * be opened from a single link and loads nothing from anywhere else.
  */
 function oneFile(): Plugin {
