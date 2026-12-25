@@ -27,7 +27,7 @@ The last command prepares the database and asks twice for a password of at least
 
 Before restoring, check that the file is the newest one: browsers save a second download as `skill-trail-export (1).zip`. The command prints when the export was made.
 
-These commands are for the local copy only. For the live site, see [docs/ACCOUNT-OPERATIONS.md](docs/ACCOUNT-OPERATIONS.md).
+These commands are for the local copy only. For the live site, see [docs/OPERATIONS.md](docs/OPERATIONS.md) and, for the password, [docs/ACCOUNT-OPERATIONS.md](docs/ACCOUNT-OPERATIONS.md).
 
 ## Checks
 

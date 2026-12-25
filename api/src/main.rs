@@ -1,6 +1,7 @@
 use std::{
     env,
     io::{self, BufRead},
+    path::Path,
     time::Duration,
 };
 
@@ -8,6 +9,7 @@ use anyhow::{Context, bail};
 use chrono::Utc;
 use skill_trail::{
     api::app,
+    backup::backup,
     config::{Config, database_url_from_env},
     db,
     domain::oslo_today,
@@ -18,7 +20,7 @@ use sqlx::{PgPool, postgres::PgPoolOptions};
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
-const USAGE: &str = "skill-trail [serve | migrate | migrate-status | access init [--stdin] | access reset-password [--stdin] | restore <export file>]";
+const USAGE: &str = "skill-trail [serve | migrate | migrate-status | access init [--stdin] | access reset-password [--stdin] | backup <folder> | restore <export file>]";
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -56,6 +58,12 @@ async fn main() -> anyhow::Result<()> {
         ["access", "init", "--stdin"] => access_init(true).await,
         ["access", "reset-password"] => reset_password(false).await,
         ["access", "reset-password", "--stdin"] => reset_password(true).await,
+        ["backup", folder] => {
+            let pool = connect_database().await?;
+            let path = backup(&pool, Path::new(folder), Utc::now()).await?;
+            println!("Backup saved and checked: {}", path.display());
+            Ok(())
+        }
         ["restore", file] => restore_export(file).await,
         ["help"] | ["--help"] | ["-h"] => {
             println!("Usage: {USAGE}");

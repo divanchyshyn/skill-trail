@@ -34,6 +34,7 @@ env:
   GCP_REGION: europe-north1
   GCP_SERVICE: skill-trail
   GCP_MIGRATION_JOB: skill-trail-migrate
+  GCP_BACKUP_JOB: skill-trail-backup
   GCP_ARTIFACT_REPOSITORY: skill-trail
   GCP_IMAGE_NAME: app
   GCP_IMAGE_REPOSITORY: europe-north1-docker.pkg.dev/skill-trail-prod/skill-trail/app
@@ -431,3 +432,13 @@ jobs:
             echo "- Migration execution: \`${MIGRATION_EXECUTION:-not needed}\`"
             echo "- Checks: candidate and canonical HTTPS page, database health, traffic and Error-level log check passed."
           } >> "$GITHUB_STEP_SUMMARY"
+      # Last on purpose: the site is already live and recorded, so a problem here
+      # turns the run red without moving traffic. The variable is set once the job exists.
+      - name: Give the backup job the released image
+        if: vars.BACKUP_JOB_READY == 'true'
+        env:
+          DIGEST_REF: ${{ steps.publish.outputs.digest }}
+        run: |
+          gcloud run jobs update "$GCP_BACKUP_JOB" \
+            --project="$GCP_PROJECT" --region="$GCP_REGION" \
+            --image="$DIGEST_REF" --quiet
