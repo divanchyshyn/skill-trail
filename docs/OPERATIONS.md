@@ -6,7 +6,7 @@ How the live site runs, how to release and how to go back. Setting the site's pa
 
 <https://skilltrail.divanchyshyn.com/> runs the newest version listed in the [release history](#release-history). Merged changes are not live until they are released.
 
-There are **no automatic backups yet**. They must exist, and a restore must have been practised, before the app is used for real; see [Backup and restore](#backup-and-restore). Always take a Neon snapshot before a migration.
+A backup is saved **every night at 03:00**; see [Backup and restore](#backup-and-restore). Always take a Neon snapshot before a migration.
 
 | Part | Value |
 | --- | --- |
@@ -19,6 +19,8 @@ There are **no automatic backups yet**. They must exist, and a restore must have
 | Database address | Secret Manager secret `skill-trail-database-url`, stored in `europe-north1` only |
 | Runs the site | `skill-trail-run@skill-trail-prod.iam.gserviceaccount.com` |
 | Runs releases | `skill-trail-release@skill-trail-prod.iam.gserviceaccount.com`, through GitHub, without a stored key |
+| Backups | Private bucket `skill-trail-prod-backups` in `europe-north1`; job and timer `skill-trail-backup` |
+| Runs backups | `skill-trail-backup@skill-trail-prod.iam.gserviceaccount.com` |
 | Runs password jobs | `skill-trail-accounts@skill-trail-prod.iam.gserviceaccount.com` |
 | Cost alert | `Skill Trail production guard`: 10 NOK. It warns; it does not stop spending |
 
@@ -39,7 +41,7 @@ A release starts only when the user asks for it. It takes about four minutes.
 
 What the workflow does: it takes the exact image that CI built and tested for the latest commit on `main`, applies confirmed migrations, starts the new version without visitors, checks it, then sends it all traffic. If a check fails, the old version stays or comes back, but **a migration is not undone**. It cannot tell whether a snapshot really exists, and it never signs in or writes data.
 
-Once the [weekly backup](#set-up-the-weekly-backup) exists, the last step gives its job the new image. If only that step fails, the run is red but the new version is live: repeat the step by hand, as in step 5 of [Manual release](#manual-release).
+The last step gives the [backup job](#how-the-daily-backup-works) the new image. If only that step fails, the run is red but the new version is live: repeat the step by hand, as in step 5 of [Manual release](#manual-release).
 
 The saved image expires after 14 days. If the workflow says it is missing, run CI again for that commit.
 
@@ -70,7 +72,7 @@ To undo a migration, restore the Neon snapshot. This has not been practised, so 
 
 An export holds everything the family would miss, but not the password or deleted readings. `skill-trail backup` makes the file and `skill-trail restore` reads it back; [ARCHITECTURE.md](ARCHITECTURE.md#export) describes both. The **Export** button in the app gives the same file, for a copy of your own.
 
-**State: the commands exist, the weekly job does not.** Restoring has only been tried on a local copy; the steps for the live site below have not been practised.
+**State on 2026-12-25: set up; the first nightly run is on 26 December.** The timer was started once by hand and saved a file. A real backup was restored into an empty local copy, and a new backup of that copy was identical. Both kinds of failure were caused on purpose, and both emails arrived. The steps for restoring the live site have not been practised.
 
 ### Check a backup
 
@@ -100,127 +102,19 @@ Only when the user asks, and only into an empty database. **Nobody opens the sit
    The log must say `Restored … books and … readings`. If it refuses because the database is not empty, create another empty one and start again at step 1.
 4. Wait 20 minutes without opening the site, so that its old instance stops. The next visit starts one with the new address. Check the books and the newest readings.
 
-### Set up the weekly backup
+### How the daily backup works
 
-Not done yet. It creates cloud resources and permissions, so it needs the user's explicit yes, and the live version must already have the `backup` command.
+Every night at 03:00 Cloud Scheduler starts the Cloud Run job `skill-trail-backup`. It writes one file to a private bucket in Finland. Files are never deleted automatically; a deleted file can be brought back for 90 days. An account of its own does this, so the site itself cannot touch the backups. Each release gives the job the new image. The timetable itself is kept in Belgium (`europe-west1`), because Finland does not offer it; it holds no family data.
 
-Every Monday at 03:00 Cloud Scheduler starts the Cloud Run job `skill-trail-backup`. It writes one file to a private bucket in Finland. Files are never deleted automatically; a deleted file can be brought back for 90 days. An account of its own does this, so the site itself cannot touch the backups. A run that fails or cannot start sends an email.
+A run that fails or cannot start sends an email. A second email, "Alert recovered", follows after some minutes. It only means that no new failure came in, **not that a backup was saved**: start the job again or check the newest file. No email is sent if someone pauses the schedule or the whole project stops. Look now and then whether the newest file is from last night:
+
+```powershell
+& $gcloud storage ls -l gs://skill-trail-prod-backups
+```
 
 Expected cost: less than 1 øre a month for storage; the rest is within the free limits. Google plans to charge for alerts from September 2027 at the earliest, about 7 kroner a month for these two. Decide then whether to keep them.
 
-Set the values from [Manual release](#manual-release). Stay in one window, run **one command at a time** and stop at the first error.
-
-**1. The bucket and the account.** If the bucket name is taken, stop and choose another; never use a bucket that already exists. Wait two minutes after creating the account, or the next commands may not find it.
-
-```powershell
-$bucket = 'skill-trail-prod-backups'
-$backupJob = 'skill-trail-backup'
-$backupSa = 'skill-trail-backup@skill-trail-prod.iam.gserviceaccount.com'
-$releaseSa = 'skill-trail-release@skill-trail-prod.iam.gserviceaccount.com'
-$common = "--project=$env:ST_GCP_PROJECT"
-
-& $gcloud services enable storage.googleapis.com cloudscheduler.googleapis.com monitoring.googleapis.com $common
-& $gcloud storage buckets create "gs://$bucket" $common --location=$env:ST_GCP_REGION `
-  --uniform-bucket-level-access --public-access-prevention --soft-delete-duration=90d
-& $gcloud iam service-accounts create skill-trail-backup $common --display-name='Skill Trail backups'
-& $gcloud storage buckets add-iam-policy-binding "gs://$bucket" `
-  --member="serviceAccount:$backupSa" --role=roles/storage.objectUser
-& $gcloud secrets add-iam-policy-binding skill-trail-database-url $common `
-  --member="serviceAccount:$backupSa" --role=roles/secretmanager.secretAccessor
-```
-
-**2. The job,** with the image that is live now. Streaming writes are off so that a failed upload is reported to the program. The list must show one file at the end.
-
-```powershell
-& $gcloud run services describe $env:ST_SERVICE $common --region=$env:ST_GCP_REGION `
-  --format='table(status.traffic[].revisionName,status.traffic[].percent)'
-$revision = '<the revision with 100 percent>'
-$image = (& $gcloud run revisions describe $revision $common --region=$env:ST_GCP_REGION `
-  --format='value(status.imageDigest)').Trim()
-& $gcloud run jobs deploy $backupJob $common --region=$env:ST_GCP_REGION `
-  --image=$image --command=/usr/local/bin/skill-trail --args='backup,/backups' `
-  --tasks=1 --parallelism=1 --max-retries=1 --task-timeout=300s --cpu=1 --memory=512Mi `
-  --service-account=$backupSa --set-secrets='DATABASE_URL=skill-trail-database-url:latest' `
-  --add-volume="mount-path=/backups,type=cloud-storage,bucket=$bucket,mount-options=uid=10001;enable-streaming-writes=false"
-& $gcloud run jobs execute $backupJob $common --region=$env:ST_GCP_REGION --wait
-& $gcloud storage ls -l "gs://$bucket"
-```
-
-**3. The email.** The address stays out of this repository. `$channel` must not be empty.
-
-```powershell
-$email = Read-Host 'Email address for backup warnings'
-$channel = (& $gcloud beta monitoring channels create $common --display-name='Backup warnings' `
-  --type=email --channel-labels="email_address=$email" --format='value(name)').Trim()
-Write-Output $channel
-Set-Content "$env:TEMP\backup-alert.json" -Encoding ascii @'
-{
-  "displayName": "Skill Trail backup failed",
-  "documentation": {"content": "The weekly backup did not work. See Backup and restore in docs/OPERATIONS.md."},
-  "combiner": "OR",
-  "alertStrategy": {"autoClose": "3600s"},
-  "conditions": [
-    {
-      "displayName": "The backup job failed",
-      "conditionThreshold": {
-        "filter": "resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"skill-trail-backup\" AND metric.type=\"run.googleapis.com/job/completed_execution_count\" AND metric.labels.result=\"failed\"",
-        "aggregations": [{"alignmentPeriod": "300s", "perSeriesAligner": "ALIGN_SUM"}],
-        "comparison": "COMPARISON_GT", "thresholdValue": 0, "duration": "0s"
-      }
-    },
-    {
-      "displayName": "The backup job could not be started",
-      "conditionThreshold": {
-        "filter": "resource.type=\"cloud_scheduler_job\" AND resource.labels.job_id=\"skill-trail-backup\" AND metric.type=\"logging.googleapis.com/log_entry_count\" AND metric.labels.severity=\"ERROR\"",
-        "aggregations": [{"alignmentPeriod": "300s", "perSeriesAligner": "ALIGN_SUM"}],
-        "comparison": "COMPARISON_GT", "thresholdValue": 0, "duration": "0s"
-      }
-    }
-  ]
-}
-'@
-& $gcloud monitoring policies create $common --notification-channels=$channel `
-  --policy-from-file="$env:TEMP\backup-alert.json"
-```
-
-Make the job fail on purpose. The email must arrive within about 15 minutes:
-
-```powershell
-& $gcloud run jobs execute $backupJob $common --region=$env:ST_GCP_REGION --wait --args='backup,/missing'
-```
-
-**4. The schedule.** Cloud Scheduler does not exist in Finland. Belgium only holds the timetable, no family data. For a daily backup, which costs the same, use `0 3 * * *`.
-
-```powershell
-& $gcloud scheduler jobs create http $backupJob $common --location=europe-west1 `
-  --schedule='0 3 * * 1' --time-zone='Europe/Oslo' --max-retry-attempts=3 `
-  --uri="https://run.googleapis.com/v2/projects/$env:ST_GCP_PROJECT/locations/$env:ST_GCP_REGION/jobs/${backupJob}:run" `
-  --http-method=POST --oauth-service-account-email=$backupSa
-& $gcloud scheduler jobs run $backupJob $common --location=europe-west1
-```
-
-This first start must be refused, because the permission is still missing, and the second kind of email must arrive. Then give the permission, wait two minutes and start it again. A new file must appear within a few minutes:
-
-```powershell
-& $gcloud run jobs add-iam-policy-binding $backupJob $common --region=$env:ST_GCP_REGION `
-  --member="serviceAccount:$backupSa" --role=roles/run.invoker
-& $gcloud scheduler jobs run $backupJob $common --location=europe-west1
-& $gcloud storage ls -l "gs://$bucket"
-```
-
-**5. Keep it current.** Each release must give the job the new image, or new kinds of data would be missing from the backups:
-
-```powershell
-& $gcloud run jobs add-iam-policy-binding $backupJob $common --region=$env:ST_GCP_REGION `
-  --member="serviceAccount:$releaseSa" --role=roles/run.developer
-& $gcloud iam service-accounts add-iam-policy-binding $backupSa $common `
-  --member="serviceAccount:$releaseSa" --role=roles/iam.serviceAccountUser
-gh variable set BACKUP_JOB_READY --body true
-```
-
-**6. Finish.** [Check a backup](#check-a-backup). Then correct the state above and at the top of this document, and replace these steps with a link to this version.
-
-No email is sent if someone pauses the schedule or the whole project stops. Look now and then whether the newest file is less than a week old.
+The exact setup commands are in the [earlier version of this document](https://github.com/divanchyshyn/skill-trail/blob/cae993cf6e1f1e2c53323df86be5e7315435d540/docs/OPERATIONS.md#set-up-the-daily-backup).
 
 ## Manual release
 
@@ -313,7 +207,7 @@ Write-Output $serviceUrl
   --region=$env:ST_GCP_REGION --project=$env:ST_GCP_PROJECT
 ```
 
-**5. Give the backup job the same image,** once it exists. Otherwise new kinds of data would be missing from the backups:
+**5. Give the backup job the same image.** Otherwise new kinds of data would be missing from the backups:
 
 ```powershell
 & $gcloud run jobs update skill-trail-backup `
@@ -356,10 +250,13 @@ $env:CLOUDSDK_PYTHON = ($py | Select-Object -Last 1).Trim()
 
 | Date | Commit | Revision | Migrations | Workflow run |
 | --- | --- | --- | --- | --- |
+| 2026-12-25 | `89f7235` | `skill-trail-00014-hab` | none | [51856411753](https://github.com/divanchyshyn/skill-trail/actions/runs/51856411753) |
 | 2026-12-23 | `156e96d` | `skill-trail-00011-wez` | 4 and 5 | [51317561323](https://github.com/divanchyshyn/skill-trail/actions/runs/51317561323) |
 | 2026-12-23 | `3d15169` | `skill-trail-00008-dil` | none | [51304541371](https://github.com/divanchyshyn/skill-trail/actions/runs/51304541371) |
 | 2026-12-23 | `e2acf77` | `skill-trail-00005-siz` | 3 | [51297406093](https://github.com/divanchyshyn/skill-trail/actions/runs/51297406093) |
 | 2026-12-22 | `6f905ee` | `skill-trail-00002-los` | 2 | [51170655716](https://github.com/divanchyshyn/skill-trail/actions/runs/51170655716) |
 | 2026-12-21 | `952fff5` | `skill-trail-00001-vv6` | 1 | manual |
+
+On 2026-12-25 a release of `3d4e7e7` ([51854543442](https://github.com/divanchyshyn/skill-trail/actions/runs/51854543442)) applied **migration 6** and then stopped, because `main` had changed meanwhile. The next release went live without a new migration.
 
 Migration 4 replaced the old accounts with one shared password, so **revisions before `skill-trail-00011-wez` cannot be used for rollback**. Detailed records of the first releases and the domain setup are in the [earlier version of this document](https://github.com/divanchyshyn/skill-trail/blob/156e96d39abee5f4063c212285366449f5b35530/docs/OPERATIONS.md#dated-deployment-records).
