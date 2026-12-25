@@ -26,8 +26,8 @@ use crate::{
         new_session_token, session_cookie, session_token, verify_password,
     },
     domain::{
-        Language, ProgressResponse, ReadingProgress, ReadingRow, build_progress, normalize_title,
-        oslo_today, validate_finish_date, validate_reading,
+        Language, ReadingProgress, ReadingRow, build_progress, normalize_title, oslo_today,
+        validate_finish_date, validate_reading,
     },
     error::ApiError,
     export::{build_archive, load_export_snapshot},
@@ -274,10 +274,9 @@ async fn login(
 
     let language = Language::from_db(&access.language).ok_or_else(ApiError::internal)?;
     let mut response = Json(SessionResponse { language }).into_response();
-    response.headers_mut().insert(
-        SET_COOKIE,
-        session_cookie(&token, state.cookie_secure, SESSION_TTL_DAYS * 24 * 60 * 60),
-    );
+    response
+        .headers_mut()
+        .insert(SET_COOKIE, session_cookie(&token, state.cookie_secure));
     Ok(response)
 }
 
@@ -595,10 +594,13 @@ async fn delete_reading(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// The app asks for this when it opens, when it comes back into view and after
+/// every saved page, so it is also where a session in use is renewed.
 async fn get_progress(
-    _session: CurrentSession,
+    session: CurrentSession,
     State(state): State<AppState>,
-) -> Result<Json<ProgressResponse>, ApiError> {
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
     let rows = sqlx::query_as::<_, ReadingRow>(
         "SELECT r.id, r.book_id, b.title AS book_title, r.activity_date, r.pages, r.active_seconds
          FROM reading_records r
@@ -615,7 +617,12 @@ async fn get_progress(
             .await
             .map_err(database_error)?;
     let today = oslo_today(state.clock.now());
-    Ok(Json(build_progress(today, rows, finished_books)))
+    let mut response = Json(build_progress(today, rows, finished_books)).into_response();
+    // A failed renewal is logged and tried again next time. It must not hide the records.
+    if let Ok(Some(cookie)) = session.renew(&state, &headers).await {
+        response.headers_mut().insert(SET_COOKIE, cookie);
+    }
+    Ok(response)
 }
 
 async fn export_data(

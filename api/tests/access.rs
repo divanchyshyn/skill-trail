@@ -1,13 +1,21 @@
 mod common;
 
-use axum::http::{Method, StatusCode};
-use chrono::{TimeZone, Utc};
+use axum::{
+    extract::FromRequestParts,
+    http::{Method, Request, StatusCode, header::COOKIE},
+};
+use chrono::{DateTime, Duration, TimeZone, Utc};
 use common::{
     APP_PASSWORD, ORIGIN, TestClock, api, app_cookie, cookie_from, json_body, login, seed_access,
     test_app,
 };
 use serde_json::json;
-use skill_trail::{app as build_app, auth::hash_session_token, db, state::AppState};
+use skill_trail::{
+    app as build_app,
+    auth::{CurrentSession, hash_session_token},
+    db,
+    state::{AppState, Clock},
+};
 use sqlx::PgPool;
 
 #[sqlx::test]
@@ -349,4 +357,167 @@ async fn password_and_session_secrets_are_stored_hashed_and_cookies_carry_flags(
         .to_str()
         .unwrap();
     assert!(secure_cookie.contains("; Secure"));
+}
+
+async fn session_expiry(pool: &PgPool, cookie: &str) -> Option<DateTime<Utc>> {
+    let token = cookie.strip_prefix("skill_trail_session=").unwrap();
+    sqlx::query_scalar("SELECT expires_at FROM sessions WHERE token_hash = $1")
+        .bind(hash_session_token(token))
+        .fetch_optional(pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test]
+async fn using_the_app_renews_the_session_at_most_once_a_day(pool: PgPool) {
+    seed_access(&pool).await;
+    let clock = TestClock::default_test();
+    let start = clock.now();
+    let app = test_app(pool.clone(), clock.clone());
+    let cookie = app_cookie(&app).await;
+    let unused = app_cookie(&app).await;
+    let progress = async || api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await;
+
+    clock.set(start + Duration::hours(23));
+    let same_day = progress().await;
+    assert_eq!(same_day.status(), StatusCode::OK);
+    assert!(same_day.headers().get("set-cookie").is_none());
+    assert_eq!(
+        session_expiry(&pool, &cookie).await,
+        Some(start + Duration::days(30))
+    );
+
+    clock.set(start + Duration::days(29));
+    let renewed = progress().await;
+    assert_eq!(renewed.status(), StatusCode::OK);
+    assert_eq!(cookie_from(&renewed).as_deref(), Some(cookie.as_str()));
+    let set_cookie = renewed.headers()["set-cookie"].to_str().unwrap();
+    for flag in ["HttpOnly", "SameSite=Lax", "Path=/", "Max-Age=2592000"] {
+        assert!(
+            set_cookie.contains(flag),
+            "renewed cookie is missing {flag}"
+        );
+    }
+    assert_eq!(
+        session_expiry(&pool, &cookie).await,
+        Some(start + Duration::days(59))
+    );
+    assert!(progress().await.headers().get("set-cookie").is_none());
+    assert_eq!(
+        session_expiry(&pool, &unused).await,
+        Some(start + Duration::days(30)),
+        "a session that is not used keeps its own end"
+    );
+
+    // Longer than the first 30 days, because it was used in between.
+    clock.set(start + Duration::days(58));
+    assert_eq!(progress().await.status(), StatusCode::OK);
+}
+
+#[sqlx::test]
+async fn a_renewed_cookie_is_secure_in_production(pool: PgPool) {
+    seed_access(&pool).await;
+    let clock = TestClock::default_test();
+    let start = clock.now();
+    let state = AppState::with_clock(pool, ORIGIN, true, clock.clone());
+    let app = build_app(state, None);
+    let cookie = app_cookie(&app).await;
+
+    clock.set(start + Duration::days(2));
+    let renewed = api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await;
+    let set_cookie = renewed.headers()["set-cookie"].to_str().unwrap();
+    assert!(set_cookie.ends_with("; Secure"));
+}
+
+#[sqlx::test]
+async fn a_session_that_ended_is_never_renewed(pool: PgPool) {
+    seed_access(&pool).await;
+    let clock = TestClock::default_test();
+    let start = clock.now();
+    let app = test_app(pool.clone(), clock.clone());
+    let expired = app_cookie(&app).await;
+    let signed_out = app_cookie(&app).await;
+
+    clock.set(start + Duration::days(10));
+    let logout = api(
+        &app,
+        Method::POST,
+        "/api/auth/logout",
+        None,
+        Some(&signed_out),
+    )
+    .await;
+    assert_eq!(logout.status(), StatusCode::NO_CONTENT);
+    let after_logout = api(&app, Method::GET, "/api/progress", None, Some(&signed_out)).await;
+    assert_eq!(after_logout.status(), StatusCode::UNAUTHORIZED);
+    assert!(after_logout.headers().get("set-cookie").is_none());
+    assert_eq!(session_expiry(&pool, &signed_out).await, None);
+
+    clock.set(start + Duration::days(30));
+    let after_expiry = api(&app, Method::GET, "/api/progress", None, Some(&expired)).await;
+    assert_eq!(after_expiry.status(), StatusCode::UNAUTHORIZED);
+    assert!(after_expiry.headers().get("set-cookie").is_none());
+    assert_eq!(
+        session_expiry(&pool, &expired).await,
+        Some(start + Duration::days(30))
+    );
+}
+
+#[sqlx::test]
+async fn a_session_that_ends_during_a_request_is_not_renewed(pool: PgPool) {
+    seed_access(&pool).await;
+    let clock = TestClock::default_test();
+    let start = clock.now();
+    let state = AppState::with_clock(pool.clone(), ORIGIN, false, clock.clone());
+    let app = build_app(state.clone(), None);
+    let cookie = app_cookie(&app).await;
+
+    clock.set(start + Duration::days(2));
+    let (mut parts, ()) = Request::builder()
+        .header(COOKIE, &cookie)
+        .body(())
+        .unwrap()
+        .into_parts();
+    let session = CurrentSession::from_request_parts(&mut parts, &state)
+        .await
+        .expect("the session is valid when the request arrives");
+
+    clock.set(start + Duration::days(30));
+    let after_expiry = session.renew(&state, &parts.headers).await.unwrap();
+    assert!(after_expiry.is_none());
+    assert_eq!(
+        session_expiry(&pool, &cookie).await,
+        Some(start + Duration::days(30))
+    );
+
+    clock.set(start + Duration::days(2));
+    db::reset_password(&pool, "new-app-password-456")
+        .await
+        .unwrap();
+    let after_reset = session.renew(&state, &parts.headers).await.unwrap();
+    assert!(after_reset.is_none());
+    assert_eq!(session_expiry(&pool, &cookie).await, None);
+}
+
+#[sqlx::test]
+async fn the_records_are_shown_even_when_the_renewal_fails(pool: PgPool) {
+    seed_access(&pool).await;
+    let clock = TestClock::default_test();
+    let start = clock.now();
+    let app = test_app(pool.clone(), clock.clone());
+    let cookie = app_cookie(&app).await;
+    sqlx::raw_sql(
+        "CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql
+             AS 'BEGIN RAISE EXCEPTION ''no writes''; END';
+         CREATE TRIGGER refuse BEFORE UPDATE ON sessions
+             FOR EACH ROW EXECUTE FUNCTION refuse();",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    clock.set(start + Duration::days(2));
+    let response = api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(response.headers().get("set-cookie").is_none());
 }
