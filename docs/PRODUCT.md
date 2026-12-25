@@ -1,6 +1,6 @@
 # Skill Trail: what we are building
 
-Skill Trail makes slow, daily practice visible and exciting. The practice happens away from the screen, in real books and notebooks. The app remembers it, celebrates it and turns it into a world that changes every day.
+Skill Trail makes everyday practice visible and exciting. The practice happens away from the screen, in real books and notebooks. The app remembers it, celebrates it and turns it into a world that changes every day.
 
 It is made for one family. This document is the direction, not a contract: change it when we learn something better.
 

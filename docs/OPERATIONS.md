@@ -4,7 +4,7 @@ How the live site runs, how to release and how to go back. Setting the site's pa
 
 ## The live site
 
-<https://skilltrail.divanchyshyn.com/> runs the code of `main` at `156e96d`, released on 2026-12-23, with database migrations 1-5 applied.
+<https://skilltrail.divanchyshyn.com/> runs the newest version listed in the [release history](#release-history). Merged changes are not live until they are released.
 
 There are **no automatic backups and no tested restore yet**. Both must exist before the app is used for real. Until then, take a Neon snapshot before every migration.
 
