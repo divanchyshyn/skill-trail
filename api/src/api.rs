@@ -433,6 +433,17 @@ struct ReadingRequest {
     active_seconds: i32,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct NewReadingRequest {
+    book_id: i64,
+    activity_date: NaiveDate,
+    pages: i32,
+    active_seconds: i32,
+    /// Chosen by the client and repeated when it sends the same reading again.
+    request_id: Option<String>,
+}
+
 fn validate_reading(body: &ReadingRequest, today: NaiveDate) -> Result<(), ApiError> {
     if body.pages <= 0 {
         return Err(ApiError::validation(
@@ -452,17 +463,41 @@ fn validate_reading(body: &ReadingRequest, today: NaiveDate) -> Result<(), ApiEr
     Ok(())
 }
 
+fn validate_request_id(request_id: &str) -> Result<(), ApiError> {
+    let valid = (1..=64).contains(&request_id.len())
+        && request_id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-');
+    if valid {
+        Ok(())
+    } else {
+        Err(ApiError::validation("The request id is not valid."))
+    }
+}
+
 async fn create_reading(
     _session: CurrentSession,
     State(state): State<AppState>,
-    ApiJson(body): ApiJson<ReadingRequest>,
+    ApiJson(body): ApiJson<NewReadingRequest>,
 ) -> Result<(StatusCode, Json<ReadingProgress>), ApiError> {
+    let request_id = body.request_id;
+    let body = ReadingRequest {
+        book_id: body.book_id,
+        activity_date: body.activity_date,
+        pages: body.pages,
+        active_seconds: body.active_seconds,
+    };
     validate_reading(&body, oslo_today(state.clock.now()))?;
+    if let Some(request_id) = &request_id {
+        validate_request_id(request_id)?;
+    }
 
     let result = sqlx::query_as::<_, ReadingRow>(
         "WITH inserted AS (
-             INSERT INTO reading_records (book_id, activity_date, pages, active_seconds)
-             VALUES ($1, $2, $3, $4)
+             INSERT INTO reading_records
+                 (book_id, activity_date, pages, active_seconds, request_id)
+             VALUES ($1, $2, $3, $4, $5)
+             ON CONFLICT (request_id) DO NOTHING
              RETURNING id, book_id, activity_date, pages, active_seconds
          )
          SELECT i.id, i.book_id, b.title AS book_title, i.activity_date, i.pages, i.active_seconds
@@ -473,13 +508,36 @@ async fn create_reading(
     .bind(body.activity_date)
     .bind(body.pages)
     .bind(body.active_seconds)
-    .fetch_one(&state.pool)
+    .bind(&request_id)
+    .fetch_optional(&state.pool)
     .await;
     match result {
-        Ok(row) => Ok((StatusCode::CREATED, Json(ReadingProgress::from_row(row)))),
+        Ok(Some(row)) => Ok((StatusCode::CREATED, Json(ReadingProgress::from_row(row)))),
+        Ok(None) => {
+            let row = reading_from_earlier_attempt(&state, &request_id).await?;
+            Ok((StatusCode::OK, Json(ReadingProgress::from_row(row))))
+        }
         Err(error) if is_foreign_key_violation(&error) => Err(ApiError::book_not_found()),
         Err(error) => Err(database_error(error)),
     }
+}
+
+/// The reading an earlier attempt with the same id stored, as it is now. It is
+/// answered even when it was deleted since, so a late retry does not bring it back.
+async fn reading_from_earlier_attempt(
+    state: &AppState,
+    request_id: &Option<String>,
+) -> Result<ReadingRow, ApiError> {
+    sqlx::query_as::<_, ReadingRow>(
+        "SELECT r.id, r.book_id, b.title AS book_title, r.activity_date, r.pages, r.active_seconds
+         FROM reading_records r
+         JOIN books b ON b.id = r.book_id
+         WHERE r.request_id = $1",
+    )
+    .bind(request_id)
+    .fetch_one(&state.pool)
+    .await
+    .map_err(database_error)
 }
 
 async fn update_reading(
