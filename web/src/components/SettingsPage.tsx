@@ -2,20 +2,36 @@ import { useState } from 'react'
 
 import { ApiError, api } from '../api'
 import type { Copy } from '../i18n'
+import type { Language } from '../types'
+import { LanguageSwitch } from './LanguageSwitch'
 
 const EXPORT_URL_LIFETIME_MS = 1000
 
 interface SettingsPageProps {
   copy: Copy
+  language: Language
+  languagePending: boolean
+  languageError: boolean
+  onLanguageChange: (language: Language) => void
   hideClock: boolean
   onHideClockChange: (hide: boolean) => void
+  signingOut: boolean
+  logoutError: boolean
+  onSignOut: () => void
   onUnauthorized: () => void
 }
 
 export function SettingsPage({
   copy,
+  language,
+  languagePending,
+  languageError,
+  onLanguageChange,
   hideClock,
   onHideClockChange,
+  signingOut,
+  logoutError,
+  onSignOut,
   onUnauthorized,
 }: SettingsPageProps) {
   const [exporting, setExporting] = useState(false)
@@ -63,13 +79,10 @@ export function SettingsPage({
         <h1 id="workspace-settings-title" tabIndex={-1}>
           {copy.workspace.settingsTitle}
         </h1>
-        <p className="lede">{copy.workspace.settingsIntro}</p>
       </header>
 
-      <section className="panel" aria-labelledby="clock-title">
-        <div className="section-heading">
-          <h2 id="clock-title">{copy.workspace.clockTitle}</h2>
-        </div>
+      <section className="panel settings-panel" aria-labelledby="clock-title">
+        <h2 id="clock-title">{copy.workspace.clockTitle}</h2>
         <label className="switch-row">
           <input
             type="checkbox"
@@ -82,10 +95,23 @@ export function SettingsPage({
         <p className="form-note">{copy.workspace.clockNote}</p>
       </section>
 
-      <section className="panel export-panel" aria-labelledby="export-title">
-        <div className="section-heading">
-          <h2 id="export-title">{copy.workspace.exportTitle}</h2>
-        </div>
+      <section className="panel settings-panel" aria-labelledby="language-title">
+        <h2 id="language-title">{copy.common.language}</h2>
+        <LanguageSwitch
+          language={language}
+          label={copy.common.language}
+          onChange={onLanguageChange}
+          disabled={languagePending}
+        />
+        {languageError && (
+          <p className="form-error" role="alert">
+            {copy.common.languageFailed}
+          </p>
+        )}
+      </section>
+
+      <section className="panel settings-panel export-panel" aria-labelledby="export-title">
+        <h2 id="export-title">{copy.workspace.exportTitle}</h2>
         <p className="form-note">{copy.workspace.exportIntro}</p>
         <div className="export-actions">
           <button
@@ -108,6 +134,22 @@ export function SettingsPage({
           </p>
         )}
       </section>
+
+      <div className="settings-panel">
+        <button
+          className="button button-secondary"
+          type="button"
+          onClick={onSignOut}
+          disabled={signingOut}
+        >
+          {signingOut ? copy.common.loading : copy.common.signOut}
+        </button>
+        {logoutError && (
+          <p className="form-error" role="alert">
+            {copy.common.logoutFailed}
+          </p>
+        )}
+      </div>
     </>
   )
 }

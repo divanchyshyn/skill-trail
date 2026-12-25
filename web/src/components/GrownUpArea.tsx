@@ -72,21 +72,7 @@ export function GrownUpArea({
   }
 
   return (
-    <AppFrame
-      copy={copy}
-      language={language}
-      languagePending={languagePending}
-      onLanguageChange={onLanguageChange}
-      onBack={() => onNavigate('dive')}
-      onSignOut={onSignOut}
-      signingOut={signingOut}
-      logoutError={logoutError}
-    >
-      {languageError && (
-        <p className="shell-alert" role="alert">
-          {copy.common.languageFailed}
-        </p>
-      )}
+    <AppFrame copy={copy} onBack={() => onNavigate('dive')}>
       <WaitingNotice copy={copy} pages={stuckPages} onRetry={() => void onRefresh()} />
       {loadFailed && stuckPages === 0 && (
         <section className="shell-alert" role="alert">
@@ -159,8 +145,15 @@ export function GrownUpArea({
           {page === 'settings' && (
             <SettingsPage
               copy={copy}
+              language={language}
+              languagePending={languagePending}
+              languageError={languageError}
+              onLanguageChange={onLanguageChange}
               hideClock={hideClock}
               onHideClockChange={onHideClockChange}
+              signingOut={signingOut}
+              logoutError={logoutError}
+              onSignOut={onSignOut}
               onUnauthorized={onUnauthorized}
             />
           )}

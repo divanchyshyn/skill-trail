@@ -77,9 +77,9 @@ test('the grown-up area is one small button away and has its own colours', async
 
 test('the user language choice changes the whole workspace and persists', async ({ page }) => {
   await signIn(page)
-  await openPage(page, 'History')
+  await openPage(page, 'Settings')
   await page.getByRole('button', { name: 'Norsk', exact: true }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Lesingshistorikk' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Innstillinger' })).toBeVisible()
   await page.getByRole('button', { name: /Til dykket/ }).click()
   await expect(page.getByRole('heading', { level: 1, name: /Dybde/ })).toBeVisible()
   await openPage(page, 'Bøker')
@@ -90,8 +90,9 @@ test('the user language choice changes the whole workspace and persists', async 
   await expect(page.getByRole('heading', { level: 1, name: 'Bøker' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Legg til bok' })).toBeVisible()
 
+  await openPage(page, 'Innstillinger')
   await page.getByRole('button', { name: 'English', exact: true }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Books' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
 })
 
 test('manual readings persist and the summary uses aggregate arithmetic', async ({ page }) => {
@@ -199,6 +200,7 @@ test('the complete path works at phone, tablet and desktop widths', async ({ pag
     expect(chartLabelHeights.length).toBeGreaterThan(0)
     expect(Math.min(...chartLabelHeights)).toBeGreaterThanOrEqual(13)
 
+    await openPage(page, 'Settings')
     await page.getByRole('button', { name: 'Sign out' }).click()
     await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
   }
