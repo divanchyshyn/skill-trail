@@ -80,6 +80,35 @@ describe('stopwatch panel', () => {
     expect(screen.getByText('Reading saved.')).toBeInTheDocument()
   })
 
+  it('is still running after a reload, and still paused after another', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-21T12:00:00Z'))
+    const panel = (
+      <StopwatchPanel
+        copy={copyFor('en')}
+        books={[{ id: 7, title: 'Månebok', finishedOn: null }]}
+        today="2026-12-21"
+        onSubmit={vi.fn(async () => undefined)}
+        onUnauthorized={vi.fn()}
+        onActiveChange={vi.fn()}
+      />
+    )
+    const first = render(panel)
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }))
+    first.unmount()
+
+    vi.setSystemTime(new Date('2026-12-21T12:01:05Z'))
+    const second = render(panel)
+    expect(screen.getByLabelText('Active time')).toHaveTextContent('1:05')
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
+    second.unmount()
+
+    vi.setSystemTime(new Date('2026-12-21T12:30:00Z'))
+    render(panel)
+    expect(screen.getByLabelText('Active time')).toHaveTextContent('1:05')
+    expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument()
+  })
+
   it('keeps the confirmation date captured when the stopwatch stopped', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-12-21T12:00:00Z'))

@@ -8,4 +8,5 @@ Object.defineProperty(window, 'scrollTo', { value: () => undefined, writable: tr
 afterEach(() => {
   cleanup()
   window.history.replaceState(null, '', '/')
+  window.localStorage.clear()
 })

@@ -76,6 +76,6 @@ It never contains the password hash, sessions or deleted readings. New kinds of 
 ## Frontend
 
 - Five sections use hash addresses: `#/record`, `#/progress`, `#/history`, `#/books` and `#/settings`.
-- `web/src/stopwatch.ts` is a small state machine based on clock time, so a sleeping tab loses nothing. **The timer lives in memory and is lost on reload.**
+- `web/src/stopwatch.ts` is a small state machine based on clock time, so a sleeping tab loses nothing. The browser keeps it in local storage (`web/src/device.ts`), so a reload continues it. Signing out removes it.
 - `web/src/i18n.ts` holds both languages with the same shape. Server messages are never shown directly.
 - `web/src/useOsloDate.ts` refreshes the date at midnight in Oslo and when the page returns to view.
