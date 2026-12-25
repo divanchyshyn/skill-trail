@@ -9,7 +9,7 @@ It is made for one family. This document is the direction, not a contract: chang
 | Part | State |
 | --- | --- |
 | Shared password, two languages, reading records, books, export | Built and live, in the old office-like design |
-| Deep Dive home and one-button reading | Built, not released |
+| Deep Dive home and one-button reading | Built and live |
 | Daily backup | Running |
 | Quick notebook entry, home-screen app | Being built |
 | Discoveries | Planned |
