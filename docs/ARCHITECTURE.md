@@ -16,7 +16,7 @@ How the current code works. The new screens described in [PRODUCT.md](PRODUCT.md
 | `app_access` | One row: the Argon2id password hash and the saved language |
 | `sessions` | SHA-256 hash of each session token and its expiry, 30 days after login |
 | `books` | Title (unique, ignoring case) and an optional finish date |
-| `reading_records` | Book, date, whole pages, active seconds, `updated_at`, `deleted_at` |
+| `reading_records` | Book, date, whole pages, active seconds, `updated_at`, `deleted_at`, and an optional `request_id` |
 
 The database repeats the important rules: valid language, non-empty titles, positive pages and seconds, and an existing book.
 
@@ -41,10 +41,12 @@ JSON fields are camelCase and dates are `YYYY-MM-DD`. Everything except health, 
 | `GET`, `POST /api/books` | List, or add `{title}` |
 | `PATCH /api/books/{id}` | Correct the title |
 | `PUT`, `DELETE /api/books/{id}/finish` | Set `{finishedOn}`, or clear it |
-| `POST /api/readings` | `{bookId, activityDate, pages, activeSeconds}` |
+| `POST /api/readings` | `{bookId, activityDate, pages, activeSeconds}` and an optional `requestId` |
 | `PATCH`, `DELETE /api/readings/{id}` | Correct, or hide |
 | `GET /api/progress` | `{today, summary, readings}` |
 | `GET /api/export` | ZIP file |
+
+A client that may have to send a reading again puts the same `requestId` on every attempt. The first one stores it (201); later ones return the stored reading (200), so a page is never stored twice. The answer shows the reading as it is now, also when it was corrected or deleted in the meantime; a repeat changes nothing. Different data needs a new id. The id is a technical key: it is not in any response or in the export.
 
 Errors look like `{error: {code, message}}`: 401 not signed in, 403 wrong origin, 404 not found, 409 duplicate title, 422 invalid input, 429 too many login attempts.
 

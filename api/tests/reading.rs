@@ -1,5 +1,7 @@
 mod common;
 
+use std::time::Duration;
+
 use axum::http::{Method, StatusCode};
 use chrono::{TimeZone, Utc};
 use common::{
@@ -205,4 +207,193 @@ async fn oslo_day_controls_today_and_future_date_validation(pool: PgPool) {
     assert_eq!(today.status(), StatusCode::CREATED);
     let future = create_reading(&app, &cookie, book_id, "2026-12-23", 1, 60).await;
     assert_eq!(future.status(), StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+fn numbered_body(book_id: i64, seconds: i32, request_id: &str) -> Value {
+    let mut body = reading_body(book_id, "2026-12-21", 1, seconds);
+    body["requestId"] = json!(request_id);
+    body
+}
+
+#[sqlx::test]
+async fn a_reading_sent_twice_is_stored_once(pool: PgPool) {
+    seed_access(&pool).await;
+    let app = test_app(pool.clone(), TestClock::default_test());
+    let cookie = app_cookie(&app).await;
+    let book_id = create_book(&app, &cookie, "Månebok").await["id"]
+        .as_i64()
+        .unwrap();
+    let send = |body: Value| {
+        api(
+            &app,
+            Method::POST,
+            "/api/readings",
+            Some(body),
+            Some(&cookie),
+        )
+    };
+
+    let first = send(numbered_body(book_id, 240, "page-1")).await;
+    assert_eq!(first.status(), StatusCode::CREATED);
+    let first = json_body(first).await;
+    assert!(first.get("requestId").is_none());
+
+    let again = send(numbered_body(book_id, 240, "page-1")).await;
+    assert_eq!(again.status(), StatusCode::OK);
+    assert_eq!(json_body(again).await, first);
+
+    // An equal page with its own id is another page.
+    let next = send(numbered_body(book_id, 240, "page-2")).await;
+    assert_eq!(next.status(), StatusCode::CREATED);
+    // Readings without an id never collide with each other.
+    for _ in 0..2 {
+        let plain = send(reading_body(book_id, "2026-12-21", 1, 60)).await;
+        assert_eq!(plain.status(), StatusCode::CREATED);
+    }
+
+    let progress =
+        json_body(api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await).await;
+    assert_eq!(progress["summary"]["totalPages"], 4);
+}
+
+/// Sends a reading while an earlier attempt with the same id is still being
+/// stored, and lets that attempt end as `earlier_succeeds` says.
+async fn send_during_an_earlier_attempt(pool: PgPool, earlier_succeeds: bool) -> StatusCode {
+    seed_access(&pool).await;
+    let app = test_app(pool.clone(), TestClock::default_test());
+    let cookie = app_cookie(&app).await;
+    let book_id = create_book(&app, &cookie, "Månebok").await["id"]
+        .as_i64()
+        .unwrap();
+
+    let mut earlier = pool.begin().await.unwrap();
+    sqlx::query(
+        "INSERT INTO reading_records (book_id, activity_date, pages, active_seconds, request_id)
+         VALUES ($1, DATE '2026-12-21', 1, 200, 'page-1')",
+    )
+    .bind(book_id)
+    .execute(&mut *earlier)
+    .await
+    .unwrap();
+
+    let again = tokio::spawn({
+        let (app, cookie) = (app.clone(), cookie.clone());
+        async move {
+            let body = numbered_body(book_id, 200, "page-1");
+            api(
+                &app,
+                Method::POST,
+                "/api/readings",
+                Some(body),
+                Some(&cookie),
+            )
+            .await
+            .status()
+        }
+    });
+    let mut waiting = false;
+    for _ in 0..500 {
+        waiting = sqlx::query_scalar(
+            "SELECT EXISTS (
+                 SELECT 1 FROM pg_stat_activity
+                 WHERE datname = current_database() AND wait_event_type = 'Lock'
+             )",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        if waiting {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(waiting, "the second attempt must wait for the first");
+
+    if earlier_succeeds {
+        earlier.commit().await.unwrap();
+    } else {
+        earlier.rollback().await.unwrap();
+    }
+    let status = again.await.unwrap();
+    let stored: i64 = sqlx::query_scalar("SELECT count(*) FROM reading_records")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(stored, 1);
+    status
+}
+
+#[sqlx::test]
+async fn a_repeat_waits_for_the_attempt_that_is_being_stored(pool: PgPool) {
+    let status = send_during_an_earlier_attempt(pool, true).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[sqlx::test]
+async fn a_repeat_stores_the_reading_when_the_earlier_attempt_fails(pool: PgPool) {
+    let status = send_during_an_earlier_attempt(pool, false).await;
+    assert_eq!(status, StatusCode::CREATED);
+}
+
+#[sqlx::test]
+async fn a_late_repeat_neither_undoes_a_correction_nor_brings_back_a_deleted_reading(pool: PgPool) {
+    seed_access(&pool).await;
+    let app = test_app(pool, TestClock::default_test());
+    let cookie = app_cookie(&app).await;
+    let book_id = create_book(&app, &cookie, "Månebok").await["id"]
+        .as_i64()
+        .unwrap();
+    let send = |body: Value| {
+        api(
+            &app,
+            Method::POST,
+            "/api/readings",
+            Some(body),
+            Some(&cookie),
+        )
+    };
+
+    let saved = json_body(send(numbered_body(book_id, 240, "page-1")).await).await;
+    let uri = format!("/api/readings/{}", saved["id"]);
+    let corrected = api(
+        &app,
+        Method::PATCH,
+        &uri,
+        Some(reading_body(book_id, "2026-12-20", 2, 300)),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(corrected.status(), StatusCode::OK);
+    let repeat = send(numbered_body(book_id, 240, "page-1")).await;
+    assert_eq!(repeat.status(), StatusCode::OK);
+    assert_eq!(json_body(repeat).await["pages"], 2);
+
+    let deleted = api(&app, Method::DELETE, &uri, None, Some(&cookie)).await;
+    assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+    let repeat = send(numbered_body(book_id, 240, "page-1")).await;
+    assert_eq!(repeat.status(), StatusCode::OK);
+    let progress =
+        json_body(api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await).await;
+    assert_eq!(progress["summary"]["totalPages"], 0);
+}
+
+#[sqlx::test]
+async fn request_ids_are_short_plain_text(pool: PgPool) {
+    seed_access(&pool).await;
+    let app = test_app(pool, TestClock::default_test());
+    let cookie = app_cookie(&app).await;
+    let book_id = create_book(&app, &cookie, "Månebok").await["id"]
+        .as_i64()
+        .unwrap();
+    for request_id in ["", "to ord", "æ", &"x".repeat(65)] {
+        let response = api(
+            &app,
+            Method::POST,
+            "/api/readings",
+            Some(numbered_body(book_id, 60, request_id)),
+            Some(&cookie),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    }
 }

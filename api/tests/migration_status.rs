@@ -11,7 +11,7 @@ async fn status_reports_pending_without_creating_history_or_applying_anything(po
             .iter()
             .map(|migration| migration.version)
             .collect::<Vec<_>>(),
-        vec![1, 2, 3, 4, 5]
+        vec![1, 2, 3, 4, 5, 6]
     );
     assert!(before.out_of_order.is_empty());
     assert!(before.is_consistent());
