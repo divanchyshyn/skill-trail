@@ -1,0 +1,380 @@
+mod common;
+
+use std::{
+    collections::BTreeMap,
+    io::{Cursor, Read},
+};
+
+use axum::{
+    Router,
+    http::{Method, StatusCode},
+};
+use chrono::NaiveDate;
+use common::{
+    TestClock, api, app_cookie, create_book, create_reading, json_body, seed_access, test_app,
+};
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use skill_trail::restore::{read_export, restore};
+use sqlx::PgPool;
+
+fn today() -> NaiveDate {
+    NaiveDate::from_ymd_opt(2026, 12, 21).unwrap()
+}
+
+async fn export(app: &Router, cookie: &str) -> Vec<u8> {
+    let response = api(app, Method::GET, "/api/export", None, Some(cookie)).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response.into_body().collect().await.unwrap();
+    body.to_bytes().to_vec()
+}
+
+fn entries(archive: &[u8]) -> BTreeMap<String, String> {
+    let mut archive = zip::ZipArchive::new(Cursor::new(archive)).unwrap();
+    (0..archive.len())
+        .map(|index| {
+            let mut entry = archive.by_index(index).unwrap();
+            let name = entry.name().unwrap().into_owned();
+            let mut content = String::new();
+            entry.read_to_string(&mut content).unwrap();
+            (name, content)
+        })
+        .collect()
+}
+
+/// Everything the restore may touch, plus what it must leave alone.
+async fn database_state(pool: &PgPool) -> (i64, i64, String, String, i64) {
+    sqlx::query_as(
+        "SELECT (SELECT count(*) FROM books), (SELECT count(*) FROM reading_records),
+                language, password_hash, (SELECT count(*) FROM sessions)
+         FROM app_access",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+fn sample() -> Value {
+    json!({
+        "formatVersion": 3,
+        "exportedAt": "2026-12-21T12:00:00Z",
+        "settings": {"language": "nb"},
+        "books": [
+            {"id": 2, "title": "Månebok", "finishedOn": "2026-12-20"},
+            {"id": 5, "title": "Havbok", "finishedOn": null}
+        ],
+        "readingRecords": [
+            {
+                "id": 3, "bookId": 2, "bookTitle": "Månebok", "activityDate": "2026-12-20",
+                "pages": 2, "activeSeconds": 480, "secondsPerPage": 240.0
+            },
+            {
+                "id": 9, "bookId": 5, "bookTitle": "Havbok", "activityDate": "2026-12-21",
+                "pages": 1, "activeSeconds": 60, "secondsPerPage": 60.0
+            }
+        ]
+    })
+}
+
+fn read_error(document: &Value) -> String {
+    let error = read_export(document.to_string().as_bytes(), today()).unwrap_err();
+    format!("{error:#}")
+}
+
+#[sqlx::test]
+async fn an_export_restored_into_an_empty_database_exports_the_same_again(pool: PgPool) {
+    seed_access(&pool).await;
+    let app = test_app(pool.clone(), TestClock::default_test());
+    let cookie = app_cookie(&app).await;
+    api(
+        &app,
+        Method::PATCH,
+        "/api/settings/language",
+        Some(json!({"language": "nb"})),
+        Some(&cookie),
+    )
+    .await;
+
+    let mut books = Vec::new();
+    for title in ["Månebok", "=SUM(1,1), \"bok\"", "Uten lesing", "Havbok 🌊"] {
+        books.push(
+            create_book(&app, &cookie, title).await["id"]
+                .as_i64()
+                .unwrap(),
+        );
+    }
+    // A gap in the numbers, as a real database gets after a failed insert.
+    sqlx::query("DELETE FROM books WHERE id = $1")
+        .bind(books[1])
+        .execute(&pool)
+        .await
+        .unwrap();
+    let finished = api(
+        &app,
+        Method::PUT,
+        &format!("/api/books/{}/finish", books[0]),
+        Some(json!({"finishedOn": "2026-12-20"})),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(finished.status(), StatusCode::OK);
+
+    // The later day is entered first, and two readings share a day.
+    let mut readings = Vec::new();
+    for (book, date, pages, seconds) in [
+        (books[3], "2026-12-21", 7, 1000),
+        (books[0], "2026-12-20", 2, 480),
+        (books[0], "2026-12-20", 1, 61),
+        (books[3], "2026-12-19", 4, 900),
+    ] {
+        let response = create_reading(&app, &cookie, book, date, pages, seconds).await;
+        assert_eq!(response.status(), StatusCode::CREATED);
+        readings.push(json_body(response).await["id"].as_i64().unwrap());
+    }
+    let deleted = api(
+        &app,
+        Method::DELETE,
+        &format!("/api/readings/{}", readings[3]),
+        None,
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+    let before = export(&app, &cookie).await;
+
+    sqlx::query("TRUNCATE books, reading_records RESTART IDENTITY")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE app_access SET language = 'en'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (_, _, _, password_hash, sessions) = database_state(&pool).await;
+
+    let file = read_export(&before, today()).unwrap();
+    assert_eq!(file.exported_at.to_rfc3339(), "2026-12-21T12:00:00+00:00");
+    restore(&pool, &file.snapshot).await.unwrap();
+
+    assert_eq!(
+        database_state(&pool).await,
+        (3, 3, "nb".to_string(), password_hash, sessions)
+    );
+    assert_eq!(entries(&export(&app, &cookie).await), entries(&before));
+
+    // New records continue after the restored ones.
+    let new_book = create_book(&app, &cookie, "Ny bok").await["id"]
+        .as_i64()
+        .unwrap();
+    assert_eq!(new_book, books[3] + 1);
+    let new_reading = create_reading(&app, &cookie, new_book, "2026-12-21", 3, 300).await;
+    assert_eq!(new_reading.status(), StatusCode::CREATED);
+    assert_eq!(json_body(new_reading).await["id"], readings[2] + 1);
+}
+
+#[sqlx::test]
+async fn an_export_without_books_restores_the_language_only(pool: PgPool) {
+    seed_access(&pool).await;
+    let mut document = sample();
+    document["books"] = json!([]);
+    document["readingRecords"] = json!([]);
+
+    let file = read_export(document.to_string().as_bytes(), today()).unwrap();
+    restore(&pool, &file.snapshot).await.unwrap();
+
+    let state = database_state(&pool).await;
+    assert_eq!((state.0, state.1, state.2.as_str()), (0, 0, "nb"));
+    let first_id: i64 =
+        sqlx::query_scalar("INSERT INTO books (title) VALUES ('Første') RETURNING id")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(first_id, 1);
+}
+
+#[sqlx::test]
+async fn restore_refuses_a_database_with_books_or_hidden_readings(pool: PgPool) {
+    seed_access(&pool).await;
+    let app = test_app(pool.clone(), TestClock::default_test());
+    let cookie = app_cookie(&app).await;
+    let file = read_export(sample().to_string().as_bytes(), today()).unwrap();
+
+    let book = create_book(&app, &cookie, "Finnes").await["id"]
+        .as_i64()
+        .unwrap();
+    let with_book = database_state(&pool).await;
+    let error = restore(&pool, &file.snapshot).await.unwrap_err();
+    assert!(error.to_string().contains("already contains"), "{error:#}");
+    assert_eq!(database_state(&pool).await, with_book);
+
+    let reading = json_body(create_reading(&app, &cookie, book, "2026-12-20", 1, 60).await).await;
+    api(
+        &app,
+        Method::DELETE,
+        &format!("/api/readings/{}", reading["id"]),
+        None,
+        Some(&cookie),
+    )
+    .await;
+    let with_hidden_reading = database_state(&pool).await;
+    assert_eq!(with_hidden_reading.1, 1);
+    let error = restore(&pool, &file.snapshot).await.unwrap_err();
+    assert!(error.to_string().contains("already contains"), "{error:#}");
+    assert_eq!(database_state(&pool).await, with_hidden_reading);
+}
+
+#[sqlx::test]
+async fn restore_needs_the_password_to_be_set_first(pool: PgPool) {
+    let file = read_export(sample().to_string().as_bytes(), today()).unwrap();
+    let error = restore(&pool, &file.snapshot).await.unwrap_err();
+    assert!(error.to_string().contains("access init"), "{error:#}");
+    let books: i64 = sqlx::query_scalar("SELECT count(*) FROM books")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(books, 0);
+}
+
+#[sqlx::test]
+async fn a_failure_halfway_leaves_nothing_behind(pool: PgPool) {
+    seed_access(&pool).await;
+    let before = database_state(&pool).await;
+
+    // Only the database knows that titles are compared without case.
+    let mut same_title = sample();
+    same_title["books"][1]["title"] = json!("MÅNEBOK");
+    same_title["readingRecords"][1]["bookTitle"] = json!("MÅNEBOK");
+    let file = read_export(same_title.to_string().as_bytes(), today()).unwrap();
+    let error = restore(&pool, &file.snapshot).await.unwrap_err();
+    assert!(error.to_string().contains("same title"), "{error:#}");
+    assert_eq!(database_state(&pool).await, before);
+
+    // Older than Postgres can store, so the books go in and the readings fail.
+    let mut ancient = sample();
+    ancient["readingRecords"][0]["activityDate"] = json!("-9999-01-01");
+    let file = read_export(ancient.to_string().as_bytes(), today()).unwrap();
+    let error = restore(&pool, &file.snapshot).await.unwrap_err();
+    assert!(error.to_string().contains("readings"), "{error:#}");
+    assert_eq!(database_state(&pool).await, before);
+
+    // The same database still takes the good file.
+    let file = read_export(sample().to_string().as_bytes(), today()).unwrap();
+    restore(&pool, &file.snapshot).await.unwrap();
+    let after = database_state(&pool).await;
+    assert_eq!((after.0, after.1, after.2.as_str()), (2, 2, "nb"));
+}
+
+#[sqlx::test]
+async fn a_damaged_zip_file_is_refused(pool: PgPool) {
+    seed_access(&pool).await;
+    let app = test_app(pool.clone(), TestClock::default_test());
+    let cookie = app_cookie(&app).await;
+    create_book(&app, &cookie, "Hemmelig").await;
+    let good = export(&app, &cookie).await;
+    assert!(read_export(&good, today()).is_ok());
+
+    for length in [0, 1, 2, 100, good.len() / 2, good.len() - 1] {
+        assert!(
+            read_export(&good[..length], today()).is_err(),
+            "cut to {length} bytes"
+        );
+    }
+
+    // One changed letter still gives valid JSON; the ZIP checksum catches it.
+    let mut changed = good.clone();
+    let position = changed
+        .windows(8)
+        .position(|window| window == b"Hemmelig")
+        .unwrap();
+    changed[position] = b'X';
+    let error = read_export(&changed, today()).unwrap_err();
+    assert!(format!("{error:#}").contains("damaged"), "{error:#}");
+}
+
+#[test]
+fn unknown_format_versions_are_refused_by_name() {
+    for version in [2, 4] {
+        let error = read_error(&json!({"formatVersion": version, "somethingNew": true}));
+        assert!(
+            error.contains(&format!("format version {version}")),
+            "{error}"
+        );
+        assert!(error.contains("version 3"), "{error}");
+    }
+}
+
+#[test]
+fn only_exactly_the_exported_fields_are_accepted() {
+    assert!(read_export(sample().to_string().as_bytes(), today()).is_ok());
+
+    for pointer in ["", "/settings", "/books/0", "/readingRecords/0"] {
+        let fields = sample()
+            .pointer(pointer)
+            .unwrap()
+            .as_object()
+            .unwrap()
+            .clone();
+        for field in fields.keys() {
+            let mut document = sample();
+            let object = document.pointer_mut(pointer).unwrap();
+            object.as_object_mut().unwrap().remove(field);
+            let error = read_error(&document);
+            assert!(error.contains("not a valid"), "{pointer}/{field}: {error}");
+        }
+        let mut document = sample();
+        document.pointer_mut(pointer).unwrap()["extra"] = json!(1);
+        let error = read_error(&document);
+        assert!(error.contains("not a valid"), "{pointer}/extra: {error}");
+    }
+}
+
+#[test]
+fn values_the_app_would_refuse_are_refused_without_quoting_titles() {
+    let long_title = "a".repeat(201);
+    for (pointer, value, expected) in [
+        ("/settings/language", json!("sv"), "not a valid"),
+        ("/exportedAt", json!("yesterday"), "not a valid"),
+        ("/books/0/id", json!(0), "Book 0"),
+        ("/books/0/id", json!(i64::MAX), "out of range"),
+        ("/books/0/id", json!(5), "Book 5 is in the file twice"),
+        ("/books/0/title", json!(""), "1 to 200 characters"),
+        ("/books/0/title", json!(long_title), "1 to 200 characters"),
+        ("/books/0/title", json!("To\nlinjer"), "control characters"),
+        ("/books/0/title", json!(" Månebok"), "with a space"),
+        ("/books/0/title", json!("Solbok"), "Reading 3"),
+        ("/books/0/finishedOn", json!("2026-12-22"), "future"),
+        ("/books/0/finishedOn", json!("2026-02-30"), "not a valid"),
+        ("/readingRecords/0/id", json!(-1), "out of range"),
+        (
+            "/readingRecords/0/id",
+            json!(9),
+            "Reading 9 is in the file twice",
+        ),
+        ("/readingRecords/0/bookId", json!(4), "book 4, which is not"),
+        (
+            "/readingRecords/0/bookId",
+            json!(5),
+            "not the title of book 5",
+        ),
+        (
+            "/readingRecords/0/activityDate",
+            json!("2026-12-22"),
+            "future",
+        ),
+        ("/readingRecords/0/pages", json!(0), "Pages"),
+        ("/readingRecords/0/pages", json!(1.5), "not a valid"),
+        ("/readingRecords/0/pages", json!("Månebok"), "not a valid"),
+        (
+            "/readingRecords/0/activeSeconds",
+            json!(0),
+            "at least one second",
+        ),
+    ] {
+        let mut document = sample();
+        *document.pointer_mut(pointer).unwrap() = value.clone();
+        let error = read_error(&document);
+        assert!(error.contains(expected), "{pointer} = {value}: {error}");
+        assert!(!error.contains("bok\""), "{error}");
+        assert!(!error.contains("Månebok"), "{error}");
+    }
+}

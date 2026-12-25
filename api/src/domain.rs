@@ -33,6 +33,41 @@ pub fn oslo_today(now: DateTime<Utc>) -> NaiveDate {
     now.with_timezone(&Oslo).date_naive()
 }
 
+/// Returns the title as it is stored, without surrounding spaces.
+pub fn normalize_title(input: &str) -> Result<String, &'static str> {
+    let title = input.trim();
+    let length = title.chars().count();
+    if length == 0 || length > 200 || title.chars().any(char::is_control) {
+        return Err("Book titles must contain 1 to 200 characters and no control characters.");
+    }
+    Ok(title.to_string())
+}
+
+pub fn validate_finish_date(finished_on: NaiveDate, today: NaiveDate) -> Result<(), &'static str> {
+    if finished_on > today {
+        return Err("The finish date cannot be in the future.");
+    }
+    Ok(())
+}
+
+pub fn validate_reading(
+    activity_date: NaiveDate,
+    pages: i32,
+    active_seconds: i32,
+    today: NaiveDate,
+) -> Result<(), &'static str> {
+    if pages <= 0 {
+        return Err("Pages must be a positive whole number.");
+    }
+    if active_seconds <= 0 {
+        return Err("Active reading time must be at least one second.");
+    }
+    if activity_date > today {
+        return Err("The reading date cannot be in the future.");
+    }
+    Ok(())
+}
+
 /// Counts the consecutive reading days ending today, or yesterday when today
 /// has no reading yet. A full missed calendar day ends the current run.
 pub fn current_streak(today: NaiveDate, dates: &[NaiveDate]) -> i32 {
