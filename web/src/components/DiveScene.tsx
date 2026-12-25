@@ -6,10 +6,13 @@ import { waterAt } from '../dive/water'
 
 /** The depth the reader last saw on this device. Pages logged since then play as a descent. */
 export const SEEN_DEPTH_KEY = 'seen-depth'
-/** The last picture of the dive, shown at once while the 3D scene is being built. */
+/** The last picture of the dive. It shows at once while the 3D scene is built, and in its place. */
 export const PICTURE_KEY = 'picture'
 
 const PICTURE_WIDTH = 480
+/** A phone may take the graphics away from a page in the background. How often to ask for them back. */
+const MOST_RETURNS = 3
+const RETURN_MS = 1_500
 
 /** Where a visit starts: at the depth seen last, or at the true one if pages were removed. */
 export function firstDepth(depth: number): number {
@@ -42,12 +45,15 @@ interface DiveSceneProps {
 export function DiveScene({ depth, active, onDepth }: DiveSceneProps) {
   const host = useRef<HTMLDivElement>(null)
   const [from] = useState(() => firstDepth(depth))
-  const [picture] = useState(() => {
+  const [picture, setPicture] = useState(() => {
     const stored = readStored(PICTURE_KEY)
     return typeof stored === 'string' && stored.startsWith('data:image/') ? stored : null
   })
   const [scene, setScene] = useState<MountedDive | null>(null)
   const [plain, setPlain] = useState(false)
+  /** How many times the 3D scene was lost after it had worked. */
+  const [losses, setLosses] = useState(0)
+  const [returns, setReturns] = useState(0)
   const sentTo = useRef(from)
 
   useEffect(() => {
@@ -57,14 +63,19 @@ export function DiveScene({ depth, active, onDepth }: DiveSceneProps) {
     let mounted: MountedDive | null = null
     const keepPicture = () => {
       const image = mounted?.snapshot(PICTURE_WIDTH)
-      if (image) writeStored(PICTURE_KEY, image)
+      if (!image) return
+      writeStored(PICTURE_KEY, image)
+      setPicture(image)
     }
     import('../dive').then(
       ({ mountDive }) => {
         if (gone) return
-        sentTo.current = from
-        mounted = mountDive(element, from, {
-          onReady: keepPicture,
+        let worked = false
+        mounted = mountDive(element, sentTo.current, {
+          onReady: () => {
+            worked = true
+            keepPicture()
+          },
           onDepth,
           onArrive: (arrived) => {
             writeStored(SEEN_DEPTH_KEY, arrived)
@@ -73,6 +84,7 @@ export function DiveScene({ depth, active, onDepth }: DiveSceneProps) {
           onFailure: () => {
             setScene(null)
             setPlain(true)
+            if (worked) setLosses((count) => count + 1)
           },
         })
         setScene(mounted)
@@ -85,7 +97,23 @@ export function DiveScene({ depth, active, onDepth }: DiveSceneProps) {
       gone = true
       mounted?.dispose()
     }
-  }, [from, onDepth])
+    // Counting a return builds the scene again.
+  }, [returns, onDepth])
+
+  useEffect(() => {
+    if (losses === returns || returns === MOST_RETURNS) return
+    const comeBack = () => {
+      if (document.visibilityState !== 'visible') return
+      setPlain(false)
+      setReturns(losses)
+    }
+    const timer = window.setTimeout(comeBack, RETURN_MS)
+    document.addEventListener('visibilitychange', comeBack)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', comeBack)
+    }
+  }, [losses, returns])
 
   useEffect(() => {
     scene?.setActive(active)
@@ -107,7 +135,7 @@ export function DiveScene({ depth, active, onDepth }: DiveSceneProps) {
 
   return (
     <div className="dive-scene" aria-hidden="true" style={{ backgroundImage: waterColours(depth) }}>
-      {picture && !plain && <img className="dive-picture" src={picture} alt="" />}
+      {picture && <img className="dive-picture" src={picture} alt="" />}
       <div className="dive-canvas" ref={host} />
     </div>
   )

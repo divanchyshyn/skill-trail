@@ -335,6 +335,25 @@ describe('the dive', () => {
     expect(depth()).toBe('Depth 10 m')
   })
 
+  it('is not built until it is shown', async () => {
+    window.history.replaceState(null, '', '#/books')
+    await open()
+    expect(fakeDive.mountedAt).toEqual([])
+    press(/To the dive/)
+    await wait()
+    expect(fakeDive.mountedAt).toEqual([0])
+  })
+
+  it('comes back when the phone took the graphics away for a while', async () => {
+    server.read(1, '2026-12-20')
+    await open()
+    act(() => fakeDive.events.onReady?.())
+    act(() => fakeDive.events.onFailure?.())
+    expect(depth()).toBe('Depth 10 m')
+    await wait(2_000)
+    expect(fakeDive.mountedAt).toEqual([10, 10])
+  })
+
   it('works without the 3D picture', async () => {
     await open()
     act(() => fakeDive.events.onFailure?.())

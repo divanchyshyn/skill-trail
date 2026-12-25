@@ -69,6 +69,9 @@ export function Workspace({
   const [asking, setAsking] = useState(false)
   const [hideClock, setHideClock] = useState(() => readStored(HIDE_CLOCK_KEY) === true)
   const [signingOut, setSigningOut] = useState(false)
+  /** The dive is built when it is first shown, and waits behind the other screens from then on. */
+  const [diveOpened, setDiveOpened] = useState(false)
+  if (page === 'dive' && !diveOpened) setDiveOpened(true)
   const firstPage = useRef(true)
 
   useWakeLock(clock.phase === 'running')
@@ -174,41 +177,41 @@ export function Workspace({
     setSigningOut(false)
   }
 
-  const openSeconds = elapsedWholeSeconds(clock.accumulatedMs)
-
   return (
     <>
-      <DiveHome
-        copy={copy}
-        language={language}
-        active={page === 'dive'}
-        depth={depth}
-        week={week}
-        pagesToday={pagesToday}
-        books={books}
-        book={book}
-        openPage={
-          clock.phase === 'paused'
-            ? {
-                seconds: openSeconds,
-                stoppedByItself: clock.accumulatedMs >= LONGEST_PAGE_MS,
-                asking,
-              }
-            : null
-        }
-        hideClock={hideClock}
-        stuckPages={stuckPages}
-        onRetry={() => void sync()}
-        onStart={() => {
-          if (book) change((current) => startReading(current, book.id, Date.now()))
-        }}
-        onResume={() => change((current) => resumeReading(current, Date.now()))}
-        onFinishDay={finishDay}
-        onAnswer={answer}
-        onChooseBook={pickBook}
-        onAddBook={() => navigate('books')}
-        onGrownUps={() => navigate('history')}
-      />
+      {diveOpened && (
+        <DiveHome
+          copy={copy}
+          language={language}
+          active={page === 'dive'}
+          depth={depth}
+          week={week}
+          pagesToday={pagesToday}
+          books={books}
+          book={book}
+          openPage={
+            clock.phase === 'paused'
+              ? {
+                  seconds: elapsedWholeSeconds(clock.accumulatedMs),
+                  stoppedByItself: clock.accumulatedMs >= LONGEST_PAGE_MS,
+                  asking,
+                }
+              : null
+          }
+          hideClock={hideClock}
+          stuckPages={stuckPages}
+          onRetry={() => void sync()}
+          onStart={() => {
+            if (book) change((current) => startReading(current, book.id, Date.now()))
+          }}
+          onResume={() => change((current) => resumeReading(current, Date.now()))}
+          onFinishDay={finishDay}
+          onAnswer={answer}
+          onChooseBook={pickBook}
+          onAddBook={() => navigate('books')}
+          onGrownUps={() => navigate('history')}
+        />
+      )}
 
       {page === 'read' && (
         <ReadingScreen
