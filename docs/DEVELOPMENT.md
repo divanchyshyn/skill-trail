@@ -20,7 +20,7 @@ The user does not need to approve each merge, but can ask to hold any of them. A
 
 - New behaviour comes with tests, and a bug fix with a test that would have caught it.
 - Database tests run against a real Postgres. Browser tests cover the main path at phone, tablet and desktop width.
-- Tests cannot judge looks. Show the user the result.
+- Tests cannot judge looks. Show the user the result. `pnpm --dir web build:demo` builds the whole app with made-up records into one file, `web/dist/demo/index.html`. It needs no server and loads nothing, so it can go on a private page and be opened on a phone.
 - Update a document only when it would otherwise be wrong. Do not write history into docs; Git has it.
 
 ## Pull requests
