@@ -20,9 +20,12 @@ The last command prepares the database and asks twice for a password of at least
 | --- | --- |
 | Rebuild after changing code | `docker compose up -d --build` |
 | Apply new migrations | `docker compose run --rm api skill-trail migrate` |
+| Restore an export into an empty copy | `docker compose run --rm -v "$HOME\Downloads:/restore:ro" api skill-trail restore /restore/skill-trail-export.zip` |
 | Reset the password, signing everyone out | `docker compose run --rm api skill-trail access reset-password` |
 | Stop and keep the data | `docker compose down` |
 | Stop and **delete the local data** | `docker compose down -v` |
+
+Before restoring, check that the file is the newest one: browsers save a second download as `skill-trail-export (1).zip`. The command prints when the export was made.
 
 These commands are for the local copy only. For the live site, see [docs/ACCOUNT-OPERATIONS.md](docs/ACCOUNT-OPERATIONS.md).
 

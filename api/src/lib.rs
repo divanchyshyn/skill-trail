@@ -5,6 +5,7 @@ pub mod db;
 pub mod domain;
 pub mod error;
 pub mod export;
+pub mod restore;
 pub mod state;
 
 pub use api::app;

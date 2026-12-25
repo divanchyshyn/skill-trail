@@ -6,7 +6,7 @@ How the live site runs, how to release and how to go back. Setting the site's pa
 
 <https://skilltrail.divanchyshyn.com/> runs the newest version listed in the [release history](#release-history). Merged changes are not live until they are released.
 
-There are **no automatic backups and no tested restore yet**. Both must exist before the app is used for real. Until then, take a Neon snapshot before every migration.
+There are **no automatic backups yet**. They must exist, and a restore must have been practised, before the app is used for real. `skill-trail restore` ([how it works](ARCHITECTURE.md#export)) has only been tried on a local copy. It needs an empty database, and there is no procedure for the live site yet. Always take a Neon snapshot before a migration.
 
 | Part | Value |
 | --- | --- |

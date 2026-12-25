@@ -25,7 +25,10 @@ use crate::{
         CurrentSession, SESSION_TTL_DAYS, clear_session_cookie, hash_session_token,
         new_session_token, session_cookie, session_token, verify_password,
     },
-    domain::{Language, ProgressResponse, ReadingProgress, ReadingRow, build_progress, oslo_today},
+    domain::{
+        Language, ProgressResponse, ReadingProgress, ReadingRow, build_progress, normalize_title,
+        oslo_today, validate_finish_date, validate_reading,
+    },
     error::ApiError,
     export::{build_archive, load_export_snapshot},
     state::AppState,
@@ -323,23 +326,12 @@ struct CreateBookRequest {
     title: String,
 }
 
-fn normalize_title(input: &str) -> Result<String, ApiError> {
-    let title = input.trim();
-    let length = title.chars().count();
-    if length == 0 || length > 200 || title.chars().any(char::is_control) {
-        return Err(ApiError::validation(
-            "Book titles must contain 1 to 200 characters and no control characters.",
-        ));
-    }
-    Ok(title.to_string())
-}
-
 async fn create_book(
     _session: CurrentSession,
     State(state): State<AppState>,
     ApiJson(body): ApiJson<CreateBookRequest>,
 ) -> Result<(StatusCode, Json<Book>), ApiError> {
-    let title = normalize_title(&body.title)?;
+    let title = normalize_title(&body.title).map_err(ApiError::validation)?;
     let result = sqlx::query_as::<_, Book>(
         "INSERT INTO books (title) VALUES ($1)
              RETURNING id, title, finished_on",
@@ -360,7 +352,7 @@ async fn update_book(
     Path(id): Path<i64>,
     ApiJson(body): ApiJson<CreateBookRequest>,
 ) -> Result<Json<Book>, ApiError> {
-    let title = normalize_title(&body.title)?;
+    let title = normalize_title(&body.title).map_err(ApiError::validation)?;
     let result = sqlx::query_as::<_, Book>(
         "UPDATE books SET title = $2 WHERE id = $1
          RETURNING id, title, finished_on",
@@ -389,11 +381,8 @@ async fn finish_book(
     Path(id): Path<i64>,
     ApiJson(body): ApiJson<FinishBookRequest>,
 ) -> Result<Json<Book>, ApiError> {
-    if body.finished_on > oslo_today(state.clock.now()) {
-        return Err(ApiError::validation(
-            "The finish date cannot be in the future.",
-        ));
-    }
+    validate_finish_date(body.finished_on, oslo_today(state.clock.now()))
+        .map_err(ApiError::validation)?;
     let book = sqlx::query_as::<_, Book>(
         "UPDATE books SET finished_on = $2 WHERE id = $1
          RETURNING id, title, finished_on",
@@ -433,23 +422,11 @@ struct ReadingRequest {
     active_seconds: i32,
 }
 
-fn validate_reading(body: &ReadingRequest, today: NaiveDate) -> Result<(), ApiError> {
-    if body.pages <= 0 {
-        return Err(ApiError::validation(
-            "Pages must be a positive whole number.",
-        ));
+impl ReadingRequest {
+    fn validate(&self, today: NaiveDate) -> Result<(), ApiError> {
+        validate_reading(self.activity_date, self.pages, self.active_seconds, today)
+            .map_err(ApiError::validation)
     }
-    if body.active_seconds <= 0 {
-        return Err(ApiError::validation(
-            "Active reading time must be at least one second.",
-        ));
-    }
-    if body.activity_date > today {
-        return Err(ApiError::validation(
-            "The reading date cannot be in the future.",
-        ));
-    }
-    Ok(())
 }
 
 async fn create_reading(
@@ -457,7 +434,7 @@ async fn create_reading(
     State(state): State<AppState>,
     ApiJson(body): ApiJson<ReadingRequest>,
 ) -> Result<(StatusCode, Json<ReadingProgress>), ApiError> {
-    validate_reading(&body, oslo_today(state.clock.now()))?;
+    body.validate(oslo_today(state.clock.now()))?;
 
     let result = sqlx::query_as::<_, ReadingRow>(
         "WITH inserted AS (
@@ -488,7 +465,7 @@ async fn update_reading(
     Path(id): Path<i64>,
     ApiJson(body): ApiJson<ReadingRequest>,
 ) -> Result<Json<ReadingProgress>, ApiError> {
-    validate_reading(&body, oslo_today(state.clock.now()))?;
+    body.validate(oslo_today(state.clock.now()))?;
 
     let result = sqlx::query_as::<_, ReadingRow>(
         "WITH changed AS (
