@@ -6,7 +6,7 @@ How the live site runs, how to release and how to go back. Setting the site's pa
 
 <https://skilltrail.divanchyshyn.com/> runs the newest version listed in the [release history](#release-history). Merged changes are not live until they are released.
 
-There are **no automatic backups yet**. They must exist, and a restore must have been practised, before the app is used for real; see [Backup and restore](#backup-and-restore). Always take a Neon snapshot before a migration.
+A backup is saved **every night at 03:00**; see [Backup and restore](#backup-and-restore). Always take a Neon snapshot before a migration.
 
 | Part | Value |
 | --- | --- |
@@ -19,7 +19,7 @@ There are **no automatic backups yet**. They must exist, and a restore must have
 | Database address | Secret Manager secret `skill-trail-database-url`, stored in `europe-north1` only |
 | Runs the site | `skill-trail-run@skill-trail-prod.iam.gserviceaccount.com` |
 | Runs releases | `skill-trail-release@skill-trail-prod.iam.gserviceaccount.com`, through GitHub, without a stored key |
-| Backups | Private bucket `skill-trail-prod-backups` in `europe-north1`; still empty |
+| Backups | Private bucket `skill-trail-prod-backups` in `europe-north1`; job and timer `skill-trail-backup` |
 | Runs backups | `skill-trail-backup@skill-trail-prod.iam.gserviceaccount.com` |
 | Runs password jobs | `skill-trail-accounts@skill-trail-prod.iam.gserviceaccount.com` |
 | Cost alert | `Skill Trail production guard`: 10 NOK. It warns; it does not stop spending |
@@ -72,7 +72,12 @@ To undo a migration, restore the Neon snapshot. This has not been practised, so 
 
 An export holds everything the family would miss, but not the password or deleted readings. `skill-trail backup` makes the file and `skill-trail restore` reads it back; [ARCHITECTURE.md](ARCHITECTURE.md#export) describes both. The **Export** button in the app gives the same file, for a copy of your own.
 
-**State on 2026-12-25: not running yet.** The commands, the storage and its account exist. The job, the warning emails and the timer wait for a release that contains the `backup` command. Restoring has only been tried on a local copy; the steps for the live site below have not been practised.
+**State on 2026-12-25: set up; the first nightly run is on 26 December.** The timer was started once by hand and saved a file. A real backup was restored into an empty local copy, and a new backup of that copy was identical. Both kinds of failure opened an alert.
+
+Still open:
+
+- Step 5 of the [setup](#set-up-the-daily-backup). Until it is done, a release does not update the backup job. It runs the image of commit `3d4e7e7`, from the [release that stopped](#release-history). After a release, give it the new image by hand, as in step 5 of [Manual release](#manual-release).
+- The steps for restoring the live site have not been practised.
 
 ### Check a backup
 
@@ -104,7 +109,7 @@ Only when the user asks, and only into an empty database. **Nobody opens the sit
 
 ### Set up the daily backup
 
-The user agreed to this on 2026-12-25. Step 1 was done that day; steps 2 to 6 need a live version that has the `backup` command.
+The user agreed to this on 2026-12-25. Steps 1 to 4 were done that day and stay here as a record: do not run them again.
 
 Every night at 03:00 Cloud Scheduler starts the Cloud Run job `skill-trail-backup`. It writes one file to a private bucket in Finland. Files are never deleted automatically; a deleted file can be brought back for 90 days. An account of its own does this, so the site itself cannot touch the backups. A run that fails or cannot start sends an email.
 
@@ -112,7 +117,7 @@ Expected cost: less than 1 øre a month for storage; the rest is within the free
 
 Set the values from [Manual release](#manual-release). Stay in one window, run **one command at a time** and stop at the first error.
 
-**1. The bucket and the account.** Done on 2026-12-25. The later steps only need these values:
+**1. The bucket and the account.** All steps need these values:
 
 ```powershell
 $bucket = 'skill-trail-prod-backups'
@@ -121,8 +126,6 @@ $backupSa = 'skill-trail-backup@skill-trail-prod.iam.gserviceaccount.com'
 $releaseSa = 'skill-trail-release@skill-trail-prod.iam.gserviceaccount.com'
 $common = "--project=$env:ST_GCP_PROJECT"
 ```
-
-What was run, for the record. Do not run it again:
 
 ```powershell
 & $gcloud services enable storage.googleapis.com cloudscheduler.googleapis.com monitoring.googleapis.com $common
@@ -205,7 +208,7 @@ Make the job fail on purpose. The email must arrive within about 15 minutes:
 & $gcloud scheduler jobs run $backupJob $common --location=europe-west1
 ```
 
-This first start must be refused, because the permission is still missing, and the second kind of email must arrive. Then give the permission, wait two minutes and start it again. A new file must appear within a few minutes:
+A new timer needs about two minutes before a start does anything. The first start must be refused, because the permission is still missing, and the second kind of email must arrive. Then give the permission, wait two minutes and start it again. A new file must appear within a few minutes:
 
 ```powershell
 & $gcloud run jobs add-iam-policy-binding $backupJob $common --region=$env:ST_GCP_REGION `
@@ -224,7 +227,7 @@ This first start must be refused, because the permission is still missing, and t
 gh variable set BACKUP_JOB_READY --body true
 ```
 
-**6. Finish.** [Check a backup](#check-a-backup). Then correct the state above and at the top of this document, and replace these steps with a link to this version.
+**6. Finish.** Correct the state above, and replace these steps with a link to this version.
 
 No email is sent if someone pauses the schedule or the whole project stops. Look now and then whether the newest file is from last night.
 
@@ -367,5 +370,7 @@ $env:CLOUDSDK_PYTHON = ($py | Select-Object -Last 1).Trim()
 | 2026-12-23 | `e2acf77` | `skill-trail-00005-siz` | 3 | [51297406093](https://github.com/divanchyshyn/skill-trail/actions/runs/51297406093) |
 | 2026-12-22 | `6f905ee` | `skill-trail-00002-los` | 2 | [51170655716](https://github.com/divanchyshyn/skill-trail/actions/runs/51170655716) |
 | 2026-12-21 | `952fff5` | `skill-trail-00001-vv6` | 1 | manual |
+
+On 2026-12-25 a release of `3d4e7e7` ([51854543442](https://github.com/divanchyshyn/skill-trail/actions/runs/51854543442)) applied **migration 6** and then stopped, because `main` had changed meanwhile. The live version stayed `skill-trail-00011-wez`, which works with that migration.
 
 Migration 4 replaced the old accounts with one shared password, so **revisions before `skill-trail-00011-wez` cannot be used for rollback**. Detailed records of the first releases and the domain setup are in the [earlier version of this document](https://github.com/divanchyshyn/skill-trail/blob/156e96d39abee5f4063c212285366449f5b35530/docs/OPERATIONS.md#dated-deployment-records).
