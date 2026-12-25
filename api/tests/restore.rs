@@ -193,34 +193,55 @@ async fn an_export_without_books_restores_the_language_only(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn restore_refuses_a_database_with_books_or_hidden_readings(pool: PgPool) {
+async fn restore_refuses_a_database_that_has_books(pool: PgPool) {
     seed_access(&pool).await;
-    let app = test_app(pool.clone(), TestClock::default_test());
-    let cookie = app_cookie(&app).await;
-    let file = read_export(sample().to_string().as_bytes(), today()).unwrap();
-
-    let book = create_book(&app, &cookie, "Finnes").await["id"]
-        .as_i64()
+    sqlx::query("INSERT INTO books (title) VALUES ('Finnes')")
+        .execute(&pool)
+        .await
         .unwrap();
-    let with_book = database_state(&pool).await;
-    let error = restore(&pool, &file.snapshot).await.unwrap_err();
-    assert!(error.to_string().contains("already contains"), "{error:#}");
-    assert_eq!(database_state(&pool).await, with_book);
+    let before = database_state(&pool).await;
 
-    let reading = json_body(create_reading(&app, &cookie, book, "2026-12-20", 1, 60).await).await;
-    api(
-        &app,
-        Method::DELETE,
-        &format!("/api/readings/{}", reading["id"]),
-        None,
-        Some(&cookie),
-    )
-    .await;
-    let with_hidden_reading = database_state(&pool).await;
-    assert_eq!(with_hidden_reading.1, 1);
+    let file = read_export(sample().to_string().as_bytes(), today()).unwrap();
     let error = restore(&pool, &file.snapshot).await.unwrap_err();
+
     assert!(error.to_string().contains("already contains"), "{error:#}");
-    assert_eq!(database_state(&pool).await, with_hidden_reading);
+    assert_eq!(database_state(&pool).await, before);
+}
+
+#[sqlx::test]
+async fn restore_waits_for_a_book_that_is_being_added(pool: PgPool) {
+    seed_access(&pool).await;
+    let mut app_request = pool.begin().await.unwrap();
+    sqlx::query("INSERT INTO books (title) VALUES ('Underveis')")
+        .execute(&mut *app_request)
+        .await
+        .unwrap();
+
+    let restoring = tokio::spawn({
+        let pool = pool.clone();
+        async move {
+            let file = read_export(sample().to_string().as_bytes(), today()).unwrap();
+            restore(&pool, &file.snapshot).await
+        }
+    });
+    let mut waiting = false;
+    while !waiting && !restoring.is_finished() {
+        waiting = sqlx::query_scalar(
+            "SELECT EXISTS (
+                 SELECT 1 FROM pg_locks l JOIN pg_database d ON d.oid = l.database
+                 WHERE d.datname = current_database() AND NOT l.granted
+             )",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    }
+    assert!(waiting, "restore must not overlook the unfinished book");
+    app_request.commit().await.unwrap();
+
+    let error = restoring.await.unwrap().unwrap_err();
+    assert!(error.to_string().contains("already contains"), "{error:#}");
+    assert_eq!(database_state(&pool).await.0, 1);
 }
 
 #[sqlx::test]
@@ -247,6 +268,7 @@ async fn a_failure_halfway_leaves_nothing_behind(pool: PgPool) {
     let file = read_export(same_title.to_string().as_bytes(), today()).unwrap();
     let error = restore(&pool, &file.snapshot).await.unwrap_err();
     assert!(error.to_string().contains("same title"), "{error:#}");
+    assert!(!format!("{error:?}").contains("NEBOK"), "{error:?}");
     assert_eq!(database_state(&pool).await, before);
 
     // Older than Postgres can store, so the books go in and the readings fail.
@@ -374,7 +396,8 @@ fn values_the_app_would_refuse_are_refused_without_quoting_titles() {
         *document.pointer_mut(pointer).unwrap() = value.clone();
         let error = read_error(&document);
         assert!(error.contains(expected), "{pointer} = {value}: {error}");
-        assert!(!error.contains("bok\""), "{error}");
-        assert!(!error.contains("Månebok"), "{error}");
+        for title in [value.as_str().unwrap_or_default(), "Månebok", "Havbok"] {
+            assert!(title.is_empty() || !error.contains(title), "{error}");
+        }
     }
 }

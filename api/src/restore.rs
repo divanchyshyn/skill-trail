@@ -74,7 +74,11 @@ fn json_from_archive(file: &[u8]) -> Result<Vec<u8>> {
     ZipArchive::new(Cursor::new(file))
         .context("The ZIP file is damaged")?
         .by_name(JSON_ENTRY)
-        .with_context(|| format!("The ZIP file has no readable {JSON_ENTRY}"))?
+        .with_context(|| {
+            format!(
+                "Cannot read {JSON_ENTRY} from the ZIP file; try the unpacked {JSON_ENTRY} instead"
+            )
+        })?
         // Reading to the end also checks the checksum stored in the ZIP file.
         .read_to_end(&mut json)
         .with_context(|| format!("{JSON_ENTRY} is damaged"))?;
