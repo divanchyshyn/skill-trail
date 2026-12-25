@@ -29,6 +29,10 @@ Before restoring, check that the file is the newest one: browsers save a second 
 
 These commands are for the local copy only. For the live site, see [docs/OPERATIONS.md](docs/OPERATIONS.md) and, for the password, [docs/ACCOUNT-OPERATIONS.md](docs/ACCOUNT-OPERATIONS.md).
 
+## On an Android phone or tablet
+
+Open the app's address in Chrome, sign in, and choose **Add to Home screen** in the menu with three dots. It then opens from its own icon, without the browser's bars.
+
 ## Checks
 
 Rust runs in containers, never with Cargo on Windows. The tests use their own database.
