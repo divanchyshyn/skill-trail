@@ -53,3 +53,22 @@ export function cancelStopwatch(): StopwatchState {
 export function elapsedWholeSeconds(ms: number): number {
   return Math.floor(Math.max(0, ms) / 1000)
 }
+
+/**
+ * Reads a stopwatch written before a reload. A running one kept its start time,
+ * so it simply goes on. Anything that does not make sense starts from nothing.
+ */
+export function restoreStopwatch(stored: unknown): StopwatchState {
+  if (typeof stored !== 'object' || stored === null) return IDLE_STOPWATCH
+  const { phase, accumulatedMs, startedAt } = stored as Record<string, unknown>
+  if (typeof accumulatedMs !== 'number' || !Number.isFinite(accumulatedMs) || accumulatedMs < 0) {
+    return IDLE_STOPWATCH
+  }
+  if (phase === 'running' && typeof startedAt === 'number' && Number.isFinite(startedAt)) {
+    return { phase, accumulatedMs, startedAt }
+  }
+  if (phase === 'paused' || phase === 'confirming') {
+    return { phase, accumulatedMs, startedAt: null }
+  }
+  return IDLE_STOPWATCH
+}
