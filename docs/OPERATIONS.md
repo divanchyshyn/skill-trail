@@ -162,7 +162,7 @@ Write-Output $channel
 Set-Content "$env:TEMP\backup-alert.json" -Encoding ascii @'
 {
   "displayName": "Skill Trail backup failed",
-  "documentation": {"content": "The daily backup did not work. See Backup and restore in docs/OPERATIONS.md."},
+  "documentation": {"content": "The daily backup did not work. See Backup and restore in docs/OPERATIONS.md.", "mimeType": "text/markdown"},
   "combiner": "OR",
   "alertStrategy": {"autoClose": "3600s"},
   "conditions": [
