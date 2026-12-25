@@ -123,14 +123,6 @@ a {
   border-bottom: 1px solid var(--line);
 }
 
-.topbar-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.6rem;
-}
-
 .brand {
   display: inline-flex;
   align-items: center;
@@ -181,27 +173,6 @@ a {
 
 .language-option:disabled {
   opacity: 0.6;
-}
-
-.text-button {
-  min-height: 2.75rem;
-  padding: 0.45rem 0.25rem;
-  border: 0;
-  color: var(--ink);
-  background: transparent;
-  font-weight: 650;
-  text-decoration: underline;
-  text-decoration-color: rgba(20, 36, 58, 0.35);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.25em;
-}
-
-.text-button:hover {
-  text-decoration-color: var(--ink);
-}
-
-.text-button:disabled {
-  opacity: 0.55;
 }
 
 .button {
@@ -793,8 +764,14 @@ a {
   gap: 0.75rem;
 }
 
-.export-panel {
-  margin-top: 2.75rem;
+.settings-panel {
+  margin-top: 1rem;
+}
+
+.settings-panel h2 {
+  margin-bottom: 0.75rem;
+  font-size: 1.35rem;
+  line-height: 1.2;
 }
 
 .export-actions {
@@ -819,14 +796,6 @@ a {
 }
 
 @media (max-width: 30rem) {
-  .topbar {
-    align-items: flex-start;
-  }
-
-  .topbar-actions {
-    justify-content: flex-start;
-  }
-
   .gate-card {
     border-radius: 1.5rem;
   }
