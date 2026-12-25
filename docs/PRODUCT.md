@@ -10,11 +10,12 @@ It is made for one family. This document is the direction, not a contract: chang
 | --- | --- |
 | Shared password, two languages, reading records, books, export | Built and live, in the old office-like design |
 | Deep Dive home and one-button reading | Built and live |
-| Quick notebook entry, home-screen app | Built, not released |
+| Quick notebook entry, home-screen app, login that renews itself, adding a book from the dive | Built, not released |
+| The dive's look on every other page, with a new numbers page | Being built |
 | Daily backup | Running |
 | Discoveries | Planned |
 | Workshop | Planned |
-| Book covers, stations and the numbers page | Planned |
+| Book covers and stations | Planned |
 | Writing, maths | Later |
 
 ## The world: Deep Dive ("Dypdykk")
@@ -38,6 +39,7 @@ Later skills use the same world: writing goes up from the surface with aircraft 
 - **Home** is the dive, with one large Start button. Scrolling up shows everything already passed.
 - **While reading**, a calm dark screen shows the time and one large "Side ferdig" (page done) button. It saves one page to the current book and starts timing the next. Pause and finishing for the day are smaller.
 - Nothing asks for a form first. Date, pages, time and book can be corrected afterwards.
+- A new book is added from the dive with one question, its title, and is then the one to read.
 - A page is kept on the device until the server has it, so a poor connection never loses one or counts it twice.
 - A forgotten clock stops by itself after 60 minutes. At the end of the day the app asks whether an open page was finished.
 - The timer survives a page reload, and the screen stays awake while it runs.
