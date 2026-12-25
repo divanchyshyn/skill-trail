@@ -12,6 +12,7 @@ import {
 import type { BufferGeometry, IUniform, Texture } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import type { Breathe } from './breathe'
 import { bakeOcclusion } from './occlusion'
 import { aim, boltCircle, cable, foil, hullForm, pipe, propeller, skin, turned } from './geometry'
 import type { Point, Section } from './geometry'
@@ -470,32 +471,32 @@ export interface Submarine {
   group: Group
   /** Where the lamps shine from, and which way, in the boat's own frame. The first two light up surfaces, the lower two only the water. */
   beams: readonly { from: Vector3; towards: Vector3 }[]
+  textures: readonly Texture[]
   setLamps(colour: Color): void
   setKeyLight(direction: Vector3, colour: Color): void
   turnPropellers(main: number, vertical: number): void
   dispose(): void
 }
 
-export function createSubmarine(water: WaterUniforms): Submarine {
+export async function createSubmarine(water: WaterUniforms, breathe: Breathe): Promise<Submarine> {
   const group = new Group()
   const shop = new Workshop()
-  buildBow(shop)
-  buildSail(shop)
-  buildTail(shop)
-  buildSides(shop)
-  buildThrusters(shop)
-  buildLampBodies(shop)
-  buildManipulator(shop)
+  for (const build of [buildBow, buildSail, buildTail, buildSides, buildThrusters, buildLampBodies, buildManipulator]) {
+    build(shop)
+    await breathe()
+  }
 
   const parts = shop.weld()
+  await breathe()
   const hull = hullForm(HULL, 110, 88)
+  await breathe()
   const hullCount = hull.getAttribute('position').count
   hull.setAttribute('surf', new BufferAttribute(new Float32Array(hullCount * 2).fill(1), 2))
   const sail = fairwater()
   sail.setAttribute('surf', new BufferAttribute(new Float32Array(sail.getAttribute('position').count * 2).fill(1), 2))
-  bakeOcclusion([hull, sail, parts])
+  await bakeOcclusion([hull, sail, parts], breathe)
 
-  const paint = hullPaint()
+  const paint = await hullPaint(breathe)
   const hullMaterial = new MeshStandardMaterial({
     map: paint?.colour ?? null,
     normalMap: paint?.normal ?? null,
@@ -504,7 +505,7 @@ export function createSubmarine(water: WaterUniforms): Submarine {
   })
   submerge(hullMaterial, water, { key: 'hull', baked: true, colour: GRIME_GLSL })
 
-  const sailJob = sailPaint()
+  const sailJob = await sailPaint(breathe)
   const sailMaterial = new MeshStandardMaterial({
     map: sailJob?.colour ?? null,
     normalMap: sailJob?.normal ?? null,
@@ -617,9 +618,14 @@ export function createSubmarine(water: WaterUniforms): Submarine {
     return { from: new Vector3(...at).addScaledVector(direction, 0.03), towards: direction }
   })
 
+  const textures = [hullMaterial.map, hullMaterial.normalMap, sailMaterial.map, sailMaterial.normalMap].filter(
+    (texture) => texture !== null,
+  )
+
   return {
     group,
     beams,
+    textures,
     setLamps(colour) {
       ;(lampUniforms.uLamp.value as Color).copy(colour)
     },
@@ -636,8 +642,7 @@ export function createSubmarine(water: WaterUniforms): Submarine {
       group.traverse((object) => {
         if (object instanceof Mesh) (object.geometry as BufferGeometry).dispose()
       })
-      const textures: (Texture | null)[] = [hullMaterial.map, hullMaterial.normalMap, sailMaterial.map, sailMaterial.normalMap]
-      textures.forEach((texture) => texture?.dispose())
+      textures.forEach((texture) => texture.dispose())
       ;[hullMaterial, sailMaterial, partsMaterial, bladeMaterial, lampMaterial, domeMaterial, screenMaterial].forEach((material) => material.dispose())
     },
   }

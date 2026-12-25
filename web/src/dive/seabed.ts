@@ -15,8 +15,11 @@ import { randomFrom, siltTexture } from './textures'
 import { submerge } from './waterShader'
 import type { WaterUniforms } from './waterShader'
 
-/** Silt plain with scattered rock, just below the deepest stop. */
-export const SEABED_DEPTH = 602.9
+/**
+ * Silt plain with scattered rock, at the deepest point of the ocean: 10,935 m in
+ * the Challenger Deep (Greenaway et al., Deep-Sea Research I, 2021).
+ */
+export const SEABED_DEPTH = 10_935
 const REACH = 46
 
 function lattice(seed: number): (x: number, y: number, z: number) => number {

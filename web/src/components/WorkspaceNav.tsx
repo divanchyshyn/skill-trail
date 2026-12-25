@@ -1,17 +1,16 @@
 import type { MouseEvent } from 'react'
 
-import { workspacePages, workspacePageHash, type WorkspacePage } from '../workspacePages'
+import { grownUpPages, pageHash, type GrownUpPage } from '../workspacePages'
 import type { Copy } from '../i18n'
 
-const labels: Record<WorkspacePage, keyof Copy['workspace']> = {
-  record: 'navRecord',
+const labels: Record<GrownUpPage, keyof Copy['workspace']> = {
   progress: 'navProgress',
   history: 'navHistory',
   books: 'navBooks',
   settings: 'navSettings',
 }
 
-function NavIcon({ page }: { page: WorkspacePage }) {
+function NavIcon({ page }: { page: GrownUpPage }) {
   return (
     <svg
       className="nav-icon"
@@ -23,12 +22,6 @@ function NavIcon({ page }: { page: WorkspacePage }) {
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      {page === 'record' && (
-        <>
-          <circle cx="12" cy="12" r="8" />
-          <path d="M12 7v5l3 2" />
-        </>
-      )}
       {page === 'progress' && (
         <>
           <path d="M4 17l5-5 4 3 7-9" />
@@ -61,13 +54,13 @@ function NavIcon({ page }: { page: WorkspacePage }) {
 }
 
 interface WorkspaceNavProps {
-  page: WorkspacePage
+  page: GrownUpPage
   copy: Copy
-  onNavigate: (page: WorkspacePage) => void
+  onNavigate: (page: GrownUpPage) => void
 }
 
 export function WorkspaceNav({ page, copy, onNavigate }: WorkspaceNavProps) {
-  function follow(event: MouseEvent<HTMLAnchorElement>, next: WorkspacePage) {
+  function follow(event: MouseEvent<HTMLAnchorElement>, next: GrownUpPage) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
     onNavigate(next)
@@ -76,11 +69,11 @@ export function WorkspaceNav({ page, copy, onNavigate }: WorkspaceNavProps) {
   return (
     <nav className="workspace-nav" aria-label={copy.workspace.navLabel}>
       <ul className="workspace-nav-list">
-        {workspacePages.map((item) => (
+        {grownUpPages.map((item) => (
           <li key={item}>
             <a
               className="workspace-nav-link"
-              href={workspacePageHash(item)}
+              href={pageHash(item)}
               aria-current={page === item ? 'page' : undefined}
               onClick={(event) => follow(event, item)}
             >

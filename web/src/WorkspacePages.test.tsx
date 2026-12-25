@@ -1,9 +1,10 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { Workspace } from './components/Workspace'
-import { copyFor } from './i18n'
-import type { Book, Language, Progress, Reading } from './types'
+import { renderGrownUps } from './test/renderWorkspace'
+import type { Language, Progress, Reading } from './types'
+
+vi.mock('./dive', () => import('./test/fakeDive'))
 
 function shiftDate(isoDate: string, days: number): string {
   const date = new Date(`${isoDate}T00:00:00Z`)
@@ -37,24 +38,8 @@ function progressWith(readings: Reading[], finishedBooks = 0): Progress {
   }
 }
 
-function renderWorkspace(
-  progress: Progress,
-  books: Book[] = [{ id: 1, title: 'Månebok', finishedOn: null }],
-  language: Language = 'en',
-) {
-  render(
-    <Workspace
-      copy={copyFor(language)}
-      language={language}
-      progress={progress}
-      books={books}
-      today="2026-12-21"
-      onRefresh={vi.fn(async () => undefined)}
-      onUnauthorized={vi.fn()}
-      onStopwatchActiveChange={vi.fn()}
-    />,
-  )
-}
+const renderWorkspace = (progress: Progress, language: Language = 'en') =>
+  renderGrownUps({ progress, language })
 
 function navLink(name: string): HTMLElement {
   return within(screen.getByRole('navigation')).getByRole('link', { name })
@@ -65,105 +50,46 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('workspace page navigation', () => {
-  it('switches focused pages, updates the hash and marks the current menu item', async () => {
+describe('moving between pages', () => {
+  it('switches focused pages, updates the address and marks the current menu item', () => {
     renderWorkspace(progressWith([]))
-
-    expect(
-      screen.getByRole('heading', { level: 1, name: 'Record a reading' }),
-    ).toBeInTheDocument()
-    expect(navLink('Record')).toHaveAttribute('aria-current', 'page')
-    expect(screen.getByRole('heading', { name: 'Use the stopwatch' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Reading history' })).toBeInTheDocument()
+    expect(navLink('History')).toHaveAttribute('aria-current', 'page')
 
     fireEvent.click(navLink('Progress'))
-
-    const progressHeading = screen.getByRole('heading', {
-      level: 1,
-      name: 'Reading progress',
-    })
-    expect(progressHeading).toHaveFocus()
+    expect(screen.getByRole('heading', { level: 1, name: 'Reading progress' })).toHaveFocus()
     expect(navLink('Progress')).toHaveAttribute('aria-current', 'page')
-    expect(navLink('Record')).not.toHaveAttribute('aria-current')
+    expect(navLink('History')).not.toHaveAttribute('aria-current')
     expect(window.location.hash).toBe('#/progress')
-    expect(screen.queryByRole('button', { name: 'Start' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Download export' })).not.toBeInTheDocument()
 
     act(() => {
       window.history.replaceState(null, '', '#main')
       window.dispatchEvent(new HashChangeEvent('hashchange'))
     })
-    expect(
-      screen.getByRole('heading', { level: 1, name: 'Reading progress' }),
-    ).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Reading progress' })).toBeInTheDocument()
 
     act(() => {
       window.history.replaceState(null, '', '#/history')
       window.dispatchEvent(new PopStateEvent('popstate'))
     })
-    expect(
-      screen.getByRole('heading', { level: 1, name: 'Reading history' }),
-    ).toHaveFocus()
-    expect(screen.queryByRole('heading', { name: 'Time per page over time' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Reading history' })).toHaveFocus()
   })
 
-  it('shows Record for an unknown route and requires no server change to reload a section', () => {
-    window.history.replaceState(null, '', '#/not-a-page')
+  it('goes between the dive and the grown-up area', () => {
     renderWorkspace(progressWith([]))
-
-    expect(
-      screen.getByRole('heading', { level: 1, name: 'Record a reading' }),
-    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /To the dive/ }))
+    expect(screen.getByRole('heading', { level: 1, name: /Depth/ })).toHaveFocus()
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+    expect(window.location.hash).toBe('#/')
+    fireEvent.click(screen.getByRole('button', { name: 'For grown-ups' }))
+    expect(screen.getByRole('heading', { level: 1, name: 'Reading history' })).toHaveFocus()
   })
-})
 
-describe('the stopwatch across pages', () => {
-  it('keeps counting and keeps an unfinished confirmation draft', () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-12-21T12:00:00Z'))
-    renderWorkspace(progressWith([]))
-
-    fireEvent.click(screen.getByRole('button', { name: 'Start' }))
-    act(() => {
-      vi.advanceTimersByTime(2_500)
-    })
-    fireEvent.click(navLink('Progress'))
-
-    let dock = screen.getByText('Stopwatch running').closest('.stopwatch-dock')
-    expect(dock).not.toBeNull()
-    expect(within(dock as HTMLElement).getByText('0:02')).toBeInTheDocument()
-
-    act(() => {
-      vi.advanceTimersByTime(3_000)
-    })
-    expect(within(dock as HTMLElement).getByText('0:05')).toBeInTheDocument()
-
-    fireEvent.click(within(dock as HTMLElement).getByRole('link', { name: 'Return to stopwatch' }))
-    expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument()
-    expect(screen.getByRole('timer')).toHaveTextContent('0:05')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
-    fireEvent.click(navLink('History'))
-    dock = screen.getByText('Stopwatch paused').closest('.stopwatch-dock')
-    expect(within(dock as HTMLElement).getByText('0:05')).toBeInTheDocument()
-    act(() => {
-      vi.advanceTimersByTime(4_000)
-    })
-    expect(within(dock as HTMLElement).getByText('0:05')).toBeInTheDocument()
-
-    fireEvent.click(navLink('Record'))
-    fireEvent.click(screen.getByRole('button', { name: 'Resume' }))
-    act(() => {
-      vi.advanceTimersByTime(1_000)
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
-    fireEvent.change(screen.getByLabelText('Whole pages'), { target: { value: '4' } })
-    fireEvent.click(navLink('Progress'))
-
-    dock = screen.getByText('Reading waiting to be saved').closest('.stopwatch-dock')
-    expect(dock).not.toBeNull()
-    fireEvent.click(navLink('Record'))
-    expect(screen.getByLabelText('Whole pages')).toHaveValue(4)
-    expect(screen.getByRole('heading', { name: 'Check the reading before saving' })).toBeInTheDocument()
+  it.each(['', '#/', '#/not-a-page', '#/read'])('opens the dive for the address "%s"', (address) => {
+    renderGrownUps({ address })
+    expect(screen.getByRole('button', { name: 'Start' })).toBeInTheDocument()
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
   })
 })
 
@@ -192,7 +118,7 @@ describe('navigation for many readings', () => {
   })
 
   it('uses the Norwegian singular reading count', () => {
-    renderWorkspace(progressWith([makeReading(1, '2026-12-21')]), undefined, 'nb')
+    renderWorkspace(progressWith([makeReading(1, '2026-12-21')]), 'nb')
     fireEvent.click(navLink('Framgang'))
     expect(screen.getByText('1 lesing')).toBeInTheDocument()
     fireEvent.click(navLink('Historikk'))

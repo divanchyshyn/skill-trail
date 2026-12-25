@@ -18,4 +18,19 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
+  projects: [
+    // Drawing 3D without a graphics chip is slow, so only one file does it.
+    // The others show that everything works without it.
+    {
+      name: 'app',
+      testIgnore: 'dive.spec.ts',
+      use: { launchOptions: { args: ['--disable-3d-apis'] } },
+    },
+    {
+      name: 'dive',
+      testMatch: 'dive.spec.ts',
+      timeout: 120_000,
+      use: { viewport: { width: 360, height: 640 } },
+    },
+  ],
 })

@@ -1,5 +1,6 @@
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RGBAFormat } from 'three'
 import type { Texture } from 'three'
+import type { Breathe } from './breathe'
 import { canvasTexture, normalsFromHeight, randomFrom } from './textures'
 
 /**
@@ -43,7 +44,7 @@ function bothSides(paint: Paint, width: number, height: number, draw: (port: boo
 }
 
 /** Shading relief from a grey drawing: dark is cut in, light stands out. */
-function reliefTexture(relief: Paint, width: number, rows: number, strength: number): Texture {
+async function reliefTexture(relief: Paint, width: number, rows: number, strength: number, breathe: Breathe): Promise<Texture> {
   const pixels = relief.getImageData(0, 0, width, rows).data
   const height = new Float32Array(width * rows)
   for (let row = 0; row < rows; row += 1) {
@@ -51,8 +52,11 @@ function reliefTexture(relief: Paint, width: number, rows: number, strength: num
       // Canvas rows run downwards, texture rows upwards.
       height[(rows - 1 - row) * width + column] = pixels[(row * width + column) * 4] / 255
     }
+    if (row % 64 === 0) await breathe()
   }
-  const normal = new DataTexture(normalsFromHeight(height, width, rows, strength), width, rows, RGBAFormat)
+  const normals = normalsFromHeight(height, width, rows, strength)
+  await breathe()
+  const normal = new DataTexture(normals, width, rows, RGBAFormat)
   normal.magFilter = LinearFilter
   normal.minFilter = LinearMipmapLinearFilter
   normal.generateMipmaps = true
@@ -62,7 +66,7 @@ function reliefTexture(relief: Paint, width: number, rows: number, strength: num
 }
 
 /** The fairing around the hatch, unrolled: aft edge in the middle, port to the left of it, starboard to the right. */
-export function sailPaint(width = 2048, rows = 384): PaintJob | null {
+export async function sailPaint(breathe: Breathe, width = 2048, rows = 384): Promise<PaintJob | null> {
   const colour = context(width, rows)
   const relief = context(width / 2, rows / 2)
   if (!colour || !relief) return null
@@ -116,10 +120,11 @@ export function sailPaint(width = 2048, rows = 384): PaintJob | null {
     colour.fillStyle = streak
     colour.fillRect(random() * width, rows * from, 2 + random() * 11, rows * length)
   }
-  return { colour: canvasTexture(colour.canvas, true), normal: reliefTexture(relief, width / 2, rows / 2, 2) }
+  await breathe()
+  return { colour: canvasTexture(colour.canvas, true), normal: await reliefTexture(relief, width / 2, rows / 2, 2, breathe) }
 }
 
-export function hullPaint(size = 2048): PaintJob | null {
+export async function hullPaint(breathe: Breathe, size = 2048): Promise<PaintJob | null> {
   const colour = context(size, size)
   const relief = context(size / 2, size / 2)
   if (!colour || !relief) return null
@@ -255,7 +260,9 @@ export function hullPaint(size = 2048): PaintJob | null {
     })
   }
   structure(colour, 'rgba(18,20,22,0.88)', 'rgba(105,108,108,0.95)', 'rgba(40,42,42,0.75)', 1)
+  await breathe()
   structure(relief, 'rgb(40,40,40)', 'rgb(178,178,178)', 'rgb(110,110,110)', 1.35)
+  await breathe()
 
   // Streaks: water runs down from every edge and fastener and leaves a trace.
   sides(colour, (x, y) => {
@@ -286,5 +293,6 @@ export function hullPaint(size = 2048): PaintJob | null {
     }
   })
 
-  return { colour: canvasTexture(colour.canvas, true), normal: reliefTexture(relief, half, half, 2.4) }
+  await breathe()
+  return { colour: canvasTexture(colour.canvas, true), normal: await reliefTexture(relief, half, half, 2.4, breathe) }
 }

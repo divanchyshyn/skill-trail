@@ -1,0 +1,111 @@
+import { expect, type Page } from '@playwright/test'
+
+export const APP_PASSWORD = process.env.E2E_APP_PASSWORD ?? 'SkillTrailApp!2026'
+
+export interface SeededReading {
+  bookId: number
+  activityDate: string
+  pages: number
+  activeSeconds: number
+}
+
+/** Calls the API with the page's own session. */
+export async function call<T>(page: Page, method: string, path: string, body?: unknown): Promise<T> {
+  return page.evaluate(
+    async ({ method, path, body }) => {
+      const response = await fetch(path, {
+        method,
+        headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      })
+      if (!response.ok) throw new Error(`${method} ${path}: ${response.status}`)
+      return (response.status === 204 ? null : await response.json()) as T
+    },
+    { method, path, body },
+  )
+}
+
+export async function signIn(page: Page) {
+  await page.goto('/')
+  await page.getByLabel('Passord').fill(APP_PASSWORD)
+  await page.getByRole('button', { name: 'Logg inn' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: /Depth|Dybde/ })).toBeVisible()
+}
+
+interface Progress {
+  today: string
+  readings: { id: number; bookId: number; pages: number; activeSeconds: number }[]
+}
+
+export const progress = (page: Page) => call<Progress>(page, 'GET', '/api/progress')
+
+/** Signs in to an app in English with one book to read and only these readings. */
+export async function startWith(
+  page: Page,
+  title: string,
+  readings: (today: string) => Omit<SeededReading, 'bookId'>[] = () => [],
+): Promise<{ bookId: number; today: string }> {
+  await signIn(page)
+  await call(page, 'PATCH', '/api/settings/language', { language: 'en' })
+  const { today, readings: old } = await progress(page)
+  for (const reading of old) await call(page, 'DELETE', `/api/readings/${reading.id}`)
+  const books = await call<{ id: number; title: string; finishedOn: string | null }[]>(
+    page,
+    'GET',
+    '/api/books',
+  )
+  let bookId = books.find((book) => book.title === title)?.id
+  bookId ??= (await call<{ id: number }>(page, 'POST', '/api/books', { title })).id
+  for (const reading of readings(today)) {
+    await call(page, 'POST', '/api/readings', { bookId, ...reading })
+  }
+  await page.evaluate((chosen) => {
+    localStorage.clear()
+    localStorage.setItem('skill-trail.book', JSON.stringify(chosen))
+  }, { bookId, after: { activityDate: today, id: Number.MAX_SAFE_INTEGER } })
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Start' })).toBeVisible()
+  return { bookId, today }
+}
+
+export const depth = (page: Page) => page.locator('.dive-depth')
+
+/** Opens a page of the grown-up area from wherever the app is. */
+export async function openPage(page: Page, name: string) {
+  const grownUps = page.getByRole('button', { name: /^(For grown-ups|For voksne)$/ })
+  const menu = page.locator('nav.workspace-nav')
+  await expect(grownUps.or(menu)).toBeVisible()
+  if (await grownUps.isVisible()) await grownUps.click()
+  await menu.getByRole('link', { name, exact: true }).click()
+}
+
+export function shiftDate(isoDate: string, days: number): string {
+  const [year, month, day] = isoDate.split('-').map(Number)
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10)
+}
+
+export async function expectNoHorizontalOverflow(page: Page) {
+  const layout = await page.evaluate(() => ({
+    documentWidth: document.documentElement.scrollWidth,
+    viewportWidth: window.innerWidth,
+  }))
+  expect(layout.documentWidth, 'the page should not scroll sideways').toBeLessThanOrEqual(
+    layout.viewportWidth,
+  )
+}
+
+export async function expectTouchTargets(page: Page) {
+  const tooSmall = await page
+    .locator(
+      'button:visible, input:not([type="radio"]):not([type="checkbox"]):visible, select:visible, .workspace-nav-link:visible, .range-option:visible, .chart-data summary:visible',
+    )
+    .evaluateAll((elements) =>
+      elements
+        .map((element) => {
+          const rect = element.getBoundingClientRect()
+          return { height: rect.height, label: element.getAttribute('aria-label') ?? element.id }
+        })
+        .filter(({ height }) => height < 44),
+    )
+  expect(tooSmall).toEqual([])
+}

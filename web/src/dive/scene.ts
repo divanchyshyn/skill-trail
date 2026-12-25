@@ -1,42 +1,41 @@
 import { Color, Group, Matrix4, Object3D, PCFShadowMap, Scene, SpotLight, Vector2, Vector3, WebGLRenderer } from 'three'
 import { CameraRig } from './cameraRig'
-import { apparentSpeed, depthAt, isComplete, planDescent, STOPS } from './descent'
-import type { DescentPlan } from './descent'
+import { createBreathe } from './breathe'
+import { apparentSpeed, depthAt, isComplete, planDescent } from './descent'
+import type { Descent } from './descent'
 import { FrameMeter, nextRenderScale, pixelRatio } from './frameRate'
-import type { FrameRate } from './frameRate'
 import { createOpenWater } from './openWater'
 import { createSnow } from './particles'
 import { createPicture } from './pipeline'
 import { createSeabed, SEABED_DEPTH } from './seabed'
+import type { Seabed } from './seabed'
 import { createSubmarine } from './submarine'
 import { causticTexture, noiseTexture } from './textures'
-import { lampsNeeded, smoothstep, waterAt } from './water'
+import { clamp, lampsNeeded, smoothstep, waterAt } from './water'
 import { createLampUniforms, createWaterUniforms } from './waterShader'
 
-/** What the instruments show. */
-export interface DiveReading {
-  depth: number
-  heading: number
-  lampsOn: boolean
-  diving: boolean
-}
-
 export interface DiveOptions {
+  /** Where the boat is when the picture appears, in metres. */
+  depth: number
   reducedMotion?: boolean
-  onReading?: (reading: DiveReading) => void
-  onFrameRate?: (rate: FrameRate, pixels: { width: number; height: number }) => void
+  /** Called for every whole metre on the way. */
+  onDepth?: (depth: number) => void
+  /** The boat has come to rest at the depth it was sent to. */
+  onArrive?: (depth: number) => void
   /** The graphics context was lost and could not be used any more. */
   onFailure?: () => void
 }
 
 export interface Dive {
-  /** Compiles the shaders; the first picture is shown after this. */
-  start(): Promise<void>
-  dive(): void
-  halt(): void
-  jumpTo(depth: number): void
-  setLamps(on: boolean): void
+  /** Travels there. */
+  sailTo(depth: number): void
+  /** Cuts to it. */
+  placeAt(depth: number): void
+  /** Stands still, and costs nothing, while something else is on the screen. */
+  setActive(active: boolean): void
   setReducedMotion(reduced: boolean): void
+  /** The picture as it is now, as a small image in a data address. */
+  snapshot(width: number): string
   dispose(): void
 }
 
@@ -44,14 +43,36 @@ const FADE_OUT = 0.25
 const FADE_IN = 0.7
 /** Between these depths the one shadow-casting light turns from sun into the lamp of the filming vehicle. */
 const NO_SUN_DEPTH = 112
-const HEADING = 42
+/** The boat and the camera need water above them, and the bottom below them. */
+const SHALLOWEST = 5
+const DEEPEST = SEABED_DEPTH - 2.9
 
 const LED = new Color(1, 0.965, 0.9)
 
 /** This browser or device cannot draw 3D graphics. */
 export class WebglUnavailable extends Error {}
 
-export function createDive(container: HTMLElement, options: DiveOptions = {}): Dive {
+/**
+ * Builds everything, compiles the shaders and draws the first picture before it
+ * resolves. Aborting the signal stops the work and clears up after it.
+ */
+export async function createDive(container: HTMLElement, options: DiveOptions, signal: AbortSignal): Promise<Dive> {
+  const breathe = createBreathe(signal)
+  const cleanUp: (() => void)[] = []
+  try {
+    return await assemble(container, options, breathe, cleanUp)
+  } catch (error) {
+    cleanUp.reverse().forEach((undo) => undo())
+    throw error
+  }
+}
+
+async function assemble(
+  container: HTMLElement,
+  options: DiveOptions,
+  breathe: () => Promise<void>,
+  cleanUp: (() => void)[],
+): Promise<Dive> {
   const canvas = document.createElement('canvas')
   const attributes: WebGLContextAttributes = { antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance' }
   const context = canvas.getContext('webgl2', attributes)
@@ -61,25 +82,39 @@ export function createDive(container: HTMLElement, options: DiveOptions = {}): D
   renderer.shadowMap.type = PCFShadowMap
   renderer.autoClear = false
   container.prepend(canvas)
+  cleanUp.push(() => {
+    renderer.dispose()
+    canvas.remove()
+  })
+  await breathe()
 
   const water = createWaterUniforms()
-  water.uNoise.value = noiseTexture()
-  water.uCaustics.value = causticTexture()
+  cleanUp.push(() => {
+    water.uNoise.value?.dispose()
+    water.uCaustics.value?.dispose()
+  })
+  water.uNoise.value = await noiseTexture(breathe)
+  water.uCaustics.value = await causticTexture(breathe)
   const lamps = createLampUniforms()
 
   const scene = new Scene()
   const rig = new CameraRig(canvas)
+  cleanUp.push(() => rig.dispose())
   const camera = rig.camera
 
   const openWater = createOpenWater(water, { value: camera.projectionMatrixInverse }, { value: camera.matrixWorld })
+  cleanUp.push(() => openWater.dispose())
   scene.add(openWater.mesh)
-  const submarine = createSubmarine(water)
+  const submarine = await createSubmarine(water, breathe)
+  cleanUp.push(() => submarine.dispose())
   const boat = new Group()
   boat.add(submarine.group)
   scene.add(boat)
-  const seabed = createSeabed(water)
-  scene.add(seabed.group)
+  // The bottom is more than a thousand pages away, so it is built only for whoever gets there.
+  let seabed: Seabed | null = null
+  cleanUp.push(() => seabed?.dispose())
   const snow = createSnow(water, lamps)
+  cleanUp.push(() => snow.dispose())
   scene.add(snow.points)
 
   // One shadow-casting light plays two parts: the sun near the surface, the
@@ -101,14 +136,16 @@ export function createDive(container: HTMLElement, options: DiveOptions = {}): D
   })
 
   const picture = createPicture(renderer, water, lamps)
+  cleanUp.push(() => picture.dispose())
 
   let reducedMotion = options.reducedMotion ?? false
-  let depth: number = STOPS[0]
-  let plan: DescentPlan | null = null
+  /** Where the boat is said to be. `drawn` is the same, kept off the surface and the bottom. */
+  let depth = options.depth
+  let drawn = depth
+  let plan: Descent | null = null
   let planMs = 0
-  let lampChoice: boolean | null = null
   let lampPower = 0
-  let fade = 0
+  let fade = 1
   let pendingDepth: number | null = null
   let speed = 0
   let time = 0
@@ -118,16 +155,18 @@ export function createDive(container: HTMLElement, options: DiveOptions = {}): D
   let scale = 1
   let slowSince: number | null = null
   let disposed = false
-  let started = false
-  let reading = ''
+  let active = true
+  let shownDepth = Math.round(depth)
   const meter = new FrameMeter()
   const size = new Vector2()
 
-  const lampsOn = (): boolean => lampChoice ?? lampsNeeded(pendingDepth ?? depth)
+  const lampsOn = (): boolean => lampsNeeded(pendingDepth ?? depth)
 
   const resize = (): void => {
-    const width = Math.max(1, container.clientWidth)
-    const height = Math.max(1, container.clientHeight)
+    const width = container.clientWidth
+    const height = container.clientHeight
+    // Hidden, for example while a page is being read.
+    if (width === 0 || height === 0) return
     renderer.setPixelRatio(pixelRatio(window.devicePixelRatio, scale))
     renderer.setSize(width, height, false)
     renderer.getDrawingBufferSize(size)
@@ -146,14 +185,15 @@ export function createDive(container: HTMLElement, options: DiveOptions = {}): D
 
   /** Puts light, water and boat in the state that belongs to this depth and moment. */
   const arrange = (seconds: number): void => {
-    const optics = waterAt(depth)
+    drawn = clamp(depth, SHALLOWEST, DEEPEST)
+    const optics = waterAt(drawn)
     water.uTime.value = time
-    water.uDepth.value = depth
+    water.uDepth.value = drawn
     water.uAmbient.value.setRGB(...optics.ambient)
     water.uExtinction.value.set(...optics.extinction)
     water.uFillTint.value.set(...optics.fillTint)
     water.uSunGlow.value = optics.sun * 1.7
-    openWater.sky.value = depth < 60 ? 4.6 * smoothstep(60, 30, depth) : 0
+    openWater.sky.value = drawn < 60 ? 4.6 * smoothstep(60, 30, drawn) : 0
 
     const calm = reducedMotion ? 0 : 1
     const pitch = -0.055 * smoothstep(0.3, 3, speed) + 0.012 * Math.sin(time * 0.31) * calm
@@ -162,10 +202,16 @@ export function createDive(container: HTMLElement, options: DiveOptions = {}): D
     boat.updateMatrixWorld()
     submarine.turnPropellers(seconds * 3.2 * calm, seconds * (1.5 + 12 * smoothstep(0, 3, Math.abs(speed))) * calm)
 
-    rig.update(depth, seconds, time, calm)
+    rig.update(drawn, seconds, time, calm)
 
-    seabed.group.visible = depth > SEABED_DEPTH - 42
-    seabed.group.position.y = depth - SEABED_DEPTH
+    if (drawn > SEABED_DEPTH - 42) {
+      if (!seabed) {
+        seabed = createSeabed(water)
+        scene.add(seabed.group)
+      }
+      seabed.group.position.y = drawn - SEABED_DEPTH
+    }
+    if (seabed) seabed.group.visible = drawn > SEABED_DEPTH - 42
 
     // Lamps warm up and die down like real ones instead of switching between frames.
     lampPower += ((lampsOn() ? 1 : 0) - lampPower) * (1 - Math.exp(-seconds * 7))
@@ -190,7 +236,7 @@ export function createDive(container: HTMLElement, options: DiveOptions = {}): D
     submarine.setLamps(work.colour.copy(LED).multiplyScalar(15 * lampPower * (0.35 + 0.65 * optics.lampGain)))
 
     const chase = lamps.uLampColour.value.length - 1
-    if (depth < NO_SUN_DEPTH) {
+    if (drawn < NO_SUN_DEPTH) {
       key.decay = 0
       key.angle = 0.17
       key.position.copy(water.uSunDirection.value).multiplyScalar(34)
@@ -203,7 +249,7 @@ export function createDive(container: HTMLElement, options: DiveOptions = {}): D
       lamps.uLampColour.value[chase].setRGB(0, 0, 0)
     } else {
       // The filming vehicle carries its lamp up and to the left of the lens, so shadows fall away from the viewer.
-      const arrival = smoothstep(NO_SUN_DEPTH, 260, depth)
+      const arrival = smoothstep(NO_SUN_DEPTH, 260, drawn)
       work.position.set(-2.9, 2.6, 0.4).applyMatrix4(camera.matrixWorld)
       key.decay = 2
       key.angle = 0.46
@@ -235,22 +281,15 @@ export function createDive(container: HTMLElement, options: DiveOptions = {}): D
   }
 
   const report = (): void => {
-    const heading = (HEADING + 3 * Math.sin(time * 0.13) * (reducedMotion ? 0 : 1) + 360) % 360
-    const next: DiveReading = {
-      depth: Math.round(depth),
-      heading: Math.round(heading),
-      lampsOn: lampsOn(),
-      diving: plan !== null,
-    }
-    const signature = JSON.stringify(next)
-    if (signature !== reading) {
-      reading = signature
-      options.onReading?.(next)
-    }
+    const next = Math.round(depth)
+    if (next === shownDepth) return
+    shownDepth = next
+    options.onDepth?.(next)
   }
 
   const advance = (seconds: number): void => {
     const before = depth
+    let arrived = false
     if (plan) {
       planMs += seconds * 1000
       const wanted = depthAt(plan, planMs)
@@ -259,7 +298,11 @@ export function createDive(container: HTMLElement, options: DiveOptions = {}): D
       } else {
         depth = wanted
       }
-      if (isComplete(plan, planMs) && pendingDepth === null) plan = null
+      if (isComplete(plan, planMs) && pendingDepth === null) {
+        depth = plan.to
+        plan = null
+        arrived = true
+      }
     }
     speed = seconds > 0 && pendingDepth === null ? (depth - before) / seconds : 0
 
@@ -275,6 +318,19 @@ export function createDive(container: HTMLElement, options: DiveOptions = {}): D
     } else if (fade < 1) {
       fade = Math.min(1, fade + seconds / FADE_IN)
     }
+    report()
+    if (arrived) options.onArrive?.(depth)
+  }
+
+  const draw = (): void => {
+    const optics = waterAt(drawn)
+    picture.render(scene, camera, {
+      shafts: optics.shafts,
+      noise: optics.noise,
+      fade: smoothstep(0, 1, fade),
+      exposure: 1,
+      keyLight: key,
+    })
   }
 
   const tick = (now: number): void => {
@@ -287,18 +343,10 @@ export function createDive(container: HTMLElement, options: DiveOptions = {}): D
 
     advance(seconds)
     arrange(seconds)
-    picture.render(scene, camera, {
-      shafts: waterAt(depth).shafts,
-      noise: waterAt(depth).noise,
-      fade: smoothstep(0, 1, fade),
-      exposure: 1,
-      keyLight: key,
-    })
-    report()
+    draw()
 
     if (frames % 30 === 0) {
       const rate = meter.read()
-      options.onFrameRate?.(rate, { width: size.x, height: size.y })
       // Give the first seconds a pass; then three slow readings in a row lower the resolution.
       if (rate.lowest !== null && nextRenderScale(scale, rate.current) !== scale) {
         slowSince ??= now
@@ -314,7 +362,7 @@ export function createDive(container: HTMLElement, options: DiveOptions = {}): D
   }
 
   const run = (): void => {
-    if (disposed || !started || document.hidden || frameRequest !== 0) return
+    if (disposed || !active || document.hidden || frameRequest !== 0) return
     last = null
     frameRequest = requestAnimationFrame(tick)
   }
@@ -332,58 +380,63 @@ export function createDive(container: HTMLElement, options: DiveOptions = {}): D
   canvas.addEventListener('webglcontextlost', onLost)
   const observer = new ResizeObserver(resize)
   observer.observe(container)
+  cleanUp.push(() => {
+    disposed = true
+    pause()
+    observer.disconnect()
+    document.removeEventListener('visibilitychange', onVisibility)
+    canvas.removeEventListener('webglcontextlost', onLost)
+  })
   resize()
 
+  // Everything a descent needs is compiled and sent to the graphics chip now, so nothing stutters on the way down.
+  lampPower = lampsOn() ? 1 : 0
+  arrange(0)
+  await picture.prepare(scene, camera)
+  await breathe()
+  for (const texture of submarine.textures) {
+    renderer.initTexture(texture)
+    await breathe()
+  }
+  draw()
+  await breathe()
+  run()
+
   return {
-    async start() {
-      // Everything the dive will need is compiled now, so nothing stutters on the way down.
-      seabed.group.visible = true
-      arrange(0)
-      seabed.group.visible = true
-      await picture.prepare(scene, camera)
-      if (disposed) return
-      started = true
-      report()
-      run()
-    },
-    dive() {
-      const from = depth >= STOPS[STOPS.length - 1] ? STOPS[0] : depth
-      plan = planDescent(from, STOPS[STOPS.length - 1], { reducedMotion })
+    sailTo(next) {
+      plan = planDescent(pendingDepth ?? depth, next)
       planMs = 0
-      lampChoice = null
-      if (from !== depth) pendingDepth = from
+      if (reducedMotion) planMs = plan.durationMs
     },
-    halt() {
+    placeAt(next) {
       plan = null
-    },
-    jumpTo(next) {
-      plan = null
-      lampChoice = null
       pendingDepth = next
     },
-    setLamps(on) {
-      lampChoice = on
+    setActive(next) {
+      active = next
+      if (active) {
+        resize()
+        run()
+      } else {
+        pause()
+      }
     },
     setReducedMotion(reduced) {
       reducedMotion = reduced
-      plan = null
+      if (reduced && plan) planMs = plan.durationMs
+    },
+    snapshot(width) {
+      // A drawing buffer keeps its content only until the browser shows it, so draw and copy in one go.
+      draw()
+      const copy = document.createElement('canvas')
+      copy.width = width
+      copy.height = Math.max(1, Math.round((width * size.y) / size.x))
+      copy.getContext('2d')?.drawImage(canvas, 0, 0, copy.width, copy.height)
+      return copy.toDataURL('image/webp', 0.72)
     },
     dispose() {
-      disposed = true
-      pause()
-      observer.disconnect()
-      document.removeEventListener('visibilitychange', onVisibility)
-      canvas.removeEventListener('webglcontextlost', onLost)
-      rig.dispose()
-      submarine.dispose()
-      seabed.dispose()
-      snow.dispose()
-      openWater.dispose()
-      picture.dispose()
-      water.uNoise.value?.dispose()
-      water.uCaustics.value?.dispose()
-      renderer.dispose()
-      canvas.remove()
+      cleanUp.reverse().forEach((undo) => undo())
+      cleanUp.length = 0
     },
   }
 }
