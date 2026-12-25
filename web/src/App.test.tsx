@@ -2,11 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import App from './App'
-<<<<<<< HEAD
 import { stubServer } from './test/stubServer'
-=======
-import { FakeServer } from './test/fakeServer'
->>>>>>> origin/main
 
 vi.mock('./dive', () => import('./test/fakeDive'))
 
@@ -56,11 +52,7 @@ describe('Skill Trail application', () => {
   })
 
   it('opens the dive with only a password', async () => {
-<<<<<<< HEAD
     const server = stubServer()
-=======
-    const server = new FakeServer()
->>>>>>> origin/main
     server.signedIn = false
     render(<App />)
     await screen.findByRole('heading', { name: 'Velkommen tilbake' })
@@ -77,11 +69,7 @@ describe('Skill Trail application', () => {
   })
 
   it('switches the one saved app language and offers only a password after signing out', async () => {
-<<<<<<< HEAD
     const server = stubServer()
-=======
-    const server = new FakeServer()
->>>>>>> origin/main
     window.history.replaceState(null, '', '#/progress')
     render(<App />)
     expect(await screen.findByRole('heading', { name: 'Reading progress' })).toBeInTheDocument()
@@ -115,11 +103,7 @@ describe('Skill Trail application', () => {
   it('keeps the reading screen when the refresh at midnight fails', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-12-21T22:59:45Z'))
-<<<<<<< HEAD
     const server = stubServer()
-=======
-    const server = new FakeServer()
->>>>>>> origin/main
     render(<App />)
     await act(() => vi.advanceTimersByTimeAsync(50))
     fireEvent.click(screen.getByRole('button', { name: 'Start' }))
