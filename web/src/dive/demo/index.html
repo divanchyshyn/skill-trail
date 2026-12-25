@@ -3,17 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <title>Ubåt under vann</title>
-    <meta name="claude:search" content="Real-time 3D look test of a research submarine under water, at 15, 90 and 600 metres. Pick a depth, start the dive, switch the lamps, and drag to look around the boat. Dark, realistic underwater camera picture with depth, heading and frame-rate readouts, in Norwegian." />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#02090f" />
     <style>
-      :root { color-scheme: dark; }
-      html, body { height: 100%; margin: 0; background: #02090f; overscroll-behavior: none; }
+      :root { color-scheme: dark; font: 500 1rem system-ui, sans-serif; }
+      html, body { height: 100%; margin: 0; color: #dfeaf2; background: #02090f; overscroll-behavior: none; }
       #dive { height: 100%; }
+      #status { position: fixed; top: 1rem; left: 1rem; margin: 0; }
+      #deeper { position: fixed; right: 1rem; bottom: 1rem; padding: 0.8rem 1.2rem; font: inherit; }
     </style>
   </head>
   <body>
     <div id="dive"></div>
+    <p id="status"></p>
+    <button id="deeper" type="button">10 m dypere</button>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

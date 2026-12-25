@@ -122,18 +122,35 @@ function interpolate(sections: readonly Section[], at: number, read: (section: S
 export function hullForm(sections: readonly Section[], lengthwise: number, around: number): BufferGeometry {
   const first = sections[0].at
   const last = sections[sections.length - 1].at
+  // Every point around the girth shares its cross-section, so each one is worked out once.
+  const known = new Map<number, Required<Section>>()
+  const sectionAt = (x: number): Required<Section> => {
+    let section = known.get(x)
+    if (!section) {
+      section = {
+        at: x,
+        centre: interpolate(sections, x, (s) => s.centre ?? 0),
+        half: interpolate(sections, x, (s) => s.half),
+        up: interpolate(sections, x, (s) => s.up),
+        down: interpolate(sections, x, (s) => s.down),
+        square: interpolate(sections, x, (s) => s.square ?? 2),
+      }
+      known.set(x, section)
+    }
+    return section
+  }
   return skin(
     (u, v, out) => {
       const x = first + (last - first) * u
+      const { centre, half, up, down, square } = sectionAt(x)
       const angle = v * Math.PI * 2
-      const power = 2 / interpolate(sections, x, (s) => s.square ?? 2)
+      const power = 2 / square
       const side = Math.sin(angle)
       const height = -Math.cos(angle)
-      const reach = height > 0 ? interpolate(sections, x, (s) => s.up) : interpolate(sections, x, (s) => s.down)
       out.set(
         x,
-        interpolate(sections, x, (s) => s.centre ?? 0) + Math.sign(height) * Math.pow(Math.abs(height), power) * reach,
-        Math.sign(side) * Math.pow(Math.abs(side), power) * interpolate(sections, x, (s) => s.half),
+        centre + Math.sign(height) * Math.pow(Math.abs(height), power) * (height > 0 ? up : down),
+        Math.sign(side) * Math.pow(Math.abs(side), power) * half,
       )
     },
     lengthwise,
