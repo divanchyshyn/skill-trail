@@ -30,9 +30,7 @@ interface HistoryPageProps {
   language: Language
   page: number
   onPageChange: (page: number) => void
-  addOpen: boolean
-  onAddOpenChange: (open: boolean) => void
-  onAddReading: (reading: NewReading) => Promise<void>
+  onOpenNotebook: () => void
   onRefresh: () => Promise<void>
   onUnauthorized: () => void
 }
@@ -45,9 +43,7 @@ export function HistoryPage({
   language,
   page,
   onPageChange,
-  addOpen,
-  onAddOpenChange,
-  onAddReading,
+  onOpenNotebook,
   onRefresh,
   onUnauthorized,
 }: HistoryPageProps) {
@@ -130,37 +126,10 @@ export function HistoryPage({
       </header>
 
       <div className="section-actions">
-        <button
-          className={addOpen ? 'button button-secondary' : 'button button-primary'}
-          type="button"
-          onClick={() => onAddOpenChange(!addOpen)}
-          aria-expanded={addOpen}
-          aria-controls="history-add-form"
-        >
-          {addOpen ? copy.workspace.cancel : copy.workspace.addPastReading}
+        <button className="button button-primary" type="button" onClick={onOpenNotebook}>
+          {copy.notebook.open}
         </button>
       </div>
-
-      {addOpen && (
-        <article
-          id="history-add-form"
-          className="entry-card history-add-card"
-          aria-labelledby="manual-title"
-        >
-          <h2 id="manual-title">{copy.workspace.manualTitle}</h2>
-          <p className="form-note">{copy.workspace.manualIntro}</p>
-          <ReadingFields
-            uid="manual"
-            copy={copy}
-            books={books}
-            today={today}
-            initialSeconds={0}
-            submitLabel={copy.workspace.saveReading}
-            onSubmit={onAddReading}
-            onUnauthorized={onUnauthorized}
-          />
-        </article>
-      )}
 
       {actionError && (
         <p className="form-error reading-action-message" role="alert">
@@ -191,18 +160,13 @@ export function HistoryPage({
                       copy={copy}
                       books={books}
                       today={today}
-                      initialBookId={reading.bookId}
-                      initialDate={reading.activityDate}
-                      initialPages={reading.pages}
-                      initialSeconds={reading.activeSeconds}
-                      submitLabel={copy.workspace.saveChanges}
+                      reading={reading}
                       onSubmit={(nextReading) => handleUpdate(reading.id, nextReading)}
                       onUnauthorized={onUnauthorized}
                       onCancel={() => {
                         setEditingId(null)
                         setActionError(null)
                       }}
-                      cancelLabel={copy.workspace.cancel}
                     />
                   </li>
                 )

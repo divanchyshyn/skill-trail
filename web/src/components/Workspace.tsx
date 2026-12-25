@@ -5,6 +5,7 @@ import { depthOf } from '../depth'
 import { readStored, writeStored } from '../device'
 import type { Copy } from '../i18n'
 import {
+  addWaiting,
   endReading,
   finishPage,
   loadSession,
@@ -15,7 +16,7 @@ import {
   unsaved,
 } from '../readingSession'
 import { LONGEST_PAGE_MS, elapsedMs, elapsedWholeSeconds } from '../stopwatch'
-import type { Language } from '../types'
+import type { Language, NewReading } from '../types'
 import { osloDate } from '../useOsloDate'
 import type { Records } from '../useRecords'
 import { useRoute } from '../useRoute'
@@ -134,6 +135,13 @@ export function Workspace({
     void sync()
   }
 
+  /** Pages from the notebook go the same safe way as pages read with the clock. */
+  function addReadings(typed: NewReading[]) {
+    const added = typed.map((reading) => ({ ...reading, requestId: newRequestId() }))
+    change((current) => addWaiting(current, added))
+    void sync()
+  }
+
   /** Stops the clock, and asks about the page it was on unless it had only just begun. */
   function finishDay() {
     const now = Date.now()
@@ -239,8 +247,11 @@ export function Workspace({
           onNavigate={navigate}
           progress={progress}
           books={books}
+          currentBook={book}
           today={today}
           loadFailed={records.loadFailed}
+          stuckPages={stuckPages}
+          onAddReadings={addReadings}
           onRefresh={sync}
           onUnauthorized={onUnauthorized}
           languagePending={languagePending}

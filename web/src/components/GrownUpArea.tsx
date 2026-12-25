@@ -1,16 +1,16 @@
 import { useState } from 'react'
 
-import { api } from '../api'
 import type { Copy } from '../i18n'
 import type { ChartRange } from '../readingHistory'
-import { newRequestId } from '../readingSession'
 import type { Book, Language, NewReading, Progress } from '../types'
 import type { AppPage, GrownUpPage } from '../workspacePages'
 import { AppFrame } from './AppFrame'
 import { BooksPage } from './BooksPage'
 import { HistoryPage } from './HistoryPage'
+import { NotebookPage } from './NotebookPage'
 import { ProgressPage } from './ProgressPage'
 import { SettingsPage } from './SettingsPage'
+import { WaitingNotice } from './WaitingNotice'
 import { WorkspaceNav } from './WorkspaceNav'
 
 interface GrownUpAreaProps {
@@ -20,8 +20,12 @@ interface GrownUpAreaProps {
   onNavigate: (page: AppPage) => void
   progress: Progress
   books: Book[]
+  currentBook: Book | null
   today: string
   loadFailed: boolean
+  /** Pages that could not be sent and wait on this device. */
+  stuckPages: number
+  onAddReadings: (readings: NewReading[]) => void
   onRefresh: () => Promise<void>
   onUnauthorized: () => void
   languagePending: boolean
@@ -42,8 +46,11 @@ export function GrownUpArea({
   onNavigate,
   progress,
   books,
+  currentBook,
   today,
   loadFailed,
+  stuckPages,
+  onAddReadings,
   onRefresh,
   onUnauthorized,
   languagePending,
@@ -58,14 +65,6 @@ export function GrownUpArea({
   const [historyPage, setHistoryPage] = useState(0)
   const [chartRange, setChartRange] = useState<ChartRange>('all')
   const [chartPage, setChartPage] = useState(0)
-  const [historyAddOpen, setHistoryAddOpen] = useState(false)
-
-  async function saveReading(reading: NewReading) {
-    await api.addReading({ ...reading, requestId: newRequestId() })
-    setHistoryPage(0)
-    setChartPage(0)
-    await onRefresh()
-  }
 
   function changeRange(next: ChartRange) {
     setChartRange(next)
@@ -88,7 +87,8 @@ export function GrownUpArea({
           {copy.common.languageFailed}
         </p>
       )}
-      {loadFailed && (
+      <WaitingNotice copy={copy} pages={stuckPages} onRetry={() => void onRefresh()} />
+      {loadFailed && stuckPages === 0 && (
         <section className="shell-alert" role="alert">
           <p>{copy.common.loadFailed}</p>
           <button
@@ -124,11 +124,24 @@ export function GrownUpArea({
               language={language}
               page={historyPage}
               onPageChange={setHistoryPage}
-              addOpen={historyAddOpen}
-              onAddOpenChange={setHistoryAddOpen}
-              onAddReading={saveReading}
+              onOpenNotebook={() => onNavigate('notebook')}
               onRefresh={onRefresh}
               onUnauthorized={onUnauthorized}
+            />
+          )}
+
+          {page === 'notebook' && (
+            <NotebookPage
+              copy={copy}
+              books={books}
+              currentBook={currentBook}
+              today={today}
+              onAdd={(readings) => {
+                setHistoryPage(0)
+                setChartPage(0)
+                onAddReadings(readings)
+              }}
+              onAddBook={() => onNavigate('books')}
             />
           )}
 
