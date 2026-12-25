@@ -44,6 +44,7 @@
 
 .dive-home,
 .reading-screen,
+.new-book-screen,
 .start-screen {
   position: fixed;
   inset: 0;
@@ -117,7 +118,7 @@
   transform: scale(0.985);
 }
 
-:is(.dive-home, .reading-screen, .start-screen) :focus-visible {
+:is(.dive-home, .reading-screen, .new-book-screen, .start-screen) :focus-visible {
   outline-color: var(--lamp);
 }
 
@@ -387,6 +388,51 @@
 .waiting-notice .quiet-button {
   flex: none;
   color: var(--light);
+}
+
+/* A new book. The question sits high, so the phone's keyboard leaves it in view. */
+
+.new-book-screen {
+  overflow-y: auto;
+  padding: max(1.1rem, env(safe-area-inset-top)) max(1.1rem, env(safe-area-inset-right))
+    max(1.1rem, env(safe-area-inset-bottom)) max(1.1rem, env(safe-area-inset-left));
+  background: var(--night);
+}
+
+.new-book-screen form {
+  display: flex;
+  width: 100%;
+  max-width: 27rem;
+  flex-direction: column;
+  gap: 0.9rem;
+  margin: min(12dvh, 7rem) auto 0;
+}
+
+.new-book-screen h1 {
+  margin: 0;
+  color: inherit;
+  font-family: inherit;
+  font-size: 1.7rem;
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.large-field {
+  width: 100%;
+  min-height: 3.9rem;
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--control-line);
+  border-radius: 1rem;
+  color: var(--light);
+  background: var(--raised);
+  font-size: 1.35rem;
+}
+
+.reader-problem {
+  margin: 0;
+  color: var(--light);
+  font-size: 1.05rem;
+  line-height: 1.4;
 }
 
 /* Reading */

@@ -118,6 +118,26 @@ test('the back button pauses, and the day ends with a question about the open pa
   await expect(button(page, 'Start')).toBeVisible()
 })
 
+test('a book added from the dive is the one to read next', async ({ page }) => {
+  await startWith(page, BOOK)
+  const title = `Ny bok ${Date.now()}`
+  await button(page, `Change book: ${BOOK}`).click()
+  await button(page, 'Add a book').click()
+  const field = page.getByLabel('What is the book called?')
+  await expect(field).toBeFocused()
+  await expectNoHorizontalOverflow(page)
+  await expectTouchTargets(page)
+
+  await field.fill(BOOK)
+  await field.press('Enter')
+  await expect(page.getByRole('alert')).toContainText('already exists')
+  await field.fill(title)
+  await field.press('Enter')
+  await expect(button(page, `Change book: ${title}`)).toBeVisible()
+  await button(page, 'Start').click()
+  await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
+})
+
 test('one switch hides the clock', async ({ page }) => {
   await startWith(page, BOOK)
   await openPage(page, 'Settings')
