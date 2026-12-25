@@ -121,3 +121,15 @@ test("snapshot reference accepts a Neon snapshot name and rejects unsafe or over
     assert.equal(pattern.test(reference), false, `should reject ${JSON.stringify(reference)}`);
   }
 });
+
+test("a release updates the backup job last, and only its image", () => {
+  const steps = workflows.release.split(/^      - (?=name:|uses:)/m);
+  const last = steps.at(-1);
+  assert.match(last, /^name: Give the backup job the released image/);
+  assert.match(last, /if: vars\.BACKUP_JOB_READY == 'true'/);
+  const command = last.split("run: |\n")[1].replaceAll("\\\n", "").trim().split(/\s+/).join(" ");
+  assert.equal(
+    command,
+    'gcloud run jobs update "$GCP_BACKUP_JOB" --project="$GCP_PROJECT" --region="$GCP_REGION" --image="$DIGEST_REF" --quiet',
+  );
+});
