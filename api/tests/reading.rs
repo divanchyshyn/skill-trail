@@ -1,5 +1,7 @@
 mod common;
 
+use std::time::Duration;
+
 use axum::http::{Method, StatusCode};
 use chrono::{TimeZone, Utc};
 use common::{
@@ -249,17 +251,88 @@ async fn a_reading_sent_twice_is_stored_once(pool: PgPool) {
         assert_eq!(plain.status(), StatusCode::CREATED);
     }
 
-    let (left, right) = tokio::join!(
-        send(numbered_body(book_id, 200, "page-3")),
-        send(numbered_body(book_id, 200, "page-3")),
-    );
-    let mut statuses = [left.status(), right.status()];
-    statuses.sort();
-    assert_eq!(statuses, [StatusCode::OK, StatusCode::CREATED]);
-
     let progress =
         json_body(api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await).await;
-    assert_eq!(progress["summary"]["totalPages"], 5);
+    assert_eq!(progress["summary"]["totalPages"], 4);
+}
+
+/// Sends a reading while an earlier attempt with the same id is still being
+/// stored, and lets that attempt end as `earlier_succeeds` says.
+async fn send_during_an_earlier_attempt(pool: PgPool, earlier_succeeds: bool) -> StatusCode {
+    seed_access(&pool).await;
+    let app = test_app(pool.clone(), TestClock::default_test());
+    let cookie = app_cookie(&app).await;
+    let book_id = create_book(&app, &cookie, "Månebok").await["id"]
+        .as_i64()
+        .unwrap();
+
+    let mut earlier = pool.begin().await.unwrap();
+    sqlx::query(
+        "INSERT INTO reading_records (book_id, activity_date, pages, active_seconds, request_id)
+         VALUES ($1, DATE '2026-12-21', 1, 200, 'page-1')",
+    )
+    .bind(book_id)
+    .execute(&mut *earlier)
+    .await
+    .unwrap();
+
+    let again = tokio::spawn({
+        let (app, cookie) = (app.clone(), cookie.clone());
+        async move {
+            let body = numbered_body(book_id, 200, "page-1");
+            api(
+                &app,
+                Method::POST,
+                "/api/readings",
+                Some(body),
+                Some(&cookie),
+            )
+            .await
+            .status()
+        }
+    });
+    let mut waiting = false;
+    for _ in 0..500 {
+        waiting = sqlx::query_scalar(
+            "SELECT EXISTS (
+                 SELECT 1 FROM pg_stat_activity
+                 WHERE datname = current_database() AND wait_event_type = 'Lock'
+             )",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        if waiting {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(waiting, "the second attempt must wait for the first");
+
+    if earlier_succeeds {
+        earlier.commit().await.unwrap();
+    } else {
+        earlier.rollback().await.unwrap();
+    }
+    let status = again.await.unwrap();
+    let stored: i64 = sqlx::query_scalar("SELECT count(*) FROM reading_records")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(stored, 1);
+    status
+}
+
+#[sqlx::test]
+async fn a_repeat_waits_for_the_attempt_that_is_being_stored(pool: PgPool) {
+    let status = send_during_an_earlier_attempt(pool, true).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[sqlx::test]
+async fn a_repeat_stores_the_reading_when_the_earlier_attempt_fails(pool: PgPool) {
+    let status = send_during_an_earlier_attempt(pool, false).await;
+    assert_eq!(status, StatusCode::CREATED);
 }
 
 #[sqlx::test]

@@ -1,19 +1,26 @@
 use std::{
     env,
     io::{self, BufRead},
+    path::Path,
     time::Duration,
 };
 
 use anyhow::{Context, bail};
+use chrono::Utc;
 use skill_trail::{
     api::app,
+    backup::backup,
     config::{Config, database_url_from_env},
     db,
+    domain::oslo_today,
+    restore,
     state::AppState,
 };
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
+
+const USAGE: &str = "skill-trail [serve | migrate | migrate-status | access init [--stdin] | access reset-password [--stdin] | backup <folder> | restore <export file>]";
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -51,15 +58,18 @@ async fn main() -> anyhow::Result<()> {
         ["access", "init", "--stdin"] => access_init(true).await,
         ["access", "reset-password"] => reset_password(false).await,
         ["access", "reset-password", "--stdin"] => reset_password(true).await,
-        ["help"] | ["--help"] | ["-h"] => {
-            println!(
-                "Usage: skill-trail [serve | migrate | migrate-status | access init [--stdin] | access reset-password [--stdin]]"
-            );
+        ["backup", folder] => {
+            let pool = connect_database().await?;
+            let path = backup(&pool, Path::new(folder), Utc::now()).await?;
+            println!("Backup saved and checked: {}", path.display());
             Ok(())
         }
-        _ => bail!(
-            "usage: skill-trail [serve | migrate | migrate-status | access init [--stdin] | access reset-password [--stdin]]"
-        ),
+        ["restore", file] => restore_export(file).await,
+        ["help"] | ["--help"] | ["-h"] => {
+            println!("Usage: {USAGE}");
+            Ok(())
+        }
+        _ => bail!("usage: {USAGE}"),
     }
 }
 
@@ -129,6 +139,20 @@ async fn reset_password(from_stdin: bool) -> anyhow::Result<()> {
     };
     db::reset_password(&pool, &password).await?;
     println!("Password updated and all existing sessions were signed out.");
+    Ok(())
+}
+
+async fn restore_export(file: &str) -> anyhow::Result<()> {
+    let bytes = std::fs::read(file).with_context(|| format!("read {file}"))?;
+    let export = restore::read_export(&bytes, oslo_today(Utc::now()))?;
+    let pool = connect_database().await?;
+    restore::restore(&pool, &export.snapshot).await?;
+    println!(
+        "Restored {} books and {} readings from the export made at {}.",
+        export.snapshot.books.len(),
+        export.snapshot.readings.len(),
+        export.exported_at
+    );
     Ok(())
 }
 

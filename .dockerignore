@@ -1,9 +1,7 @@
 .git
 .github
-.agents
 .githooks
 docs
-spikes
 **/target
 **/node_modules
 web/dist
