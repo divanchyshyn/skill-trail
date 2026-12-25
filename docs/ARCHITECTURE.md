@@ -71,7 +71,16 @@ Corrections overwrite the old values; no history is kept.
 - `skill-trail.json`: `formatVersion: 3`, export time, language, books with `finishedOn`, and readings;
 - `books.csv` and `reading_records.csv` for spreadsheets. Cells that could be read as a formula get a leading apostrophe.
 
-It never contains the password hash, sessions or deleted readings. New kinds of data must be added to it. There is no import yet.
+It never contains the password hash, sessions or deleted readings. New kinds of data must be added to it, and to the restore below.
+
+`skill-trail restore <file>` reads an export back, either the ZIP file or the `skill-trail.json` inside it. It is an operator command, not an API route.
+
+- It works only when the password is set and there are no books or readings, not even deleted ones. It never changes the password or signs anyone out.
+- The file is checked before anything is written, with the same rules as the API, and it must have exactly the fields of format version 3. When the format changes, keep reading the older version too, or old backups become useless.
+- Everything is written in one transaction, so a failure leaves no data behind. Two books with the same title, for example, are only found by the database.
+- Books and readings keep their numbers, because the order of readings on the same day depends on them. New ones continue after the highest restored number.
+- The export has no created or changed times. Restored rows get the time of the restore; no screen shows it.
+- Error messages name records by number and never quote titles, because they can end up in cloud logs.
 
 ## Frontend
 

@@ -2,29 +2,38 @@ use std::io::{Cursor, Write};
 
 use anyhow::{Context, Result};
 use chrono::{DateTime, SecondsFormat, Utc};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgPool, Postgres, Transaction};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
 use crate::domain::{Language, ReadingRow};
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+/// The version of `skill-trail.json`. Raise it when the format changes, and
+/// teach `restore` to read both versions so older backups stay usable.
+pub const FORMAT_VERSION: u32 = 3;
+pub const JSON_ENTRY: &str = "skill-trail.json";
+
+// These types describe the file in both directions: `restore` reads them back.
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ExportSettings {
     pub language: Language,
 }
 
-#[derive(Debug, FromRow, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, FromRow, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ExportBook {
     pub id: i64,
     pub title: String,
+    // Serde would read a missing optional field as null and lose the date.
+    #[serde(deserialize_with = "Option::deserialize")]
     pub finished_on: Option<chrono::NaiveDate>,
 }
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ExportReading {
     pub id: i64,
     pub book_id: i64,
@@ -186,7 +195,7 @@ pub fn build_archive(
 ) -> Result<Vec<u8>> {
     let exported_at = exported_at.to_rfc3339_opts(SecondsFormat::Secs, true);
     let document = ExportDocument {
-        format_version: 3,
+        format_version: FORMAT_VERSION,
         exported_at,
         settings,
         books,
@@ -198,7 +207,7 @@ pub fn build_archive(
     let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
     archive
-        .start_file("skill-trail.json", options)
+        .start_file(JSON_ENTRY, options)
         .context("start export JSON entry")?;
     archive
         .write_all(json.as_bytes())
