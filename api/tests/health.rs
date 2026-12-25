@@ -131,6 +131,68 @@ async fn spa_pages_succeed_while_missing_assets_stay_not_found() {
 }
 
 #[tokio::test]
+async fn only_files_with_a_changing_name_are_kept_by_the_browser() {
+    let fixture = StaticFixture::new();
+    let state = AppState::with_clock(
+        test_pool().await,
+        common::ORIGIN,
+        false,
+        TestClock::default_test(),
+    );
+    let app = app(state, Some(fixture.path()));
+
+    for (uri, status, kept) in [
+        ("/assets/app.js", 200, "public, max-age=31536000, immutable"),
+        ("/assets/missing.js", 404, "no-store"),
+        ("/", 200, "no-store"),
+        ("/index.html", 200, "no-store"),
+        ("/some/deep/link", 200, "no-store"),
+        ("/manifest.webmanifest", 200, "no-cache"),
+        ("/icon-192.png", 200, "no-cache"),
+        ("/api/missing", 404, "no-store"),
+    ] {
+        let response = get(&app, uri).await;
+        assert_eq!(response.status(), status, "{uri}");
+        assert_eq!(response.headers()["cache-control"], kept, "{uri}");
+    }
+
+    let manifest = get(&app, "/manifest.webmanifest").await;
+    assert_eq!(
+        manifest.headers()["content-type"],
+        "application/manifest+json"
+    );
+    let icon = get(&app, "/icon-192.png").await;
+    assert_eq!(icon.headers()["content-type"], "image/png");
+}
+
+#[tokio::test]
+async fn built_files_are_sent_compressed_to_browsers_that_ask_for_it() {
+    let fixture = StaticFixture::new();
+    let state = AppState::with_clock(
+        test_pool().await,
+        common::ORIGIN,
+        false,
+        TestClock::default_test(),
+    );
+    let app = app(state, Some(fixture.path()));
+
+    let request = Request::builder()
+        .uri("/assets/app.js")
+        .header("accept-encoding", "gzip, deflate, br")
+        .body(Body::empty())
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()["content-encoding"], "gzip");
+    assert_eq!(response.headers()["content-type"], "text/javascript");
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(&body[..], b"compressed-marker");
+
+    let plain = get(&app, "/assets/app.js").await;
+    assert!(plain.headers().get("content-encoding").is_none());
+}
+
+#[tokio::test]
 async fn unsafe_api_requests_need_the_configured_origin() {
     let app = test_app(test_pool().await, TestClock::default_test());
     let response = api_with_origin(&app, Method::POST, "/api/auth/logout", None, None, None).await;
@@ -165,6 +227,9 @@ impl StaticFixture {
         )
         .unwrap();
         fs::write(dir.join("assets").join("app.js"), "// asset-marker").unwrap();
+        fs::write(dir.join("assets").join("app.js.gz"), "compressed-marker").unwrap();
+        fs::write(dir.join("manifest.webmanifest"), "{}").unwrap();
+        fs::write(dir.join("icon-192.png"), "icon").unwrap();
         Self { dir }
     }
 
