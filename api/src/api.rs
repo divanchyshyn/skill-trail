@@ -595,7 +595,8 @@ async fn get_progress(
             .map_err(database_error)?;
     let today = oslo_today(state.clock.now());
     let mut response = Json(build_progress(today, rows, finished_books)).into_response();
-    if let Some(cookie) = session.renew(&state, &headers).await? {
+    // A failed renewal is logged and tried again next time. It must not hide the records.
+    if let Ok(Some(cookie)) = session.renew(&state, &headers).await {
         response.headers_mut().insert(SET_COOKIE, cookie);
     }
     Ok(response)

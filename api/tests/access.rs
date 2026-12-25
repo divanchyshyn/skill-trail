@@ -1,6 +1,9 @@
 mod common;
 
-use axum::http::{Method, StatusCode};
+use axum::{
+    extract::FromRequestParts,
+    http::{Method, Request, StatusCode, header::COOKIE},
+};
 use chrono::{DateTime, Duration, TimeZone, Utc};
 use common::{
     APP_PASSWORD, ORIGIN, TestClock, api, app_cookie, cookie_from, json_body, login, seed_access,
@@ -9,7 +12,7 @@ use common::{
 use serde_json::json;
 use skill_trail::{
     app as build_app,
-    auth::hash_session_token,
+    auth::{CurrentSession, hash_session_token},
     db,
     state::{AppState, Clock},
 };
@@ -458,4 +461,63 @@ async fn a_session_that_ended_is_never_renewed(pool: PgPool) {
         session_expiry(&pool, &expired).await,
         Some(start + Duration::days(30))
     );
+}
+
+#[sqlx::test]
+async fn a_session_that_ends_during_a_request_is_not_renewed(pool: PgPool) {
+    seed_access(&pool).await;
+    let clock = TestClock::default_test();
+    let start = clock.now();
+    let state = AppState::with_clock(pool.clone(), ORIGIN, false, clock.clone());
+    let app = build_app(state.clone(), None);
+    let cookie = app_cookie(&app).await;
+
+    clock.set(start + Duration::days(2));
+    let (mut parts, ()) = Request::builder()
+        .header(COOKIE, &cookie)
+        .body(())
+        .unwrap()
+        .into_parts();
+    let session = CurrentSession::from_request_parts(&mut parts, &state)
+        .await
+        .expect("the session is valid when the request arrives");
+
+    clock.set(start + Duration::days(30));
+    let after_expiry = session.renew(&state, &parts.headers).await.unwrap();
+    assert!(after_expiry.is_none());
+    assert_eq!(
+        session_expiry(&pool, &cookie).await,
+        Some(start + Duration::days(30))
+    );
+
+    clock.set(start + Duration::days(2));
+    db::reset_password(&pool, "new-app-password-456")
+        .await
+        .unwrap();
+    let after_reset = session.renew(&state, &parts.headers).await.unwrap();
+    assert!(after_reset.is_none());
+    assert_eq!(session_expiry(&pool, &cookie).await, None);
+}
+
+#[sqlx::test]
+async fn the_records_are_shown_even_when_the_renewal_fails(pool: PgPool) {
+    seed_access(&pool).await;
+    let clock = TestClock::default_test();
+    let start = clock.now();
+    let app = test_app(pool.clone(), clock.clone());
+    let cookie = app_cookie(&app).await;
+    sqlx::raw_sql(
+        "CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql
+             AS 'BEGIN RAISE EXCEPTION ''no writes''; END';
+         CREATE TRIGGER refuse BEFORE UPDATE ON sessions
+             FOR EACH ROW EXECUTE FUNCTION refuse();",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    clock.set(start + Duration::days(2));
+    let response = api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(response.headers().get("set-cookie").is_none());
 }
