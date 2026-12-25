@@ -156,7 +156,7 @@ const en = {
     stop: 'Stop',
     activeTime: 'Active time',
     stopwatchLeaveHint:
-      'Switching sections keeps the stopwatch. Reloading or closing the page discards it.',
+      'The stopwatch keeps going if you switch sections, reload or close the page.',
     stopwatchSignOutConfirm:
       'The stopwatch is still active. Sign out and discard it?',
     confirmationTitle: 'Check the reading before saving',
@@ -327,7 +327,7 @@ const nb: Copy = {
     stop: 'Stopp',
     activeTime: 'Aktiv tid',
     stopwatchLeaveHint:
-      'Stoppeklokka beholdes når du bytter seksjon. Den blir borte hvis du laster sida på nytt eller lukker den.',
+      'Stoppeklokka går videre selv om du bytter seksjon, laster siden på nytt eller lukker den.',
     stopwatchSignOutConfirm:
       'Stoppeklokka er fortsatt aktiv. Vil du logge ut og forkaste den?',
     confirmationTitle: 'Se over lesinga før du lagrer',

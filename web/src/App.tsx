@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { ApiError, api } from './api'
+import { STOPWATCH_KEY, forgetStored } from './device'
 import { AppFrame } from './components/AppFrame'
 import { Brand } from './components/Brand'
 import { Gate } from './components/Gate'
@@ -148,6 +149,7 @@ export default function App() {
       }
     }
     setSigningOut(false)
+    forgetStored(STOPWATCH_KEY)
     setGateLanguage(uiLanguage)
     setSession(null)
     setProgress(null)

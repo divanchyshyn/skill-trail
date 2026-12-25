@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 
+import { STOPWATCH_KEY, forgetStored, readStored, writeStored } from '../device'
 import { formatDuration } from '../format'
 import type { Copy } from '../i18n'
 import {
-  IDLE_STOPWATCH,
   cancelStopwatch,
   elapsedMs,
   elapsedWholeSeconds,
   pauseStopwatch,
+  restoreStopwatch,
   resumeStopwatch,
   startStopwatch,
   stopStopwatch,
@@ -16,6 +17,7 @@ import {
 import type { Book, NewReading } from '../types'
 import { ReadingFields } from './ReadingFields'
 import { osloDate } from '../useOsloDate'
+import { useWakeLock } from '../useWakeLock'
 
 interface StopwatchPanelProps {
   copy: Copy
@@ -38,7 +40,9 @@ export function StopwatchPanel({
   onUnauthorized,
   onActiveChange,
 }: StopwatchPanelProps) {
-  const [stopwatch, setStopwatch] = useState<StopwatchState>(IDLE_STOPWATCH)
+  const [stopwatch, setStopwatch] = useState<StopwatchState>(() =>
+    restoreStopwatch(readStored(STOPWATCH_KEY)),
+  )
   const [now, setNow] = useState(() => Date.now())
   const [notice, setNotice] = useState(false)
   const [confirmationDate, setConfirmationDate] = useState(today)
@@ -55,14 +59,11 @@ export function StopwatchPanel({
   }, [stopwatch.phase])
 
   useEffect(() => {
-    if (stopwatch.phase === 'idle') return
-    const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
-      event.preventDefault()
-      event.returnValue = ''
-    }
-    window.addEventListener('beforeunload', warnBeforeLeaving)
-    return () => window.removeEventListener('beforeunload', warnBeforeLeaving)
-  }, [stopwatch.phase])
+    if (stopwatch.phase === 'idle') forgetStored(STOPWATCH_KEY)
+    else writeStored(STOPWATCH_KEY, stopwatch)
+  }, [stopwatch])
+
+  useWakeLock(stopwatch.phase === 'running')
 
   useEffect(() => {
     onActiveChange(stopwatch.phase !== 'idle')
