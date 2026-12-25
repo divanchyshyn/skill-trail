@@ -266,6 +266,7 @@ describe('a poor connection', () => {
 describe('signing out', () => {
   async function signOut() {
     press('For grown-ups')
+    fireEvent.click(screen.getByRole('link', { name: 'Settings' }))
     press('Sign out')
     await wait()
   }

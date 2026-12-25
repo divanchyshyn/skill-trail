@@ -70,12 +70,12 @@ describe('Skill Trail application', () => {
 
   it('switches the one saved app language and offers only a password after signing out', async () => {
     const server = stubServer()
-    window.history.replaceState(null, '', '#/progress')
+    window.history.replaceState(null, '', '#/settings')
     render(<App />)
-    expect(await screen.findByRole('heading', { name: 'Reading progress' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Norsk' }))
-    expect(await screen.findByRole('heading', { name: 'Framgang i lesing' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Innstillinger' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Bøker' })).toBeInTheDocument()
     await waitFor(() => expect(document.documentElement.lang).toBe('nb'))
     expect(server.language).toBe('nb')
@@ -85,15 +85,15 @@ describe('Skill Trail application', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Kunne ikke lagre språkvalget. Prøv igjen.',
     )
-    expect(screen.getByRole('heading', { name: 'Framgang i lesing' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Innstillinger' })).toBeInTheDocument()
 
     server.trouble = null
     fireEvent.click(screen.getByRole('button', { name: 'English' }))
-    expect(await screen.findByRole('heading', { name: 'Reading progress' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('link', { name: 'Skip to content' }))
-    expect(screen.getByText('Reading progress').closest('main')).toHaveFocus()
-    expect(window.location.hash).toBe('#/progress')
+    expect(screen.getByRole('heading', { name: 'Settings' }).closest('main')).toHaveFocus()
+    expect(window.location.hash).toBe('#/settings')
 
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
