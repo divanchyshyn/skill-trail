@@ -103,7 +103,7 @@ async fn single_access_migration_keeps_history_and_the_main_password(pool: PgPoo
     assert!(accounts_table.is_none());
 
     let app = test_app(pool, TestClock::default_test());
-    let cookie = login(&app, "migrated-main-password").await.unwrap();
+    let cookie = login(&app, "migrated-main-password").await;
     let books = json_body(api(&app, Method::GET, "/api/books", None, Some(&cookie)).await).await;
     assert_eq!(books[0]["title"], "Beholdt bok");
     assert!(books[0]["finishedOn"].is_null());

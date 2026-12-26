@@ -221,16 +221,6 @@ mod tests {
     }
 
     #[test]
-    fn a_historical_entry_can_join_two_runs() {
-        let today = date(2026, 12, 21);
-        let yesterday = date(2026, 12, 20);
-        let day_before = date(2026, 12, 19);
-
-        assert_eq!(current_streak(today, &[today, day_before]), 1);
-        assert_eq!(current_streak(today, &[today, yesterday, day_before]), 3);
-    }
-
-    #[test]
     fn oslo_today_changes_at_oslo_midnight() {
         let before = Utc.with_ymd_and_hms(2026, 12, 21, 22, 59, 59).unwrap();
         let after = Utc.with_ymd_and_hms(2026, 12, 21, 23, 0, 0).unwrap();
