@@ -10,7 +10,8 @@ const en = {
   photo: 'Photo',
   logbook: 'Logbook',
   notSeen: 'New',
-  surface: 'The surface',
+  sonar: 'Sonar',
+  metresBelow: 'm below',
   nothingYet: 'The first find is a little deeper.',
 }
 
@@ -24,7 +25,8 @@ const nb: typeof en = {
   photo: 'Foto',
   logbook: 'Loggbok',
   notSeen: 'Ny',
-  surface: 'Overflaten',
+  sonar: 'Sonar',
+  metresBelow: 'm under',
   nothingYet: 'Det første funnet er litt dypere.',
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { formatNumber } from '../format'
 import type { Language } from '../types'
@@ -8,6 +8,9 @@ import { photoOf } from './photos'
 import { ReadAloudButton } from './ReadAloudButton'
 import { findTexts } from './texts'
 
+/** A find comes up by itself where Start was. A tap this soon was meant for something else. */
+export const SLIP_MS = 1_000
+
 interface FindScreenProps {
   find: Find
   language: Language
@@ -16,25 +19,38 @@ interface FindScreenProps {
   onClose: () => void
 }
 
-/** What the submarine's camera sees: the picture, its name and one true sentence. */
+/**
+ * What the submarine's camera sees: the picture, its name and one true sentence.
+ * Escape and the phone's back button close it too.
+ */
 export function FindScreen({ find, language, again = false, onClose }: FindScreenProps) {
   const texts = findTexts(language)
-  const title = useRef<HTMLHeadingElement>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [awake, setAwake] = useState(again)
   const { credit, licence, focus } = find.photo
 
-  useEffect(() => title.current?.focus(), [find])
+  useLayoutEffect(() => {
+    const element = dialog.current
+    element?.showModal()
+    return () => element?.close()
+  }, [])
 
   useEffect(() => {
-    const leave = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', leave)
-    return () => window.removeEventListener('keydown', leave)
-  }, [onClose])
+    const timer = window.setTimeout(() => setAwake(true), SLIP_MS)
+    return () => window.clearTimeout(timer)
+  }, [])
 
   return (
-    <main className="find-screen">
-      <figure className="find-photo" key={find.id}>
+    <dialog
+      ref={dialog}
+      className="find-screen"
+      aria-labelledby="find-title"
+      onClose={() => {
+        // The event comes a moment late, and the screen may be open again by then.
+        if (!dialog.current?.open) onClose()
+      }}
+    >
+      <figure className="find-photo">
         <img src={photoOf(find.id)} alt="" style={{ objectPosition: focus }} />
         <figcaption>
           {texts.photo}: {credit}
@@ -55,22 +71,28 @@ export function FindScreen({ find, language, again = false, onClose }: FindScree
       </p>
 
       <div className="find-words">
-        <h1 ref={title} tabIndex={-1}>
+        <h2 id="find-title" tabIndex={-1} autoFocus>
           {find.name[language]}
-        </h1>
+        </h2>
         <p>{find.fact[language]}</p>
         <div className="find-buttons">
           <ReadAloudButton
-            key={find.id}
             text={`${find.name[language]}. ${find.fact[language]}`}
             language={language}
             texts={texts}
           />
-          <button type="button" className="main-button" onClick={onClose}>
+          <button
+            type="button"
+            className="main-button"
+            aria-disabled={!awake}
+            onClick={() => {
+              if (awake) onClose()
+            }}
+          >
             {again ? texts.back : texts.next}
           </button>
         </div>
       </div>
-    </main>
+    </dialog>
   )
 }

@@ -317,6 +317,8 @@ test('the numbers and History stay readable with many readings', async ({ page }
   }, seeded)
 
   await page.reload()
+  // The boat passes many finds on its way down, and only the deepest comes up.
+  await page.getByRole('dialog').getByRole('button', { name: 'Continue' }).click()
   await openPage(page, 'Progress')
   const progressHeading = page.getByRole('heading', { level: 1, name: 'Progress' })
   await expect(progressHeading).toBeVisible()
@@ -434,5 +436,6 @@ test('pages from a paper notebook are typed many lines in one go', async ({ page
   await expect(page.locator('.reading-row')).toHaveCount(3)
   await expect(page.locator(`time[datetime="${shiftDate(today, -3)}"]`)).toHaveCount(1)
   await page.getByRole('button', { name: /To the dive/ }).click()
+  await page.getByRole('dialog', { name: 'Aquarius' }).getByRole('button', { name: 'Continue' }).click()
   await expect(page.getByRole('heading', { level: 1, name: /Depth/ })).toContainText('30')
 })

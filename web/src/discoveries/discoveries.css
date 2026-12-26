@@ -1,9 +1,13 @@
 /* A find: what the submarine's camera sees. Colours and buttons come from reader.css. */
 
 .find-screen {
-  position: fixed;
-  z-index: 10;
-  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
   color: var(--light);
   background: var(--night);
 }
@@ -94,17 +98,14 @@
   padding: 0 1.1rem max(1.25rem, env(safe-area-inset-bottom));
 }
 
-.find-words h1 {
-  margin: 0;
-  color: inherit;
-  font-family: inherit;
+.find-words h2 {
   font-size: clamp(1.9rem, 8.5vw, 2.6rem);
   font-weight: 650;
   letter-spacing: -0.02em;
   line-height: 1.1;
 }
 
-.find-words h1:focus {
+.find-words h2:focus {
   outline: 0;
 }
 
@@ -149,44 +150,24 @@
   stroke-width: 1.7;
 }
 
-/* The logbook: the way down, with the surface above and the boat below. */
+/* The logbook: the history page's way down, with a picture at every mark. */
+
+/* No menu below it. */
+.area:has(> .area-main > .find-log) {
+  padding-bottom: 0;
+}
 
 .find-log {
-  /* Where the line runs, a little further in than on the history page: the finds go deeper. */
-  --line: 4.6rem;
-  position: fixed;
-  z-index: 9;
-  inset: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  color: var(--light);
-  background: var(--night);
+  /* The line runs a little further in than on the history page: the finds go deeper. */
+  --line: 4.7rem;
 }
 
 .find-log ol {
-  margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.find-log-surface {
-  margin: 0;
-  padding: 1rem 1.1rem 1.4rem;
-  border-top: 2px solid rgb(233 241 245 / 65%);
-  color: rgb(233 241 245 / 85%);
-  font-weight: 600;
-}
-
-.find-log-surface span,
-.find-log-depth {
-  display: inline-block;
-  width: var(--line);
-  color: rgb(233 241 245 / 88%);
-  font-variant-numeric: tabular-nums;
-}
-
 .find-log-empty {
-  margin: 0;
   padding: 1.1rem;
 }
 
@@ -194,39 +175,48 @@
   position: relative;
   display: grid;
   width: 100%;
-  max-width: 44rem;
   grid-template-columns: var(--line) 1fr;
   align-items: center;
   padding: 0.55rem 1.1rem;
   border: 0;
   color: inherit;
   background: transparent;
-  font-size: 1rem;
   text-align: left;
 }
 
+.find-log button:focus-visible {
+  outline-offset: -3px;
+}
+
 /* The depth line, and a mark on it where the find is. */
-.find-log button::before {
+.find-log button::before,
+.find-log button::after {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  left: calc(1.1rem + var(--line) - 0.65rem);
-  width: 1px;
   background: rgb(233 241 245 / 38%);
   content: '';
 }
 
+.find-log button::before {
+  top: 0;
+  bottom: 0;
+  left: calc(1.1rem + var(--line) - 0.65rem);
+  width: 1px;
+}
+
 .find-log button::after {
-  position: absolute;
   top: 50%;
   left: calc(1.1rem + var(--line) - 1rem);
   width: 0.75rem;
   height: 1.5px;
   background: var(--light);
-  content: '';
 }
 
-.find-log img {
+.find-log-depth {
+  color: rgb(233 241 245 / 88%);
+  font-variant-numeric: tabular-nums;
+}
+
+.find-log button img {
   width: 100%;
   height: 8.5rem;
   border-radius: 0.9rem;
@@ -253,6 +243,130 @@
   font-style: normal;
 }
 
+/* Under the boat: the sonar to the left, the last picture to the right. */
+
+.finds-bar {
+  display: flex;
+  min-height: 3.5rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  color: var(--light);
+  text-shadow: 0 0 0.6rem rgb(0 10 18 / 70%);
+}
+
+.sonar {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  font-size: 1.05rem;
+  line-height: 1.25;
+}
+
+.sonar strong {
+  display: block;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.sonar-label {
+  color: rgb(233 241 245 / 80%);
+  font-size: 0.9rem;
+}
+
+.sonar-picture,
+.logbook-button img {
+  width: 3.5rem;
+  height: 3.5rem;
+  flex: none;
+  border-radius: 0.8rem;
+  box-shadow: 0 0 0 1px var(--edge);
+}
+
+/* An imaging sonar draws its echoes in one colour, from black to amber. */
+
+.sonar-picture {
+  position: relative;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #1a0f03;
+  isolation: isolate;
+}
+
+.sonar-picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.15);
+}
+
+.sonar-picture::before,
+.sonar-picture::after {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  content: '';
+}
+
+/* Takes the colours out, then gives the greys the colour of the echo and the lines of the screen. */
+.sonar-picture::before {
+  background: #808080;
+  mix-blend-mode: saturation;
+}
+
+.sonar-picture::after {
+  background:
+    repeating-linear-gradient(rgb(0 0 0 / 28%) 0 0.5px, transparent 0.5px 2px),
+    linear-gradient(#ffb14a, #d97b16);
+  mix-blend-mode: multiply;
+}
+
+.logbook-button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font-size: 1.05rem;
+  font-weight: 600;
+  text-shadow: inherit;
+  touch-action: manipulation;
+}
+
+.logbook-button img {
+  order: 1;
+  object-fit: cover;
+}
+
+@media (max-height: 42rem) {
+  .finds-bar {
+    min-height: 3rem;
+  }
+
+  .sonar-picture,
+  .logbook-button img {
+    width: 3rem;
+    height: 3rem;
+  }
+}
+
+/* Something in the logbook has not been looked at. */
+.logbook-news::after {
+  position: absolute;
+  top: -0.25rem;
+  right: -0.25rem;
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+  background: var(--lamp);
+  box-shadow: 0 0 0 2px rgb(5 16 24 / 70%);
+  content: '';
+}
+
 /* A wide screen or a phone on its side: the picture lies behind the words as well. */
 @media (orientation: landscape) {
   .find-photo {
@@ -276,7 +390,7 @@
     font-size: 1.2rem;
   }
 
-  .find-words h1 {
+  .find-words h2 {
     font-size: 1.7rem;
   }
 

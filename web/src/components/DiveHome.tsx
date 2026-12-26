@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { FindsBar } from '../discoveries/FindsBar'
 import { formatDuration, formatNumber, pageWord } from '../format'
 import type { Copy } from '../i18n'
 import type { Book, Language } from '../types'
@@ -28,6 +29,11 @@ interface DiveHomeProps {
   guarded: boolean
   /** Pages the server did not take yet, when sending them has failed. */
   stuckPages: number
+  /** The finds this device has shown. */
+  shownFinds: ReadonlySet<string>
+  /** The boat has come down to this depth. */
+  onArrive: (depth: number) => void
+  onLogbook: () => void
   onRetry: () => void
   onStart: () => void
   onResume: () => void
@@ -52,6 +58,9 @@ export function DiveHome({
   hideClock,
   guarded,
   stuckPages,
+  shownFinds,
+  onArrive,
+  onLogbook,
   onRetry,
   onStart,
   onResume,
@@ -123,6 +132,13 @@ export function DiveHome({
     }
     return (
       <>
+        <FindsBar
+          depth={shownDepth}
+          language={language}
+          shown={shownFinds}
+          guarded={guarded}
+          onLogbook={onLogbook}
+        />
         {pagesToday > 0 && !hideClock && (
           <div className="recent-pages">
             <h2 id="recent-pages-title">{copy.dive.recentPages}</h2>
@@ -161,7 +177,7 @@ export function DiveHome({
 
   return (
     <main className={active ? 'dive-home' : 'dive-home dive-home-covered'} inert={!active}>
-      <DiveScene depth={depth} active={active} onDepth={setShownDepth} />
+      <DiveScene depth={depth} active={active} onDepth={setShownDepth} onArrive={onArrive} />
 
       <header className="dive-top">
         <h1 id="workspace-dive-title" tabIndex={-1}>
