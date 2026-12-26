@@ -124,8 +124,11 @@ impl ApiError {
             "Something went wrong. Please try again.",
         )
     }
+}
 
-    pub fn database(error: sqlx::Error) -> Self {
+/// A database failure is written to the log. The answer says only that something went wrong.
+impl From<sqlx::Error> for ApiError {
+    fn from(error: sqlx::Error) -> Self {
         tracing::error!(%error, "database operation failed");
         Self::internal()
     }

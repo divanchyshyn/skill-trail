@@ -15,7 +15,8 @@ use chrono::{DateTime, TimeZone, Utc};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use skill_trail::{
-    app, db,
+    api::app,
+    db,
     library::Library,
     state::{AppState, Clock},
 };
@@ -129,7 +130,7 @@ pub fn cookie_from(response: &Response) -> Option<String> {
         .map(str::to_string)
 }
 
-pub async fn login(app: &Router, password: &str) -> Option<String> {
+pub async fn login(app: &Router, password: &str) -> String {
     let response = api(
         app,
         Method::POST,
@@ -139,11 +140,11 @@ pub async fn login(app: &Router, password: &str) -> Option<String> {
     )
     .await;
     assert_eq!(response.status(), 200, "login should succeed");
-    Some(cookie_from(&response).expect("login must set a session cookie"))
+    cookie_from(&response).expect("login must set a session cookie")
 }
 
 pub async fn app_cookie(app: &Router) -> String {
-    login(app, APP_PASSWORD).await.unwrap()
+    login(app, APP_PASSWORD).await
 }
 
 pub async fn json_body(response: Response) -> Value {
@@ -164,6 +165,15 @@ pub async fn create_book(app: &Router, cookie: &str, title: &str) -> Value {
     json_body(response).await
 }
 
+pub fn reading_body(book_id: i64, date: &str, pages: i32, seconds: i32) -> Value {
+    json!({
+        "bookId": book_id,
+        "activityDate": date,
+        "pages": pages,
+        "activeSeconds": seconds,
+    })
+}
+
 pub async fn create_reading(
     app: &Router,
     cookie: &str,
@@ -176,12 +186,7 @@ pub async fn create_reading(
         app,
         Method::POST,
         "/api/readings",
-        Some(json!({
-            "bookId": book_id,
-            "activityDate": activity_date,
-            "pages": pages,
-            "activeSeconds": active_seconds,
-        })),
+        Some(reading_body(book_id, activity_date, pages, active_seconds)),
         Some(cookie),
     )
     .await

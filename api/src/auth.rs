@@ -114,8 +114,7 @@ impl CurrentSession {
         .bind(hash_session_token(&token))
         .bind(now)
         .execute(&state.pool)
-        .await
-        .map_err(ApiError::database)?
+        .await?
         .rows_affected();
         Ok((renewed == 1).then(|| session_cookie(&token, state.cookie_secure)))
     }
@@ -138,8 +137,7 @@ impl FromRequestParts<AppState> for CurrentSession {
         .bind(hash_session_token(&token))
         .bind(state.clock.now())
         .fetch_optional(&state.pool)
-        .await
-        .map_err(ApiError::database)?
+        .await?
         .ok_or_else(ApiError::unauthorized)?;
 
         let language = Language::from_db(&row.language).ok_or_else(ApiError::internal)?;

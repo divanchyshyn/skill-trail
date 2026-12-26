@@ -7,11 +7,12 @@ use std::{
 };
 
 use axum::{
+    Router,
     body::Body,
     http::{Method, Request, StatusCode, header::CONTENT_TYPE},
     response::Response,
 };
-use common::{TestClock, api_with_origin, json_body, test_app};
+use common::{ORIGIN, TestClock, api, api_with_origin, json_body, test_app};
 use http_body_util::BodyExt;
 use serde_json::json;
 use skill_trail::{api::app, state::AppState};
@@ -28,7 +29,13 @@ async fn test_pool() -> PgPool {
         .expect("connect to the local test database")
 }
 
-async fn get(app: &axum::Router, uri: &str) -> Response {
+async fn app_with_files(fixture: &StaticFixture) -> Router {
+    let clock = TestClock::default_test();
+    let state = AppState::with_clock(test_pool().await, ORIGIN, false, clock);
+    app(state, Some(fixture.dir.clone()))
+}
+
+async fn get(app: &Router, uri: &str) -> Response {
     app.clone()
         .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
         .await
@@ -47,13 +54,7 @@ async fn health_reports_the_real_database_as_up() {
 #[tokio::test]
 async fn health_reports_a_closed_database_as_down() {
     let pool = test_pool().await;
-    let state = AppState::with_clock(
-        pool.clone(),
-        common::ORIGIN,
-        false,
-        TestClock::default_test(),
-    );
-    let app = app(state, None);
+    let app = test_app(pool.clone(), TestClock::default_test());
     pool.close().await;
 
     let response = get(&app, "/api/health").await;
@@ -68,21 +69,16 @@ async fn health_reports_a_closed_database_as_down() {
 #[tokio::test]
 async fn unknown_api_routes_are_never_the_frontend_fallback() {
     let fixture = StaticFixture::new();
-    let state = AppState::with_clock(
-        test_pool().await,
-        common::ORIGIN,
-        false,
-        TestClock::default_test(),
-    );
-    let app = app(state, Some(fixture.path()));
+    let app = app_with_files(&fixture).await;
 
-    for uri in [
-        "/api",
-        "/api/",
-        "/api/not-a-route",
-        "/api/deeper/still-missing",
+    for (method, uri) in [
+        (Method::GET, "/api"),
+        (Method::GET, "/api/"),
+        (Method::GET, "/api/not-a-route"),
+        (Method::POST, "/api/not-a-route"),
+        (Method::GET, "/api/deeper/still-missing"),
     ] {
-        let response = get(&app, uri).await;
+        let response = api(&app, method, uri, None, None).await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND, "{uri}");
         let content_type = response
             .headers()
@@ -101,13 +97,7 @@ async fn unknown_api_routes_are_never_the_frontend_fallback() {
 #[tokio::test]
 async fn spa_pages_succeed_while_missing_assets_stay_not_found() {
     let fixture = StaticFixture::new();
-    let state = AppState::with_clock(
-        test_pool().await,
-        common::ORIGIN,
-        false,
-        TestClock::default_test(),
-    );
-    let app = app(state, Some(fixture.path()));
+    let app = app_with_files(&fixture).await;
 
     for uri in ["/", "/some/deep/link"] {
         let response = get(&app, uri).await;
@@ -133,13 +123,7 @@ async fn spa_pages_succeed_while_missing_assets_stay_not_found() {
 #[tokio::test]
 async fn only_files_with_a_changing_name_are_kept_by_the_browser() {
     let fixture = StaticFixture::new();
-    let state = AppState::with_clock(
-        test_pool().await,
-        common::ORIGIN,
-        false,
-        TestClock::default_test(),
-    );
-    let app = app(state, Some(fixture.path()));
+    let app = app_with_files(&fixture).await;
 
     for (uri, status, kept) in [
         ("/assets/app.js", 200, "public, max-age=31536000, immutable"),
@@ -168,13 +152,7 @@ async fn only_files_with_a_changing_name_are_kept_by_the_browser() {
 #[tokio::test]
 async fn built_files_are_sent_compressed_to_browsers_that_ask_for_it() {
     let fixture = StaticFixture::new();
-    let state = AppState::with_clock(
-        test_pool().await,
-        common::ORIGIN,
-        false,
-        TestClock::default_test(),
-    );
-    let app = app(state, Some(fixture.path()));
+    let app = app_with_files(&fixture).await;
 
     let request = Request::builder()
         .uri("/assets/app.js")
@@ -231,10 +209,6 @@ impl StaticFixture {
         fs::write(dir.join("manifest.webmanifest"), "{}").unwrap();
         fs::write(dir.join("icon-192.png"), "icon").unwrap();
         Self { dir }
-    }
-
-    fn path(&self) -> PathBuf {
-        self.dir.clone()
     }
 }
 

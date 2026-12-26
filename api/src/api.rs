@@ -169,10 +169,6 @@ fn is_api_path(path: &str) -> bool {
     path == "/api" || path.starts_with("/api/")
 }
 
-fn database_error(error: sqlx::Error) -> ApiError {
-    ApiError::database(error)
-}
-
 fn is_unique_violation(error: &sqlx::Error) -> bool {
     matches!(
         error,
@@ -220,14 +216,6 @@ struct SessionResponse {
     language: Language,
 }
 
-impl SessionResponse {
-    fn from_session(session: &CurrentSession) -> Self {
-        Self {
-            language: session.language,
-        }
-    }
-}
-
 #[derive(FromRow)]
 struct LoginAccess {
     password_hash: String,
@@ -247,8 +235,7 @@ async fn login(
         "SELECT password_hash, language FROM app_access WHERE id = 1",
     )
     .fetch_optional(&state.pool)
-    .await
-    .map_err(database_error)?;
+    .await?;
 
     let Some(access) = access else {
         throttle.record_failure();
@@ -271,19 +258,17 @@ async fn login(
     let now = state.clock.now();
     let expires_at = now + chrono::Duration::days(SESSION_TTL_DAYS);
     let (token, token_hash) = new_session_token();
-    let mut transaction = state.pool.begin().await.map_err(database_error)?;
+    let mut transaction = state.pool.begin().await?;
     sqlx::query("DELETE FROM sessions WHERE expires_at <= $1")
         .bind(now)
         .execute(&mut *transaction)
-        .await
-        .map_err(database_error)?;
+        .await?;
     sqlx::query("INSERT INTO sessions (token_hash, expires_at) VALUES ($1, $2)")
         .bind(&token_hash)
         .bind(expires_at)
         .execute(&mut *transaction)
-        .await
-        .map_err(database_error)?;
-    transaction.commit().await.map_err(database_error)?;
+        .await?;
+    transaction.commit().await?;
 
     let language = Language::from_db(&access.language).ok_or_else(ApiError::internal)?;
     let mut response = Json(SessionResponse { language }).into_response();
@@ -298,8 +283,7 @@ async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Result<Res
         sqlx::query("DELETE FROM sessions WHERE token_hash = $1")
             .bind(hash_session_token(&token))
             .execute(&state.pool)
-            .await
-            .map_err(database_error)?;
+            .await?;
     }
     let mut response = StatusCode::NO_CONTENT.into_response();
     response
@@ -308,8 +292,10 @@ async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Result<Res
     Ok(response)
 }
 
-async fn session(current_session: CurrentSession) -> Json<SessionResponse> {
-    Json(SessionResponse::from_session(&current_session))
+async fn session(session: CurrentSession) -> Json<SessionResponse> {
+    Json(SessionResponse {
+        language: session.language,
+    })
 }
 
 #[derive(Deserialize)]
@@ -319,15 +305,14 @@ struct LanguageRequest {
 }
 
 async fn update_language(
-    _current_session: CurrentSession,
+    _session: CurrentSession,
     State(state): State<AppState>,
     ApiJson(body): ApiJson<LanguageRequest>,
 ) -> Result<Json<SessionResponse>, ApiError> {
     let updated = sqlx::query("UPDATE app_access SET language = $1 WHERE id = 1")
         .bind(body.language.as_str())
         .execute(&state.pool)
-        .await
-        .map_err(database_error)?;
+        .await?;
     if updated.rows_affected() == 0 {
         return Err(ApiError::internal());
     }
@@ -380,8 +365,7 @@ async fn load_book(state: &AppState, id: i64) -> Result<Json<Book>, ApiError> {
     )
     .bind(id)
     .fetch_optional(&state.pool)
-    .await
-    .map_err(database_error)?
+    .await?
     .ok_or_else(ApiError::book_not_found)?;
     Ok(Json(book.into()))
 }
@@ -397,8 +381,7 @@ async fn list_books(
          ORDER BY b.id",
     )
     .fetch_all(&state.pool)
-    .await
-    .map_err(database_error)?;
+    .await?;
     Ok(Json(books.into_iter().map(Book::from).collect()))
 }
 
@@ -424,7 +407,7 @@ async fn create_book(
     match result {
         Ok(book) => Ok((StatusCode::CREATED, Json(book.into()))),
         Err(error) if is_unique_violation(&error) => Err(ApiError::book_exists()),
-        Err(error) => Err(database_error(error)),
+        Err(error) => Err(error.into()),
     }
 }
 
@@ -443,7 +426,7 @@ async fn update_book(
     match result {
         Ok(_) => load_book(&state, id).await,
         Err(error) if is_unique_violation(&error) => Err(ApiError::book_exists()),
-        Err(error) => Err(database_error(error)),
+        Err(error) => Err(error.into()),
     }
 }
 
@@ -465,8 +448,7 @@ async fn finish_book(
         .bind(id)
         .bind(body.finished_on)
         .execute(&state.pool)
-        .await
-        .map_err(database_error)?;
+        .await?;
     load_book(&state, id).await
 }
 
@@ -478,8 +460,7 @@ async fn clear_book_finish(
     sqlx::query("UPDATE books SET finished_on = NULL WHERE id = $1")
         .bind(id)
         .execute(&state.pool)
-        .await
-        .map_err(database_error)?;
+        .await?;
     load_book(&state, id).await
 }
 
@@ -545,7 +526,7 @@ async fn choose_cover(
     match stored {
         Ok(_) => load_book(&state, id).await,
         Err(error) if is_foreign_key_violation(&error) => Err(ApiError::book_not_found()),
-        Err(error) => Err(database_error(error)),
+        Err(error) => Err(error.into()),
     }
 }
 
@@ -557,8 +538,7 @@ async fn remove_cover(
     sqlx::query("DELETE FROM book_covers WHERE book_id = $1")
         .bind(id)
         .execute(&state.pool)
-        .await
-        .map_err(database_error)?;
+        .await?;
     load_book(&state, id).await
 }
 
@@ -578,8 +558,7 @@ async fn get_cover(
     )
     .bind(id)
     .fetch_optional(&state.pool)
-    .await
-    .map_err(database_error)?
+    .await?
     .ok_or_else(ApiError::cover_not_found)?;
     // An address with the version of this very picture never means another one.
     let cache = if query.v == Some(version) {
@@ -671,7 +650,7 @@ async fn create_reading(
             Ok((StatusCode::OK, Json(ReadingProgress::from_row(row))))
         }
         Err(error) if is_foreign_key_violation(&error) => Err(ApiError::book_not_found()),
-        Err(error) => Err(database_error(error)),
+        Err(error) => Err(error.into()),
     }
 }
 
@@ -681,7 +660,7 @@ async fn reading_from_earlier_attempt(
     state: &AppState,
     request_id: &Option<String>,
 ) -> Result<ReadingRow, ApiError> {
-    sqlx::query_as::<_, ReadingRow>(
+    let row = sqlx::query_as::<_, ReadingRow>(
         "SELECT r.id, r.book_id, b.title AS book_title, r.activity_date, r.pages, r.active_seconds
          FROM reading_records r
          JOIN books b ON b.id = r.book_id
@@ -689,8 +668,8 @@ async fn reading_from_earlier_attempt(
     )
     .bind(request_id)
     .fetch_one(&state.pool)
-    .await
-    .map_err(database_error)
+    .await?;
+    Ok(row)
 }
 
 async fn update_reading(
@@ -728,7 +707,7 @@ async fn update_reading(
         Ok(Some(row)) => Ok(Json(ReadingProgress::from_row(row))),
         Ok(None) => Err(ApiError::reading_not_found()),
         Err(error) if is_foreign_key_violation(&error) => Err(ApiError::book_not_found()),
-        Err(error) => Err(database_error(error)),
+        Err(error) => Err(error.into()),
     }
 }
 
@@ -745,8 +724,7 @@ async fn delete_reading(
     .bind(id)
     .bind(state.clock.now())
     .execute(&state.pool)
-    .await
-    .map_err(database_error)?;
+    .await?;
     if deleted.rows_affected() == 0 {
         return Err(ApiError::reading_not_found());
     }
@@ -768,18 +746,15 @@ async fn get_progress(
          ORDER BY r.activity_date, r.id",
     )
     .fetch_all(&state.pool)
-    .await
-    .map_err(database_error)?;
+    .await?;
     let finished_books: i64 =
         sqlx::query_scalar("SELECT count(*) FROM books WHERE finished_on IS NOT NULL")
             .fetch_one(&state.pool)
-            .await
-            .map_err(database_error)?;
+            .await?;
     let submarine =
         sqlx::query_as::<_, SubmarineRow>("SELECT name, parts FROM submarine WHERE id = 1")
             .fetch_one(&state.pool)
-            .await
-            .map_err(database_error)?;
+            .await?;
     let today = oslo_today(state.clock.now());
     let progress = build_progress(today, rows, finished_books, submarine);
     let mut response = Json(progress).into_response();
@@ -806,15 +781,14 @@ async fn choose_part(
     if !is_part(&body.part) {
         return Err(ApiError::validation("There is no such part."));
     }
-    let mut transaction = state.pool.begin().await.map_err(database_error)?;
+    let mut transaction = state.pool.begin().await?;
     // The lock makes a second device wait and then see this choice, so one
     // choice cannot be used twice.
     let mut row = sqlx::query_as::<_, SubmarineRow>(
         "SELECT name, parts FROM submarine WHERE id = 1 FOR UPDATE",
     )
     .fetch_one(&mut *transaction)
-    .await
-    .map_err(database_error)?;
+    .await?;
     let total_pages = total_pages(&mut transaction).await?;
 
     if !row.parts.contains(&body.part) {
@@ -825,21 +799,20 @@ async fn choose_part(
         sqlx::query("UPDATE submarine SET parts = array_append(parts, $1) WHERE id = 1")
             .bind(&body.part)
             .execute(&mut *transaction)
-            .await
-            .map_err(database_error)?;
+            .await?;
         row.parts.push(body.part);
     }
-    transaction.commit().await.map_err(database_error)?;
+    transaction.commit().await?;
     Ok(Json(Submarine::new(row, total_pages)))
 }
 
 async fn total_pages(connection: &mut PgConnection) -> Result<i64, ApiError> {
-    sqlx::query_scalar(
+    let pages = sqlx::query_scalar(
         "SELECT COALESCE(sum(pages), 0) FROM reading_records WHERE deleted_at IS NULL",
     )
     .fetch_one(connection)
-    .await
-    .map_err(database_error)
+    .await?;
+    Ok(pages)
 }
 
 #[derive(Deserialize)]
@@ -862,16 +835,15 @@ async fn name_submarine(
         .map(normalize_name)
         .transpose()
         .map_err(ApiError::validation)?;
-    let mut transaction = state.pool.begin().await.map_err(database_error)?;
+    let mut transaction = state.pool.begin().await?;
     let row = sqlx::query_as::<_, SubmarineRow>(
         "UPDATE submarine SET name = $1 WHERE id = 1 RETURNING name, parts",
     )
     .bind(name)
     .fetch_one(&mut *transaction)
-    .await
-    .map_err(database_error)?;
+    .await?;
     let total_pages = total_pages(&mut transaction).await?;
-    transaction.commit().await.map_err(database_error)?;
+    transaction.commit().await?;
     Ok(Json(Submarine::new(row, total_pages)))
 }
 

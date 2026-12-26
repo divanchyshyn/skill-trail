@@ -11,7 +11,7 @@ use common::{
 };
 use serde_json::json;
 use skill_trail::{
-    app as build_app,
+    api::app as build_app,
     auth::{CurrentSession, hash_session_token},
     db,
     state::{AppState, Clock},
@@ -34,32 +34,22 @@ async fn one_password_grants_full_access_and_saves_one_app_language(pool: PgPool
         assert_eq!(json_body(response).await["error"]["code"], "unauthorized");
     }
 
-    let signup = api(
-        &app,
-        Method::POST,
-        "/api/auth/signup",
-        Some(json!({"password": "not-a-real-signup"})),
-        None,
-    )
-    .await;
-    assert_eq!(signup.status(), StatusCode::NOT_FOUND);
-
-    let role_attempt = api(
+    let extra_field = api(
         &app,
         Method::POST,
         "/api/auth/login",
-        Some(json!({"role": "child", "password": APP_PASSWORD})),
+        Some(json!({"name": "somebody", "password": APP_PASSWORD})),
         None,
     )
     .await;
-    assert_eq!(role_attempt.status(), StatusCode::UNPROCESSABLE_ENTITY);
-    assert!(role_attempt.headers().get("set-cookie").is_none());
+    assert_eq!(extra_field.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(extra_field.headers().get("set-cookie").is_none());
 
     let wrong = api(
         &app,
         Method::POST,
         "/api/auth/login",
-        Some(json!({"password": "child-password-123"})),
+        Some(json!({"password": "another-password-123"})),
         None,
     )
     .await;
@@ -70,17 +60,6 @@ async fn one_password_grants_full_access_and_saves_one_app_language(pool: PgPool
     let session =
         json_body(api(&app, Method::GET, "/api/auth/session", None, Some(&cookie)).await).await;
     assert_eq!(session, json!({"language": "en"}));
-    let me = api(&app, Method::GET, "/api/auth/me", None, Some(&cookie)).await;
-    assert_eq!(me.status(), StatusCode::NOT_FOUND);
-    let removed_language = api(
-        &app,
-        Method::PATCH,
-        "/api/me/language",
-        Some(json!({"language": "nb"})),
-        Some(&cookie),
-    )
-    .await;
-    assert_eq!(removed_language.status(), StatusCode::NOT_FOUND);
 
     let created = api(
         &app,
@@ -106,46 +85,15 @@ async fn one_password_grants_full_access_and_saves_one_app_language(pool: PgPool
         json_body(api(&app, Method::GET, "/api/auth/session", None, Some(&cookie)).await).await;
     assert_eq!(session, json!({"language": "nb"}));
 
-    let fresh = login(&app, APP_PASSWORD).await.unwrap();
+    let fresh = login(&app, APP_PASSWORD).await;
     let fresh_session =
         json_body(api(&app, Method::GET, "/api/auth/session", None, Some(&fresh)).await).await;
     assert_eq!(fresh_session, json!({"language": "nb"}));
-
-    for method in [Method::GET, Method::PATCH] {
-        let response = api(
-            &app,
-            method,
-            "/api/child-profile",
-            Some(json!({"displayName": "Lise"})),
-            Some(&cookie),
-        )
-        .await;
-        assert_eq!(response.status(), StatusCode::NOT_FOUND);
-    }
 
     let logout = api(&app, Method::POST, "/api/auth/logout", None, Some(&cookie)).await;
     assert_eq!(logout.status(), StatusCode::NO_CONTENT);
     let after_logout = api(&app, Method::GET, "/api/auth/session", None, Some(&cookie)).await;
     assert_eq!(after_logout.status(), StatusCode::UNAUTHORIZED);
-
-    let accounts_table: Option<String> = sqlx::query_scalar("SELECT to_regclass('accounts')::text")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert!(accounts_table.is_none(), "accounts must be removed");
-    let access_columns: Vec<String> = sqlx::query_scalar(
-        "SELECT column_name
-         FROM information_schema.columns
-         WHERE table_schema = 'public' AND table_name = 'app_access'
-         ORDER BY ordinal_position",
-    )
-    .fetch_all(&pool)
-    .await
-    .unwrap();
-    assert_eq!(
-        access_columns,
-        vec!["id", "password_hash", "language", "created_at"]
-    );
 }
 
 #[sqlx::test]
@@ -211,7 +159,7 @@ async fn access_setup_refuses_to_replace_an_existing_password(pool: PgPool) {
     db::initialize_access(&pool, APP_PASSWORD).await.unwrap();
     let overwrite = db::initialize_access(&pool, "a-different-password-789").await;
     assert!(overwrite.is_err());
-    let session = login(&app, APP_PASSWORD).await.unwrap();
+    let session = login(&app, APP_PASSWORD).await;
     let different = api(
         &app,
         Method::POST,

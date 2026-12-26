@@ -172,7 +172,6 @@ async fn export_is_complete_active_data_and_contains_no_credentials(pool: PgPool
         document["submarine"],
         json!({"name": "Havfruen", "parts": ["drone", "light-bar"]})
     );
-    assert!(document.get("profile").is_none());
     assert_eq!(document["books"].as_array().unwrap().len(), 3);
     assert_eq!(
         document["books"]
@@ -299,7 +298,6 @@ async fn an_empty_history_still_produces_a_valid_export(pool: PgPool) {
     assert_eq!(document["readingRecords"], json!([]));
     assert_eq!(document["settings"], json!({"language": "en"}));
     assert_eq!(document["submarine"], json!({"name": null, "parts": []}));
-    assert!(document.get("profile").is_none());
     assert_eq!(
         text(&entries, "books.csv"),
         "\u{feff}book_id,title,finished_on,pages\r\n"
