@@ -35,6 +35,7 @@ export async function signIn(page: Page) {
 interface Progress {
   today: string
   readings: { id: number; bookId: number; pages: number; activeSeconds: number }[]
+  submarine: { name: string | null; parts: string[]; waiting: number; offer: string[] }
 }
 
 export const progress = (page: Page) => call<Progress>(page, 'GET', '/api/progress')

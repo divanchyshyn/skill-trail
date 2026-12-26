@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { BOOK_CHOICE_KEY, chooseBook, currentBook, restoreChoice } from '../currentBook'
+import { api } from '../api'
 import { depthOf } from '../depth'
 import { readStored, writeStored } from '../device'
 import type { Copy } from '../i18n'
@@ -28,6 +29,7 @@ import { DiveHome } from './DiveHome'
 import { GrownUpArea } from './GrownUpArea'
 import { NewBookScreen } from './NewBookScreen'
 import { ReadingScreen } from './ReadingScreen'
+import { WorkshopScreen, type Shown } from './WorkshopScreen'
 
 export const HIDE_CLOCK_KEY = 'hide-clock'
 
@@ -36,6 +38,8 @@ const RECENT_PAGES = 4
 export const TAP_GUARD_MS = 2_000
 /** Less than this is an accidental start, not a page somebody was reading. */
 const NOTICEABLE_SECONDS = 20
+
+const NOTHING_SHOWN: Shown = { tryOn: null, focus: { on: null, lift: 0 } }
 
 interface WorkspaceProps {
   copy: Copy
@@ -64,9 +68,9 @@ export function Workspace({
   logoutError,
   onUnauthorized,
 }: WorkspaceProps) {
-  const { progress, books, session, change, sync } = records
+  const { progress, books, session, change, sync, changeSubmarine } = records
   const { clock, waiting } = session
-  const { readings } = progress
+  const { readings, submarine } = progress
 
   const pause = useCallback(() => change((current) => pauseReading(current, Date.now())), [change])
   const { page, navigate, leave } = useRoute(clock.phase === 'running', pause)
@@ -77,7 +81,9 @@ export function Workspace({
   const [guarded, setGuarded] = useState(false)
   /** The dive is built when it is first shown, and waits behind the other screens from then on. */
   const [diveOpened, setDiveOpened] = useState(false)
-  if (page === 'dive' && !diveOpened) setDiveOpened(true)
+  if ((page === 'dive' || page === 'workshop') && !diveOpened) setDiveOpened(true)
+  /** What the Workshop shows on the boat while it is open. */
+  const [shown, setShown] = useState<Shown>(NOTHING_SHOWN)
   const firstPage = useRef(true)
 
   useWakeLock(clock.phase === 'running')
@@ -179,6 +185,13 @@ export function Workspace({
     setChoice(next)
   }
 
+  const inWorkshop = page === 'workshop'
+  const tryOn = inWorkshop ? shown.tryOn : null
+  const look = {
+    parts: tryOn !== null && !submarine.parts.includes(tryOn) ? [...submarine.parts, tryOn] : submarine.parts,
+    name: submarine.name,
+  }
+
   function changeHideClock(next: boolean) {
     writeStored(HIDE_CLOCK_KEY, next)
     setHideClock(next)
@@ -205,6 +218,9 @@ export function Workspace({
           copy={copy}
           language={language}
           active={page === 'dive'}
+          workshopFocus={inWorkshop ? shown.focus : null}
+          look={look}
+          choices={submarine.waiting}
           depth={depth}
           week={week}
           pagesToday={pagesToday}
@@ -237,6 +253,7 @@ export function Workspace({
           onAnswer={answer}
           onChooseBook={pickBook}
           onAddBook={() => navigate('new-book')}
+          onWorkshop={() => navigate('workshop')}
           onGrownUps={() => navigate('history')}
         />
       )}
@@ -265,6 +282,19 @@ export function Workspace({
           }}
           onCancel={() => leave('new-book')}
           onUnauthorized={onUnauthorized}
+        />
+      )}
+
+      {inWorkshop && (
+        <WorkshopScreen
+          copy={copy}
+          language={language}
+          submarine={submarine}
+          onShow={setShown}
+          onChoose={(part) => changeSubmarine(() => api.choosePart(part))}
+          onName={(name) => changeSubmarine(() => api.nameSubmarine(name))}
+          onOutdated={() => void sync()}
+          onClose={() => leave('workshop')}
         />
       )}
 

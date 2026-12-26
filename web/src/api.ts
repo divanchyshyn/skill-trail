@@ -1,10 +1,12 @@
-import type {
-  Book,
-  Language,
-  NewReading,
-  Progress,
-  Reading,
-  Session,
+import {
+  PLAIN_SUBMARINE,
+  type Book,
+  type Language,
+  type NewReading,
+  type Progress,
+  type Reading,
+  type Session,
+  type Submarine,
 } from './types'
 
 /** A request that hangs counts as failed, so it can be tried again. */
@@ -110,5 +112,20 @@ export const api = {
     }
     return response.blob()
   },
-  progress: () => request<Progress>('/api/progress'),
+  progress: async (): Promise<Progress> => ({
+    // After a rollback an open page can meet a server from before the Workshop.
+    submarine: PLAIN_SUBMARINE,
+    ...(await request<Omit<Progress, 'submarine'> & Partial<Progress>>('/api/progress')),
+  }),
+  /** Safe to send again: a part that is already mounted uses up nothing. */
+  choosePart: (part: string) =>
+    request<Submarine>('/api/submarine/parts', {
+      method: 'POST',
+      body: JSON.stringify({ part }),
+    }),
+  nameSubmarine: (name: string | null) =>
+    request<Submarine>('/api/submarine/name', {
+      method: 'PUT',
+      body: JSON.stringify({ name }),
+    }),
 }

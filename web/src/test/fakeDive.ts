@@ -1,4 +1,4 @@
-import type { BoatLook, DiveEvents, MountedDive } from '../dive'
+import type { BoatFocus, BoatLook, DiveEvents, MountedDive } from '../dive'
 
 /** Stands in for the 3D scene. It remembers where it was sent and arrives when told to. */
 export const fakeDive = {
@@ -7,7 +7,7 @@ export const fakeDive = {
   places: [] as number[],
   /** What the boat has worn, from the start. */
   looks: [] as BoatLook[],
-  focus: null as Parameters<MountedDive['setFocus']>[0],
+  focus: null as BoatFocus | null,
   active: false,
   events: {} as DiveEvents,
   reset(): void {

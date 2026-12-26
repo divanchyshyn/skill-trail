@@ -16,6 +16,9 @@ import { suctionSampler } from './suctionSampler'
 import { tiltThrusters } from './tiltThrusters'
 import { waterBottles } from './waterBottles'
 
+/** Where the name on the hull is easy to read. */
+export const NAME_VIEW: View = { azimuth: 66, elevation: 8, halfWidth: 1.7, target: [0.35, 0.3, 0.6] }
+
 /** Paint is not bolted on: it changes the colours of the boat itself. */
 const paint = (view: View): Fitting => ({ view })
 

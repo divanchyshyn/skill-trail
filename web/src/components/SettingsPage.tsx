@@ -18,6 +18,7 @@ interface SettingsPageProps {
   signingOut: boolean
   logoutError: boolean
   onSignOut: () => void
+  onWorkshop: () => void
   onUnauthorized: () => void
 }
 
@@ -32,6 +33,7 @@ export function SettingsPage({
   signingOut,
   logoutError,
   onSignOut,
+  onWorkshop,
   onUnauthorized,
 }: SettingsPageProps) {
   const [exporting, setExporting] = useState(false)
@@ -102,6 +104,13 @@ export function SettingsPage({
             {copy.common.languageFailed}
           </p>
         )}
+      </section>
+
+      <section className="settings-group" aria-labelledby="submarine-title">
+        <h2 id="submarine-title">{copy.workshop.settingsTitle}</h2>
+        <button className="button button-secondary" type="button" onClick={onWorkshop}>
+          {copy.workshop.open}
+        </button>
       </section>
 
       <section className="settings-group" aria-labelledby="export-title">

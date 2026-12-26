@@ -18,17 +18,21 @@ export interface BoatLook {
   name: string | null
 }
 
+export interface BoatFocus {
+  /** A part, the name on the hull, or null for the whole boat. */
+  on: string | null
+  /** How far up the picture the boat moves, as a share of its height. */
+  lift: number
+}
+
 export interface MountedDive {
   sailTo(depth: number): void
   placeAt(depth: number): void
   setActive(active: boolean): void
   /** Changes parts, paint and name. Resolves when the boat looks like that, or when there is no picture. */
   setLook(look: BoatLook): Promise<void>
-  /**
-   * Turns the camera to a part, or to the whole boat for `part: null`, and moves
-   * the boat up the picture by a share of its height. Null goes back to normal.
-   */
-  setFocus(focus: { part: string | null; lift: number } | null): void
+  /** Turns the camera. Null goes back to the usual view. */
+  setFocus(focus: BoatFocus | null): void
   /** The current picture as a small image, or null when there is none. */
   snapshot(width: number): string | null
   dispose(): void
@@ -123,7 +127,10 @@ export function mountDive(host: HTMLElement, depth: number, events: DiveEvents =
         }
       }),
     setFocus: (focus) =>
-      ask((ready) => ready.setFocus(focus && { part: focus.part !== null && isPart(focus.part) ? focus.part : null, lift: focus.lift })),
+      ask((ready) => {
+        const on = focus?.on ?? null
+        ready.setFocus(focus && { on: on === 'name' || (on !== null && isPart(on)) ? on : null, lift: focus.lift })
+      }),
     snapshot: (width) => dive?.snapshot(width) ?? null,
     dispose: clear,
   }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { readStored, writeStored } from '../device'
-import type { MountedDive } from '../dive'
+import type { BoatFocus, BoatLook, MountedDive } from '../dive'
 import { waterColour } from '../dive/waterColour'
 
 /** The depth the reader last saw on this device. Pages logged since then play as a descent. */
@@ -13,6 +13,8 @@ const PICTURE_WIDTH = 480
 /** A phone may take the graphics away from a page in the background. How often to ask for them back. */
 const MOST_RETURNS = 3
 const RETURN_MS = 1_500
+/** Long enough for the camera to be back at its usual place. */
+const PICTURE_DELAY_MS = 3_000
 
 /** Where a visit starts: at the depth seen last, or at the true one if pages were removed. */
 export function firstDepth(depth: number): number {
@@ -30,6 +32,9 @@ interface DiveSceneProps {
   depth: number
   /** False while another screen covers the picture. */
   active: boolean
+  look: BoatLook
+  /** What the camera is turned to, or null for the usual view. */
+  focus: BoatFocus | null
   /** The depth to show in words, for every metre of a descent. */
   onDepth: (depth: number) => void
 }
@@ -38,7 +43,7 @@ interface DiveSceneProps {
  * The submarine at the current depth. The 3D code is downloaded only here, and
  * everything around it works without it.
  */
-export function DiveScene({ depth, active, onDepth }: DiveSceneProps) {
+export function DiveScene({ depth, active, look, focus, onDepth }: DiveSceneProps) {
   const host = useRef<HTMLDivElement>(null)
   const [from] = useState(() => firstDepth(depth))
   const [picture, setPicture] = useState(() => {
@@ -51,13 +56,21 @@ export function DiveScene({ depth, active, onDepth }: DiveSceneProps) {
   const [losses, setLosses] = useState(0)
   const [returns, setReturns] = useState(0)
   const sentTo = useRef(from)
+  // The caller makes these anew each time, so compare what is in them.
+  const lookKey = JSON.stringify({ parts: look.parts, name: look.name })
+  const focusKey = JSON.stringify(focus)
+  /** The latest look, for a scene that is built later, and what each scene was given. */
+  const wanted = useRef(lookKey)
+  const worn = useRef<{ scene: MountedDive; lookKey: string } | null>(null)
+  const pictured = useRef(lookKey)
+  const keepPicture = useRef<() => void>(() => undefined)
 
   useEffect(() => {
     const element = host.current
     if (!element) return
     let gone = false
     let mounted: MountedDive | null = null
-    const keepPicture = () => {
+    keepPicture.current = () => {
       const image = mounted?.snapshot(PICTURE_WIDTH)
       if (!image) return
       writeStored(PICTURE_KEY, image)
@@ -67,22 +80,25 @@ export function DiveScene({ depth, active, onDepth }: DiveSceneProps) {
       ({ mountDive }) => {
         if (gone) return
         let worked = false
-        mounted = mountDive(element, sentTo.current, {
+        const events = {
           onReady: () => {
             worked = true
-            keepPicture()
+            keepPicture.current()
           },
           onDepth,
-          onArrive: (arrived) => {
+          onArrive: (arrived: number) => {
             writeStored(SEEN_DEPTH_KEY, arrived)
-            keepPicture()
+            keepPicture.current()
           },
           onFailure: () => {
             setScene(null)
             setPlain(true)
             if (worked) setLosses((count) => count + 1)
           },
-        })
+        }
+        const first = wanted.current
+        mounted = mountDive(element, sentTo.current, events, JSON.parse(first) as BoatLook)
+        worn.current = { scene: mounted, lookKey: first }
         setScene(mounted)
       },
       () => {
@@ -122,6 +138,27 @@ export function DiveScene({ depth, active, onDepth }: DiveSceneProps) {
     }
     sentTo.current = depth
   }, [scene, active, depth])
+
+  useEffect(() => {
+    wanted.current = lookKey
+    if (!scene || (worn.current?.scene === scene && worn.current.lookKey === lookKey)) return
+    worn.current = { scene, lookKey }
+    void scene.setLook(JSON.parse(lookKey) as BoatLook)
+  }, [scene, lookKey])
+
+  useEffect(() => {
+    scene?.setFocus(JSON.parse(focusKey) as BoatFocus | null)
+  }, [scene, focusKey])
+
+  // The next visit starts with a picture of the boat as it is now.
+  useEffect(() => {
+    if (!scene || !active || focusKey !== 'null' || pictured.current === lookKey) return
+    const timer = window.setTimeout(() => {
+      pictured.current = lookKey
+      keepPicture.current()
+    }, PICTURE_DELAY_MS)
+    return () => window.clearTimeout(timer)
+  }, [scene, active, focusKey, lookKey])
 
   useEffect(() => {
     if (!plain || !active) return

@@ -314,11 +314,11 @@ export async function hullPaint(breathe: Breathe, livery: Livery, name: string |
     // A long name gets smaller letters, so it always fits between two frames.
     const large = half * 0.135
     colour.font = `700 ${large}px ${LETTERS}`
-    const fit = Math.min(1, (w * 0.262) / colour.measureText(name ?? CALL_SIGN).width)
+    const fit = Math.min(1, (w * 0.215) / colour.measureText(name ?? CALL_SIGN).width)
     colour.font = `700 ${large * fit}px ${LETTERS}`
-    colour.fillText(name ?? CALL_SIGN, x(0.682), y(0.43 - 0.045 * (1 - fit)))
+    colour.fillText(name ?? CALL_SIGN, x(0.704), y(0.43 - 0.045 * (1 - fit)))
     colour.font = `600 ${Math.round(half * 0.036)}px ${LETTERS}`
-    colour.fillText(name ? `${CALL_SIGN}  FORSKNING` : 'FORSKNING', x(0.682), y(0.485))
+    colour.fillText(name ? `${CALL_SIGN}  FORSKNING` : 'FORSKNING', x(0.704), y(0.485))
     colour.font = `600 ${Math.round(half * 0.02)}px ${LETTERS}`
     colour.fillText('LØFTEPUNKT', x(0.735), y(0.13))
     colour.fillText('MAKS 1000 m', x(0.885), y(0.655))

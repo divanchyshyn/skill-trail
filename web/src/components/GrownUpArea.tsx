@@ -143,6 +143,7 @@ export function GrownUpArea({
           signingOut={signingOut}
           logoutError={logoutError}
           onSignOut={onSignOut}
+          onWorkshop={() => onNavigate('workshop')}
           onUnauthorized={onUnauthorized}
         />
       )}

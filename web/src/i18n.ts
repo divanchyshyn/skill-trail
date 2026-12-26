@@ -1,4 +1,8 @@
+import type { PartId } from './dive/parts'
 import type { Language } from './types'
+
+/** What a part is called, and what it does. */
+type PartText = readonly [name: string, does: string]
 
 const en = {
   common: {
@@ -41,6 +45,48 @@ const en = {
     stoppedByItself: 'The clock stopped by itself after 60 minutes.',
     grownUps: 'For grown-ups',
     backToDive: 'To the dive',
+  },
+  workshop: {
+    title: 'Workshop',
+    newPart: 'New part for the submarine',
+    waitingMany: '{count} choices are waiting',
+    choose: 'Choose a part',
+    hint: 'Tap a part to see it on the submarine.',
+    mount: 'Mount it',
+    mounted: 'Mounted on the submarine.',
+    othersReturn: 'The parts you did not choose come back later.',
+    next: 'Next part',
+    later: 'Later',
+    nextAt: 'The next part comes at {depth} m.',
+    allMounted: 'Every part is mounted.',
+    giveName: 'Name the submarine',
+    changeName: 'Change the name',
+    nameQuestion: 'What is the submarine called?',
+    named: 'That is what it says on the submarine now.',
+    nameInvalid: 'Use at most 24 characters.',
+    failed: 'That did not work. Try again.',
+    settingsTitle: 'The submarine',
+    open: 'Open the Workshop',
+    parts: {
+      'light-bar': ['Light bar', 'Four strong lamps light up the water ahead.'],
+      'robot-arm': ['Robot arm', 'The arm can grip and lift things from the seabed.'],
+      'yellow-paint': ['Yellow paint', 'Yellow is easy to spot when the boat comes up to the surface.'],
+      drone: ['Underwater drone', 'The drone swims beside the boat on a long cable.'],
+      'camera-mast': ['Camera mast', 'The camera at the top turns and looks around.'],
+      'tilt-thrusters': ['Tilting thrusters', 'They turn and push the boat down.'],
+      'laser-scanner': ['Laser scanner', 'A thin green light measures the shape of things ahead.'],
+      'bow-stripes': ['Bow stripes', 'Wide stripes make the boat easy to recognize.'],
+      'main-propeller': ['Large propeller', 'A large propeller that turns slowly saves power.'],
+      sonar: ['Sonar', 'It sends out sound and hears the echo from things in the dark.'],
+      'mapping-drone': ['Mapping drone', 'It swims on its own and maps the seabed.'],
+      'water-bottles': ['Water samplers', 'The bottles snap shut and bring home water from the deep.'],
+      'blue-lamps': ['Blue light', 'In blue light, some sea animals glow in other colors.'],
+      'core-drill': ['Core drill', 'It drills long samples out of the seabed.'],
+      hydrophones: ['Underwater microphones', 'Four microphones can tell where a sound comes from.'],
+      'position-lights': ['Navigation lights', 'Green on the right and red on the left, as on ships.'],
+      'suction-sampler': ['Suction sampler', 'It gently draws small animals into jars.'],
+      'sail-wings': ['Diving planes', 'The wings on the tower tilt and steer the boat down or up.'],
+    } satisfies Record<PartId, PartText>,
   },
   reading: {
     thisPage: 'This page',
@@ -144,7 +190,7 @@ const en = {
       'A page is not finished yet. If you sign out now, its time is lost. Sign out anyway?',
     exportTitle: 'Export your data',
     exportIntro:
-      'Download books, reading records and app settings as one zip archive: CSV files for a spreadsheet and a complete JSON copy. Deleted readings are not included.',
+      'Download books, reading records, the submarine and app settings as one zip archive: CSV files for a spreadsheet and a complete JSON copy. Deleted readings are not included.',
     downloadExport: 'Download export',
     exporting: 'Preparing…',
     exportStarted: 'Export download started.',
@@ -153,7 +199,7 @@ const en = {
 }
 
 type DeepStrings<T> = {
-  [K in keyof T]: T[K] extends string ? string : DeepStrings<T[K]>
+  [K in keyof T]: T[K] extends string ? string : T[K] extends PartText ? PartText : DeepStrings<T[K]>
 }
 
 export type Copy = DeepStrings<typeof en>
@@ -199,6 +245,48 @@ const nb: Copy = {
     stoppedByItself: 'Klokka stoppet av seg selv etter 60 minutter.',
     grownUps: 'For voksne',
     backToDive: 'Til dykket',
+  },
+  workshop: {
+    title: 'Verksted',
+    newPart: 'Ny del til ubåten',
+    waitingMany: '{count} valg venter',
+    choose: 'Velg en del',
+    hint: 'Trykk på en del for å se den på ubåten.',
+    mount: 'Monter',
+    mounted: 'Montert på ubåten.',
+    othersReturn: 'Delene du ikke valgte, kommer tilbake senere.',
+    next: 'Neste del',
+    later: 'Senere',
+    nextAt: 'Neste del kommer på {depth} m.',
+    allMounted: 'Alle delene er montert.',
+    giveName: 'Gi ubåten et navn',
+    changeName: 'Endre navnet',
+    nameQuestion: 'Hva heter ubåten?',
+    named: 'Nå står det på ubåten.',
+    nameInvalid: 'Bruk høyst 24 tegn.',
+    failed: 'Det gikk ikke. Prøv igjen.',
+    settingsTitle: 'Ubåten',
+    open: 'Åpne verkstedet',
+    parts: {
+      'light-bar': ['Lysbjelke', 'Fire sterke lamper lyser opp vannet foran båten.'],
+      'robot-arm': ['Robotarm', 'Armen kan gripe og løfte ting fra havbunnen.'],
+      'yellow-paint': ['Gul maling', 'Gult er lett å få øye på når båten kommer opp til overflaten.'],
+      drone: ['Undervannsdrone', 'Dronen svømmer ved siden av båten i en lang kabel.'],
+      'camera-mast': ['Kameramast', 'Kameraet på toppen snur seg og ser seg rundt.'],
+      'tilt-thrusters': ['Vippbare propeller', 'De snur seg og dytter båten nedover.'],
+      'laser-scanner': ['Laserskanner', 'Et tynt, grønt lys måler formen på det som er foran båten.'],
+      'bow-stripes': ['Striper på baugen', 'Brede striper gjør båten lett å kjenne igjen.'],
+      'main-propeller': ['Stor propell', 'En stor propell som går sakte, sparer strøm.'],
+      sonar: ['Sonar', 'Den sender ut lyd og hører ekkoet fra ting i mørket.'],
+      'mapping-drone': ['Kartdrone', 'Den svømmer av seg selv og lager kart over havbunnen.'],
+      'water-bottles': ['Vannhentere', 'Flaskene smeller igjen og tar med vann hjem fra dypet.'],
+      'blue-lamps': ['Blått lys', 'I blått lys kan noen dyr i havet lyse i andre farger.'],
+      'core-drill': ['Kjernebor', 'Boret henter lange prøver ut av havbunnen.'],
+      hydrophones: ['Undervannsmikrofoner', 'Fire mikrofoner kan høre hvor en lyd kommer fra.'],
+      'position-lights': ['Posisjonslys', 'Grønt til høyre og rødt til venstre, som på skip.'],
+      'suction-sampler': ['Prøvesuger', 'Den suger forsiktig små dyr inn i glass.'],
+      'sail-wings': ['Dykkeror', 'Vingene på tårnet vipper og styrer båten ned eller opp.'],
+    },
   },
   reading: {
     thisPage: 'Denne siden',
@@ -302,7 +390,7 @@ const nb: Copy = {
       'En side er ikke ferdig ennå. Logger du ut nå, går tida på den tapt. Vil du logge ut likevel?',
     exportTitle: 'Eksporter dataene',
     exportIntro:
-      'Last ned bøker, lesinger og appinnstillinger som én zip-fil: CSV-filer til regneark og en fullstendig JSON-kopi. Slettede lesinger er ikke med.',
+      'Last ned bøker, lesinger, ubåten og appinnstillinger som én zip-fil: CSV-filer til regneark og en fullstendig JSON-kopi. Slettede lesinger er ikke med.',
     downloadExport: 'Last ned eksport',
     exporting: 'Klargjør…',
     exportStarted: 'Nedlastingen av eksporten er startet.',
