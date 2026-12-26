@@ -1,22 +1,25 @@
 # syntax=docker/dockerfile:1
 
-FROM rust:1-bookworm AS rust-tools
-RUN rustup component add rustfmt clippy
+# The libraries are built first, with an empty program, so that a change of our
+# own code does not build them again.
+FROM rust:1-bookworm AS api-libraries
 WORKDIR /app
 COPY api/Cargo.toml api/Cargo.lock ./
-RUN mkdir src \
-    && printf 'fn main() {}\n' > src/main.rs \
-    && cargo build --locked
+RUN mkdir src && printf 'fn main() {}\n' > src/main.rs
+
+FROM api-libraries AS api-dev
+RUN rustup component add rustfmt clippy
+RUN cargo build --locked
 COPY api/ ./
 RUN cargo build --locked
-
-FROM rust-tools AS api-dev
 ENV BIND_ADDR=0.0.0.0:8080 \
     PATH="/app/target/debug:${PATH}"
 EXPOSE 8080
 CMD ["/app/target/debug/skill-trail", "serve"]
 
-FROM rust-tools AS api-build
+FROM api-libraries AS api-build
+RUN cargo build --release --locked
+COPY api/ ./
 RUN cargo build --release --locked
 
 FROM node:24-bookworm-slim AS web-deps
