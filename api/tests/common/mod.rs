@@ -16,6 +16,7 @@ use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use skill_trail::{
     app, db,
+    library::Library,
     state::{AppState, Clock},
 };
 use sqlx::PgPool;
@@ -53,6 +54,21 @@ impl Clock for TestClock {
 pub fn test_app(pool: PgPool, clock: Arc<TestClock>) -> Router {
     let state = AppState::with_clock(pool, ORIGIN, false, clock);
     app(state, None)
+}
+
+/// The same app with somebody to ask for covers.
+pub fn test_app_with_library(pool: PgPool, clock: Arc<TestClock>, library: Library) -> Router {
+    let state = AppState::with_clock(pool, ORIGIN, false, clock).with_library(library);
+    app(state, None)
+}
+
+/// A file with the outside of a JPEG picture and a mark to tell it by. Nothing decodes it here.
+pub fn jpeg(mark: u8) -> Vec<u8> {
+    let start = [0xff, 0xd8, 0xff, 0xfe, 0x00, 0x03, mark];
+    let size = [
+        0xff, 0xc0, 0x00, 0x0b, 0x08, 0x00, 0xc8, 0x00, 0x90, 1, 1, 0x11, 0,
+    ];
+    [&start[..], &size, &[0xff, 0xd9]].concat()
 }
 
 pub async fn seed_access(pool: &PgPool) {

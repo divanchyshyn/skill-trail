@@ -1,8 +1,9 @@
 use std::io::{Cursor, Write};
 
 use anyhow::{Context, Result};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use chrono::{DateTime, SecondsFormat, Utc};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error as _};
 use sqlx::{FromRow, PgPool, Postgres, Transaction};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
@@ -14,7 +15,7 @@ use crate::{
 
 /// The version of `skill-trail.json`. Raise it when the format changes, and
 /// teach `restore` to read both versions so older backups stay usable.
-pub const FORMAT_VERSION: u32 = 4;
+pub const FORMAT_VERSION: u32 = 5;
 pub const JSON_ENTRY: &str = "skill-trail.json";
 
 // These types describe the file in both directions: `restore` reads them back.
@@ -25,7 +26,7 @@ pub struct ExportSettings {
     pub language: Language,
 }
 
-#[derive(Debug, FromRow, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ExportBook {
     pub id: i64,
@@ -33,6 +34,52 @@ pub struct ExportBook {
     // Serde would read a missing optional field as null and lose the date.
     #[serde(deserialize_with = "Option::deserialize")]
     pub finished_on: Option<chrono::NaiveDate>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub cover: Option<ExportCover>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ExportCover {
+    /// How many pages the edition with this cover has.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub pages: Option<i32>,
+    /// The JPEG picture, as Base64 text in the file.
+    #[serde(serialize_with = "to_base64", deserialize_with = "from_base64")]
+    pub image: Vec<u8>,
+}
+
+fn to_base64<S: Serializer>(image: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(&STANDARD.encode(image))
+}
+
+fn from_base64<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>, D::Error> {
+    let text = String::deserialize(deserializer)?;
+    // The message may end up in a log, so it does not say more.
+    STANDARD
+        .decode(text)
+        .map_err(|_| D::Error::custom("not Base64"))
+}
+
+#[derive(FromRow)]
+struct BookRow {
+    id: i64,
+    title: String,
+    finished_on: Option<chrono::NaiveDate>,
+    image: Option<Vec<u8>>,
+    pages: Option<i32>,
+}
+
+impl From<BookRow> for ExportBook {
+    fn from(row: BookRow) -> Self {
+        let pages = row.pages;
+        Self {
+            id: row.id,
+            title: row.title,
+            finished_on: row.finished_on,
+            cover: row.image.map(|image| ExportCover { pages, image }),
+        }
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -115,14 +162,19 @@ fn csv_text(value: &str) -> String {
 }
 
 fn books_csv(books: &[ExportBook]) -> String {
-    let mut output = String::from("\u{feff}book_id,title,finished_on\r\n");
+    let mut output = String::from("\u{feff}book_id,title,finished_on,pages\r\n");
     for book in books {
         output.push_str(&format!(
-            "{},{},{}\r\n",
+            "{},{},{},{}\r\n",
             book.id,
             csv_text(&book.title),
             book.finished_on
                 .map(|date| date.to_string())
+                .unwrap_or_default(),
+            book.cover
+                .as_ref()
+                .and_then(|cover| cover.pages)
+                .map(|pages| pages.to_string())
                 .unwrap_or_default(),
         ));
     }
@@ -181,11 +233,18 @@ pub async fn read_export_snapshot(
             .context("read the submarine for export")?
             .into();
 
-    let books =
-        sqlx::query_as::<_, ExportBook>("SELECT id, title, finished_on FROM books ORDER BY id")
-            .fetch_all(&mut **transaction)
-            .await
-            .context("read books for export")?;
+    let books = sqlx::query_as::<_, BookRow>(
+        "SELECT b.id, b.title, b.finished_on, c.image, c.pages
+         FROM books b
+         LEFT JOIN book_covers c ON c.book_id = b.id
+         ORDER BY b.id",
+    )
+    .fetch_all(&mut **transaction)
+    .await
+    .context("read books for export")?
+    .into_iter()
+    .map(ExportBook::from)
+    .collect();
     let readings = sqlx::query_as::<_, ReadingRow>(
         "SELECT r.id, r.book_id, b.title AS book_title, r.activity_date, r.pages, r.active_seconds
          FROM reading_records r

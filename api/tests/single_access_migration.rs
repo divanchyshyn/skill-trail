@@ -67,6 +67,10 @@ async fn single_access_migration_keeps_history_and_the_main_password(pool: PgPoo
         .execute(&pool)
         .await
         .unwrap();
+    sqlx::raw_sql(include_str!("../migrations/0008_book_covers.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
 
     let access: (String, String) =
         sqlx::query_as("SELECT password_hash, language FROM app_access WHERE id = 1")

@@ -70,7 +70,7 @@ async fn a_backup_is_the_same_file_as_the_export_and_can_be_restored(pool: PgPoo
     );
     assert_eq!(json_entry(&saved), json_entry(&export));
 
-    sqlx::query("TRUNCATE books, reading_records RESTART IDENTITY")
+    sqlx::query("TRUNCATE books, book_covers, reading_records RESTART IDENTITY")
         .execute(&pool)
         .await
         .unwrap();

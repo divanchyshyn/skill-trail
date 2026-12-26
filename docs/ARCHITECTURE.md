@@ -18,6 +18,7 @@ How the current code works. [PRODUCT.md](PRODUCT.md) says what is still planned.
 | `app_access` | One row: the Argon2id password hash and the saved language |
 | `sessions` | SHA-256 hash of each session token and its expiry, 30 days after signing in or the last renewal |
 | `books` | Title (unique, ignoring case) and an optional finish date |
+| `book_covers` | For a book with a cover: the JPEG picture itself, at most 128 KB, and how many pages that edition has, if the library knows |
 | `reading_records` | Book, date, whole pages, active seconds, `updated_at`, `deleted_at`, and an optional `request_id` |
 | `submarine` | One row: the submarine's name, if it has one, and the parts chosen in the Workshop, in order |
 
@@ -31,6 +32,18 @@ The database repeats the important rules: valid language, non-empty titles, posi
 - Five wrong passwords in a row block login for 30 seconds. The counter is held in memory, which is enough with a single instance.
 - Every change must come from the configured origin. The content security policy allows scripts, images and connections from the app's own origin only, and camera and microphone are turned off.
 
+## Covers
+
+A grown-up can look a title up in the open catalogue of the National Library of Norway, which is free and needs no key. `api/src/library.rs` does this on the server, so the browser still talks to nobody else.
+
+- Only the words of the title are sent, with a neutral client name. The library sees the server's address, not the family's.
+- The browser gets and returns the library's name for a picture, such as `URN:NBN:no-nb_digibok_…_C1`, never an address. The server checks the name and builds the address itself; the library's two hosts are fixed in the code. Redirects are not followed.
+- Each request has five seconds. Answers over 1 MB and pictures over 128 KB are refused, and so is anything that is not a whole JPEG of a sensible size. Nothing is decoded or changed on the server.
+- The picture is fetched once, when somebody picks it, and stored in our own database. The library's small size, 200 pixels high, is used because larger ones are not open for newer books.
+- When the library does not answer, nothing else stops working.
+- Real covers are copyrighted. They belong in the database only, never in Git, tests, pull requests or published pages.
+- `LIBRARY_ORIGIN` sends the questions to a stand-in instead. Tests always use one. Do not set it in production.
+
 ## API
 
 JSON fields are camelCase and dates are `YYYY-MM-DD`. Everything except health, login and logout needs a session. Unknown fields are rejected.
@@ -42,9 +55,12 @@ JSON fields are camelCase and dates are `YYYY-MM-DD`. Everything except health, 
 | `POST /api/auth/logout` | Ends the session |
 | `GET /api/auth/session` | `{language}`, or 401 |
 | `PATCH /api/settings/language` | `{language: "nb" or "en"}` |
-| `GET`, `POST /api/books` | List, or add `{title}` |
+| `GET`, `POST /api/books` | List, or add `{title}`. A book is `{id, title, finishedOn, cover, pages}`; `cover` is the address of its picture or `null` |
 | `PATCH /api/books/{id}` | Correct the title |
 | `PUT`, `DELETE /api/books/{id}/finish` | Set `{finishedOn}`, or clear it |
+| `POST /api/covers/search` | `{title}`, returns `{editions}`: at most six with a cover, or none |
+| `GET /api/books/{id}/cover?v=…` | The picture. The address changes with the picture, so a browser may keep it |
+| `PUT`, `DELETE /api/books/{id}/cover` | Fetch and store the picture of a found edition, `{picture, pages}`, or remove it; both return the book |
 | `POST /api/readings` | `{bookId, activityDate, pages, activeSeconds}` and an optional `requestId` |
 | `PATCH`, `DELETE /api/readings/{id}` | Correct, or hide |
 | `GET /api/progress` | `{today, summary, readings, submarine}` |
@@ -54,7 +70,7 @@ JSON fields are camelCase and dates are `YYYY-MM-DD`. Everything except health, 
 
 A client that may have to send a reading again puts the same `requestId` on every attempt. The first one stores it (201); later ones return the stored reading (200), so a page is never stored twice. The answer shows the reading as it is now, also when it was corrected or deleted in the meantime; a repeat changes nothing. Different data needs a new id. The id is a technical key: it is not in any response or in the export.
 
-Errors look like `{error: {code, message}}`: 401 not signed in, 403 wrong origin, 404 not found, 409 duplicate title or a part that is not offered, 422 invalid input, 429 too many login attempts.
+Errors look like `{error: {code, message}}`: 401 not signed in, 403 wrong origin, 404 not found, 409 duplicate title or a part that is not offered, 422 invalid input, 429 too many login attempts, 502 the library did not answer.
 
 ## Calculations
 
@@ -80,7 +96,7 @@ Corrections overwrite the old values; no history is kept.
 
 `GET /api/export` reads everything from one consistent snapshot and returns `skill-trail-export.zip`:
 
-- `skill-trail.json`: `formatVersion: 4`, export time, language, the submarine's name and parts, books with `finishedOn`, and readings;
+- `skill-trail.json`: `formatVersion: 5`, export time, language, the submarine's name and parts, books with `finishedOn` and their covers as Base64 text, and readings;
 - `books.csv` and `reading_records.csv` for spreadsheets. Cells that could be read as a formula get a leading apostrophe.
 
 It never contains the password hash, sessions or deleted readings. New kinds of data must be added to it, and to the restore below.
@@ -90,7 +106,7 @@ It never contains the password hash, sessions or deleted readings. New kinds of 
 `skill-trail restore <file>` reads an export back, either the ZIP file or the `skill-trail.json` inside it. It is an operator command, not an API route.
 
 - It works only when the password is set and there are no books or readings, not even deleted ones, and the submarine has no name or parts. It never changes the password or signs anyone out.
-- The file is checked before anything is written, with the same rules as the API, and it must have exactly the fields of its format version. Versions 3 and 4 are read; version 3 is from before the Workshop and knows nothing about the submarine. When the format changes, keep reading the older versions too, or old backups become useless.
+- The file is checked before anything is written, with the same rules as the API, and it must have exactly the fields of its format version. Versions 3 to 5 are read; version 4 is from before there were covers, and version 3 from before the Workshop. When the format changes, keep reading the older versions too, or old backups become useless.
 - A part that this version of the app does not know is kept, not refused: it may come from a later version.
 - Everything is written in one transaction, so a failure leaves no data behind. Two books with the same title, for example, are only found by the database.
 - Books and readings keep their numbers, because the order of readings on the same day depends on them. New ones continue after the highest restored number.
