@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest'
 
 import { ApiError } from './api'
 import { ReadingFields } from './components/ReadingFields'
+import { newBook } from './demo/fakeServer'
 import { copyFor } from './i18n'
 
 it('shows localized generic text instead of an English server validation message', async () => {
@@ -13,7 +14,7 @@ it('shows localized generic text instead of an English server validation message
     <ReadingFields
       uid="edit"
       copy={copyFor('nb')}
-      books={[{ id: 1, title: 'Månebok', finishedOn: null }]}
+      books={[newBook(1, 'Månebok')]}
       today="2026-12-21"
       reading={{
         id: 1,

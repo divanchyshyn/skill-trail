@@ -48,6 +48,14 @@ services:
     ports:
       - "127.0.0.1:${WEB_PORT:-5173}:5173"
 
+  # Stands in for the National Library in the browser tests, with made-up books.
+  library:
+    profiles: ["e2e"]
+    build:
+      context: .
+      target: web-dev
+    command: ["node", "e2e/library.mjs"]
+
   db-test:
     image: postgres:17
     profiles: ["test"]

@@ -15,7 +15,8 @@ It is made for one family. This document is the direction, not a contract: chang
 | The dive's look on every page, the numbers page, adding a book from the dive | Built and live |
 | Discoveries: 44 finds after the descent, the sonar, the logbook and a different animal passing each day | Built and live |
 | Workshop: 18 parts and a name for the submarine | Built and live |
-| Book covers and stations | Planned |
+| Book covers, found by title at the National Library | Built, not released |
+| Stations for finished books | Planned |
 | Writing, maths | Later |
 
 ## The world: Deep Dive ("Dypdykk")
@@ -41,7 +42,7 @@ Later skills use the same world: writing goes up from the surface with aircraft 
 - **The Workshop** opens from a small button above Start when a choice is waiting, never by itself. Each of the three parts can be looked at on the boat before one is mounted for good. The two others come back later. It can always wait, and several waiting choices come one after another. The submarine can get a name there too. The settings also lead to it.
 - **While reading**, a calm dark screen shows the time and one large "Side ferdig" (page done) button. It saves one page to the current book, stops the clock and leads back to the dive, where the boat sinks 10 m. The next page begins only with Start. Pause is smaller; the way to stop in the middle of a page is behind it.
 - Nothing asks for a form first. Date, pages, time and book can be corrected afterwards.
-- A new book is added from the dive with one question, its title, and is then the one to read.
+- A new book is added from the dive with one question, its title, and is then the one to read. If the National Library knows the title, a second question shows a few covers to pick from. "None of these" is always there, and nothing waits for the library.
 - A page is kept on the device until the server has it, so a poor connection never loses one or counts it twice.
 - A forgotten clock stops by itself after 60 minutes. Someone who stops in the middle of a page is asked whether it was finished.
 - The timer survives a page reload, and the screen stays awake while it runs.
@@ -74,12 +75,12 @@ Later skills use the same world: writing goes up from the surface with aircraft 
 
 ## Grown-up area
 
-History, books, numbers, export and settings sit behind a small button, in the same dark look as the dive. History is the way down: the surface at the top, the boat at the bottom, and a mark on the depth line for every reading. It opens at the boat, and tapping a reading corrects or deletes it. There is one shared password and no roles: the button keeps the reader's view calm, it is not security. The numbers page shows the totals, the strict day streak and the time per page through each book: a dot for every reading and a smoothed line. All books share one scale, and one very long time does not stretch it.
+History, books, numbers, export and settings sit behind a small button, in the same dark look as the dive. History is the way down: the surface at the top, the boat at the bottom, and a mark on the depth line for every reading. It opens at the boat, and tapping a reading corrects or deletes it. The books page finds, changes and removes covers, and shows how much of a book has been read when the library knows its length. There is one shared password and no roles: the button keeps the reader's view calm, it is not security. The numbers page shows the totals, the strict day streak and the time per page through each book: a dot for every reading and a smoothed line. All books share one scale, and one very long time does not stretch it.
 
 ## Privacy and data
 
 - Store only what the app uses: readings, books, the reader's choices in the app, the language and the password hash. No names, birth dates or locations.
-- Data stays in Europe. Nothing is shared or public.
+- Data stays in Europe. Nothing is shared or public. One thing leaves the server: when somebody looks for a cover, the title goes to the National Library of Norway, without anything about who asks.
 - Deleting a reading hides it; it can still be recovered in the database.
 - The export contains all active data. Before the app is used for real, the export must be restorable and backups automatic.
 

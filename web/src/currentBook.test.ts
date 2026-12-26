@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
 import { chooseBook, currentBook, restoreChoice } from './currentBook'
+import { newBook } from './demo/fakeServer'
 import type { Reading } from './types'
 
 const books = [
-  { id: 1, title: 'Månebok', finishedOn: null },
-  { id: 2, title: 'Broer', finishedOn: null },
-  { id: 3, title: 'Ferdig bok', finishedOn: '2026-12-01' },
+  newBook(1, 'Månebok'),
+  newBook(2, 'Broer'),
+  newBook(3, 'Ferdig bok', '2026-12-01'),
 ]
 
 const reading = (id: number, bookId: number, activityDate: string): Reading => ({

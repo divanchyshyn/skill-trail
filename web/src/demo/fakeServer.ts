@@ -1,5 +1,5 @@
 import { copyFor } from '../i18n'
-import type { Book, Language, NewReading, Progress, Reading, Submarine } from '../types'
+import type { Book, Edition, Language, NewReading, Progress, Reading, Submarine } from '../types'
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -34,6 +34,18 @@ function nextOffer(chosen: string[]): string[] {
   return queue.slice(0, 3)
 }
 
+export const newBook = (
+  id: number,
+  title: string,
+  finishedOn: string | null = null,
+): Book => ({
+  id,
+  title,
+  finishedOn,
+  cover: null,
+  pages: null,
+})
+
 type StoredReading = NewReading & { id: number; requestId?: string }
 
 /**
@@ -43,13 +55,15 @@ type StoredReading = NewReading & { id: number; requestId?: string }
 export class FakeServer {
   signedIn = true
   language: Language = 'en'
-  books: Book[] = [{ id: 1, title: 'Månebok', finishedOn: null }]
+  books: Book[] = [newBook(1, 'Månebok')]
+  /** What the library has. A search finds the titles with any of its words. */
+  editions: Edition[] = []
   readings: StoredReading[] = []
   submarineName: string | null = null
   parts: string[] = []
   today = '2026-12-21'
   /** `offline` fails before the server is reached, `lost-answer` after it has done its work. */
-  trouble: 'offline' | 'lost-answer' | 'refuses-readings' | null = null
+  trouble: 'offline' | 'lost-answer' | 'refuses-readings' | 'no-library' | null = null
 
   read(bookId: number, activityDate: string, activeSeconds = 240, pages = 1): void {
     this.store({ bookId, activityDate, pages, activeSeconds })
@@ -152,16 +166,27 @@ export class FakeServer {
         return json(this.view(stored), 201)
       }
       case 'POST /api/books': {
-        const book = { id: this.books.length + 1, title: String(body.title), finishedOn: null }
+        const book = newBook(this.books.length + 1, String(body.title))
         this.books.push(book)
         return json(book, 201)
+      }
+      case 'POST /api/covers/search': {
+        if (this.trouble === 'no-library') return failure(502, 'library_unavailable')
+        const words = String(body.title).toLowerCase().split(/\s+/)
+        const matches = ({ title }: Edition) =>
+          words.some((word) => title.toLowerCase().split(' ').includes(word))
+        return json({ editions: this.editions.filter(matches) })
       }
     }
     return this.change(init?.method ?? 'GET', String(input).split('/').slice(2), body)
   }
 
-  /** Requests about one book or reading: /api/readings/{id} and /api/books/{id}(/finish). */
-  private change(method: string, [kind, id]: string[], body: Record<string, unknown>): Response {
+  /** Requests about one book or reading: /api/readings/{id} and /api/books/{id}(/finish or /cover). */
+  private change(
+    method: string,
+    [kind, id, part]: string[],
+    body: Record<string, unknown>,
+  ): Response {
     if (kind === 'readings') {
       const index = this.readings.findIndex((reading) => reading.id === Number(id))
       if (index < 0) return failure(404, 'reading_not_found')
@@ -174,7 +199,12 @@ export class FakeServer {
     }
     const book = kind === 'books' && this.books.find((item) => item.id === Number(id))
     if (!book) return failure(404, 'not_found')
-    if (method === 'PATCH') book.title = String(body.title)
+    if (part === 'cover') {
+      const chosen = this.editions.find((edition) => edition.picture === body.picture)
+      if (method === 'PUT' && !chosen) return failure(502, 'library_unavailable')
+      book.cover = chosen?.preview ?? null
+      book.pages = chosen?.pages ?? null
+    } else if (method === 'PATCH') book.title = String(body.title)
     else book.finishedOn = method === 'PUT' ? String(body.finishedOn) : null
     return json(book)
   }

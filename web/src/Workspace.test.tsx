@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError, api } from './api'
+import { newBook } from './demo/fakeServer'
 import { renderGrownUps } from './test/renderWorkspace'
 import type { Book, Language } from './types'
 
@@ -36,7 +37,7 @@ describe('correcting a book title', () => {
   it('edits the title from the book list and refreshes after saving', async () => {
     const renameBook = vi
       .spyOn(api, 'renameBook')
-      .mockResolvedValue({ id: 1, title: 'Måneboka', finishedOn: null })
+      .mockResolvedValue(newBook(1, 'Måneboka'))
     const { onRefresh } = renderWorkspace()
     openPage('Books')
     const bookList = screen.getByRole('list', { name: 'Book list' })
@@ -94,7 +95,7 @@ describe('marking books finished', () => {
   it('defaults the finish date to Oslo today and saves the chosen date', async () => {
     const finishBook = vi
       .spyOn(api, 'finishBook')
-      .mockResolvedValue({ id: 1, title: 'Månebok', finishedOn: '2026-12-20' })
+      .mockResolvedValue(newBook(1, 'Månebok', '2026-12-20'))
     const { onRefresh } = renderWorkspace()
     openPage('Books')
 
@@ -116,9 +117,9 @@ describe('marking books finished', () => {
   it('shows a finished date and lets the date be corrected', async () => {
     const finishBook = vi
       .spyOn(api, 'finishBook')
-      .mockResolvedValue({ id: 1, title: 'Månebok', finishedOn: '2026-12-19' })
+      .mockResolvedValue(newBook(1, 'Månebok', '2026-12-19'))
     renderWorkspace('en', [
-      { id: 1, title: 'Månebok', finishedOn: '2026-12-20' },
+      newBook(1, 'Månebok', '2026-12-20'),
     ])
     openPage('Books')
 
@@ -161,9 +162,9 @@ describe('marking books finished', () => {
   it('clears a finish without deleting the book', async () => {
     const clearBookFinish = vi
       .spyOn(api, 'clearBookFinish')
-      .mockResolvedValue({ id: 1, title: 'Månebok', finishedOn: null })
+      .mockResolvedValue(newBook(1, 'Månebok'))
     const { onRefresh } = renderWorkspace('en', [
-      { id: 1, title: 'Månebok', finishedOn: '2026-12-20' },
+      newBook(1, 'Månebok', '2026-12-20'),
     ])
     openPage('Books')
 
@@ -193,7 +194,7 @@ describe('marking books finished', () => {
 
 describe('language changes with existing feedback', () => {
   it('shows a book-added notice in the newly selected language', async () => {
-    vi.spyOn(api, 'addBook').mockResolvedValue({ id: 2, title: 'Nattboken', finishedOn: null })
+    vi.spyOn(api, 'addBook').mockResolvedValue(newBook(2, 'Nattboken'))
     const { changeLanguage } = renderWorkspace()
     openPage('Books')
 

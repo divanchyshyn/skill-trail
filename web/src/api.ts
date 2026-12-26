@@ -1,6 +1,7 @@
 import {
   PLAIN_SUBMARINE,
   type Book,
+  type Edition,
   type Language,
   type NewReading,
   type Progress,
@@ -70,7 +71,11 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify({ language }),
     }),
-  books: () => request<Book[]>('/api/books'),
+  books: async (): Promise<Book[]> =>
+    // After a rollback an open page can meet a server from before there were covers.
+    (await request<(Omit<Book, 'cover' | 'pages'> & Partial<Book>)[]>('/api/books')).map(
+      (book) => ({ cover: null, pages: null, ...book }),
+    ),
   addBook: (title: string) =>
     request<Book>('/api/books', {
       method: 'POST',
@@ -105,6 +110,20 @@ export const api = {
     request<Book>(`/api/books/${id}/finish`, {
       method: 'DELETE',
     }),
+  /** The title goes to the National Library, and nothing else does. */
+  findCovers: async (title: string) =>
+    (
+      await request<{ editions: Edition[] }>('/api/covers/search', {
+        method: 'POST',
+        body: JSON.stringify({ title }),
+      })
+    ).editions,
+  chooseCover: (id: number, { picture, pages }: Edition) =>
+    request<Book>(`/api/books/${id}/cover`, {
+      method: 'PUT',
+      body: JSON.stringify({ picture, pages }),
+    }),
+  removeCover: (id: number) => request<Book>(`/api/books/${id}/cover`, { method: 'DELETE' }),
   downloadExport: async (): Promise<Blob> => {
     const response = await fetch('/api/export', { credentials: 'same-origin' })
     if (!response.ok) {

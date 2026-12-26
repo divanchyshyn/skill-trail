@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import App from './App'
 import { TAP_GUARD_MS } from './components/Workspace'
+import { newBook } from './demo/fakeServer'
 import { stubServer } from './test/stubServer'
 import { fakeDive } from './test/fakeDive'
 
@@ -422,9 +423,9 @@ describe('the dive', () => {
 describe('the book', () => {
   beforeEach(() => {
     server.books = [
-      { id: 1, title: 'Månebok', finishedOn: null },
-      { id: 2, title: 'Broer', finishedOn: null },
-      { id: 3, title: 'Ferdig bok', finishedOn: '2026-12-01' },
+      newBook(1, 'Månebok'),
+      newBook(2, 'Broer'),
+      newBook(3, 'Ferdig bok', '2026-12-01'),
     ]
     server.read(1, '2026-12-20')
   })
@@ -451,7 +452,7 @@ describe('the book', () => {
     typeTitle('  Havboka ')
     press('Add book')
     await wait(100)
-    expect(server.books).toEqual([{ id: 1, title: 'Havboka', finishedOn: null }])
+    expect(server.books).toEqual([newBook(1, 'Havboka')])
     expect(screen.getByRole('button', { name: 'Change book: Havboka' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Start' })).toBeInTheDocument()
   })

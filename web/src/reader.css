@@ -789,3 +789,16 @@
     padding: 2rem;
   }
 }
+
+.cover-question {
+  display: flex;
+  width: 100%;
+  max-width: 27rem;
+  flex-direction: column;
+  gap: 1.3rem;
+  margin: min(6dvh, 3rem) auto 0;
+}
+
+.cover-question h1:focus {
+  outline: 0;
+}
