@@ -8,10 +8,9 @@ It is made for one family. This document is the direction, not a contract: chang
 
 | Part | State |
 | --- | --- |
-| Shared password, two languages, reading records, books, export | Built and live, in the old office-like design |
+| Shared password, two languages, reading records, books, export | Built and live |
 | Deep Dive home and one-button reading | Built and live |
 | Quick notebook entry, home-screen app, login that renews itself, adding a book from the dive | Built, not released |
-| The dive's look on every other page, with a new numbers page | Being built |
 | Daily backup | Running |
 | Discoveries | Planned |
 | Workshop | Planned |
@@ -72,7 +71,7 @@ Later skills use the same world: writing goes up from the surface with aircraft 
 
 ## Grown-up area
 
-History, books, numbers, export and settings sit behind a small button, in the same dark look as the dive. History is the way down: the surface at the top, the boat at the bottom, and a mark on the depth line for every reading. It opens at the boat, and tapping a reading corrects or deletes it. There is one shared password and no roles: the button keeps the reader's view calm, it is not security. The numbers page shows time per page by book with a smoothed trend.
+History, books, numbers, export and settings sit behind a small button, in the same dark look as the dive. History is the way down: the surface at the top, the boat at the bottom, and a mark on the depth line for every reading. It opens at the boat, and tapping a reading corrects or deletes it. There is one shared password and no roles: the button keeps the reader's view calm, it is not security. The numbers page shows the totals, the strict day streak and the time per page through each book: a dot for every reading and a smoothed line. All books share one scale, and one very long time does not stretch it.
 
 ## Privacy and data
 

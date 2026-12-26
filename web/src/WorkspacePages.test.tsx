@@ -108,70 +108,56 @@ describe('moving between pages', () => {
   })
 })
 
-describe('navigation for many readings', () => {
-  it('shows finished books even when there are no readings', () => {
+const number = (label: string) => screen.getByText(label).nextElementSibling?.textContent
+
+describe('the numbers', () => {
+  it('shows the totals, also without readings', () => {
     renderWorkspace(progressWith([], 2))
     fireEvent.click(navLink('Progress'))
-    expect(screen.getByText('Books finished').closest('.stat-card')).toHaveTextContent('2')
+    expect(number('Books finished')).toBe('2')
+    expect(number('Days in a row')).toBe('0')
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
   })
 
-  it('keeps the all-time finished-book count across chart periods', () => {
-    renderWorkspace(progressWith([makeReading(1, '2024-01-01')], 3))
+  it('draws each book by itself, the one read last first', () => {
+    const readings = Array.from({ length: 8 }, (_, index) => ({
+      ...makeReading(index + 1, shiftDate('2026-12-21', index - 7)),
+      ...(index > 5 ? { bookId: 2, bookTitle: 'Broer' } : {}),
+    }))
+    renderWorkspace(progressWith(readings))
     fireEvent.click(navLink('Progress'))
-    expect(screen.getByText('Books finished').closest('.stat-card')).toHaveTextContent('3')
-    fireEvent.click(screen.getByRole('button', { name: '30 days' }))
-    expect(screen.getByText('No readings in this period.')).toBeInTheDocument()
-    expect(screen.getByText('Books finished').closest('.stat-card')).toHaveTextContent('3')
+    expect(number('Time spent reading')).toBe('36 min')
+    const charts = screen.getAllByRole('img')
+    expect(charts.map((chart) => chart.getAttribute('aria-label'))).toEqual([
+      'Time per page: Broer',
+      'Time per page: Månebok',
+    ])
+    expect(charts.map((chart) => chart.querySelectorAll('.pace-dot').length)).toEqual([2, 6])
+    // Two readings do not make a direction.
+    expect(charts.map((chart) => chart.querySelectorAll('.pace-trend').length)).toEqual([0, 1])
   })
 
-  it('uses singular reading counts in both languages', () => {
-    renderWorkspace(progressWith([makeReading(1, '2026-12-21')]))
+  it('names the reading under a finger, and lets go when the mouse leaves', () => {
+    renderWorkspace(progressWith([makeReading(3, '2026-12-19'), makeReading(5, '2026-12-21')]))
     fireEvent.click(navLink('Progress'))
-    expect(screen.getByText('1 reading')).toBeInTheDocument()
+    const chart = screen.getByRole('img')
+    const panel = chart.closest('section')
+    vi.spyOn(chart, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 340, 168))
+    expect(panel).toHaveTextContent('2 pages · 4:00 per page')
+    fireEvent(chart, new MouseEvent('pointerdown', { bubbles: true, clientX: 320 }))
+    expect(panel).toHaveTextContent('Dec 21, 2026 · 5:00')
+    fireEvent(chart, new MouseEvent('pointermove', { bubbles: true, clientX: 60 }))
+    expect(panel).toHaveTextContent('Dec 19, 2026 · 3:00')
   })
 
-  it('uses the Norwegian singular reading count', () => {
-    renderWorkspace(progressWith([makeReading(1, '2026-12-21')]), 'nb')
-    fireEvent.click(navLink('Framgang'))
-    expect(screen.getByText('1 lesing')).toBeInTheDocument()
-  })
-
-  it('pages the chart, starts over on a period change, and shows all of History at once', () => {
-    const readings = Array.from({ length: 25 }, (_, index) =>
-      makeReading(index + 1, shiftDate('2026-12-21', index - 24)),
+  it('shows every reading in History at once', () => {
+    renderWorkspace(
+      progressWith(
+        Array.from({ length: 25 }, (_, index) =>
+          makeReading(index + 1, shiftDate('2026-12-21', index - 24)),
+        ),
+      ),
     )
-    renderWorkspace(progressWith(readings))
-
-    fireEvent.click(navLink('Progress'))
-    expect(screen.getByText('25 readings')).toBeInTheDocument()
-    expect(screen.getByText('Page 1 of 3')).toBeInTheDocument()
-    expect(document.querySelectorAll('.chart-point')).toHaveLength(12)
-
-    fireEvent.click(screen.getByRole('button', { name: 'Older' }))
-    expect(screen.getByText('Page 2 of 3')).toBeInTheDocument()
-    expect(document.querySelectorAll('.chart-point')).toHaveLength(12)
-    fireEvent.click(screen.getByRole('button', { name: 'Older' }))
-    expect(screen.getByText('Page 3 of 3')).toBeInTheDocument()
-    expect(document.querySelectorAll('.chart-point')).toHaveLength(1)
-    expect(screen.getByRole('button', { name: 'Older' })).toBeDisabled()
-
-    fireEvent.click(screen.getByRole('button', { name: '30 days' }))
-    expect(screen.getByRole('button', { name: '30 days' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByText('Page 1 of 3')).toBeInTheDocument()
-
-    fireEvent.click(navLink('History'))
     expect(document.querySelectorAll('.reading-row')).toHaveLength(25)
-  })
-
-  it('shows an empty period without changing the all-time summary and can return to all dates', () => {
-    const readings = [makeReading(1, '2024-01-01')]
-    renderWorkspace(progressWith(readings))
-    fireEvent.click(navLink('Progress'))
-    fireEvent.click(screen.getByRole('button', { name: '30 days' }))
-
-    expect(screen.getByText('No readings in this period.')).toBeInTheDocument()
-    expect(screen.getByText('Time spent reading').parentElement).toHaveTextContent('1:00')
-    fireEvent.click(screen.getByRole('button', { name: 'Show all dates' }))
-    expect(document.querySelectorAll('.chart-point')).toHaveLength(1)
   })
 })

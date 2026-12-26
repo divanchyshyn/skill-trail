@@ -97,7 +97,7 @@ export async function expectNoHorizontalOverflow(page: Page) {
 export async function expectTouchTargets(page: Page) {
   const tooSmall = await page
     .locator(
-      'button:visible, input:not([type="radio"]):not([type="checkbox"]):visible, select:visible, .area-menu a:visible, .range-option:visible, .chart-data summary:visible',
+      'button:visible, input:not([type="radio"]):not([type="checkbox"]):visible, select:visible, .area-menu a:visible',
     )
     .evaluateAll((elements) =>
       elements
