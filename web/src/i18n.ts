@@ -127,6 +127,15 @@ const en = {
     pages: 'pages',
     pagesRead: '{read} of {all} pages read',
   },
+  stations: {
+    finish: 'Finished the book',
+    newStation: 'New research station',
+    station: 'Research station',
+    next: 'Continue',
+    undo: 'Undo',
+    back: 'Back',
+    failed: 'That did not work. Try again.',
+  },
   notebook: {
     title: 'From the notebook',
     intro: 'Type the time for each page. A new line gets the same date as the line above.',
@@ -344,6 +353,15 @@ const nb: Copy = {
     source: 'Forsidene kommer fra Nasjonalbiblioteket. Bare tittelen sendes dit.',
     pages: 'sider',
     pagesRead: '{read} av {all} sider lest',
+  },
+  stations: {
+    finish: 'Ferdig med boka',
+    newStation: 'Ny forskningsstasjon',
+    station: 'Forskningsstasjon',
+    next: 'Videre',
+    undo: 'Angre',
+    back: 'Tilbake',
+    failed: 'Det gikk ikke. Prøv igjen.',
   },
   notebook: {
     title: 'Fra notatboka',

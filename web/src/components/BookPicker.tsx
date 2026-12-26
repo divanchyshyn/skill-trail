@@ -1,10 +1,13 @@
 import type { Copy } from '../i18n'
 import type { Book } from '../types'
+import { FinishButton, type Finishing } from './FinishButton'
 
 interface BookPickerProps {
   copy: Copy
   books: Book[]
   currentId: number | null
+  /** Finishing the current book, or null if no page of it has been read. */
+  finishing: Finishing | null
   onChoose: (bookId: number) => void
   onAddBook: () => void
   onClose: () => void
@@ -15,6 +18,7 @@ export function BookPicker({
   copy,
   books,
   currentId,
+  finishing,
   onChoose,
   onAddBook,
   onClose,
@@ -43,6 +47,7 @@ export function BookPicker({
               >
                 {book.title}
               </button>
+              {book.id === currentId && finishing && <FinishButton copy={copy} finishing={finishing} />}
             </li>
           ))}
       </ul>

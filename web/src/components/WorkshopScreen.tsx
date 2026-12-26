@@ -36,7 +36,7 @@ type Step =
   | { kind: 'named'; name: string }
 
 /** How far up the boat has to move for the panel, which lies below it on an upright screen. */
-function lift(share: number): number {
+export function lift(share: number): number {
   return window.innerHeight > window.innerWidth ? share : 0
 }
 

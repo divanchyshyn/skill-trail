@@ -44,6 +44,7 @@ export function renderGrownUps({
         change: vi.fn(),
         sync: onRefresh,
         changeSubmarine: vi.fn(async () => undefined),
+        changeBook: vi.fn(async () => undefined),
       }}
       languagePending={false}
       languageError={false}

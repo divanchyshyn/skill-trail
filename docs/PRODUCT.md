@@ -16,7 +16,7 @@ It is made for one family. This document is the direction, not a contract: chang
 | Discoveries: 44 finds after the descent, the sonar, the logbook and a different animal passing each day | Built and live |
 | Workshop: 18 parts and a name for the submarine | Built and live |
 | Book covers, found by title at the National Library | Built, not released |
-| Stations for finished books | Planned |
+| Research stations for finished books, and finishing a book from the dive | Built, not released |
 | Writing, maths | Later |
 
 ## The world: Deep Dive ("Dypdykk")
@@ -40,6 +40,8 @@ Later skills use the same world: writing goes up from the surface with aircraft 
 - **Home** is the dive, with one large Start button. Under the boat are the sonar and the logbook, which shows everything already passed.
 - **A find** comes up when the boat has sunk past it, and one tap closes it. There is never more than one between two pages: the deepest. The others wait in the logbook, marked as new. Someone who presses Start at once is not held up.
 - **The Workshop** opens from a small button above Start when a choice is waiting, never by itself. Each of the three parts can be looked at on the boat before one is mounted for good. The two others come back later. It can always wait, and several waiting choices come one after another. The submarine can get a name there too. The settings also lead to it.
+- **A finished book** takes one tap on "Ferdig med boka" (finished the book). The button is with the current book under "Bytt bok" (change book), and also above Start once about four fifths of the book are read, if the library knows its length. The camera turns to the new research station, which comes out of the dark and switches on its lights, with the cover in a lit case or a plain sign with the title. "Angre" (undo) takes it back at once, and the books page does so later. The station never comes up by itself, so it cannot collide with a find or the Workshop: first the boat sinks, then the find comes, then both buttons wait.
+- **Stations stay.** Every finished book has one where its last page was read, also books finished long ago. It can be seen behind the boat at that depth. The logbook shows it between the finds, and tapping it there takes the reader back for a visit.
 - **While reading**, a calm dark screen shows the time and one large "Side ferdig" (page done) button. It saves one page to the current book, stops the clock and leads back to the dive, where the boat sinks 10 m. The next page begins only with Start. Pause is smaller; the way to stop in the middle of a page is behind it.
 - Nothing asks for a form first. Date, pages, time and book can be corrected afterwards.
 - A new book is added from the dive with one question, its title, and is then the one to read. If the National Library knows the title, a second question shows a few covers to pick from. "None of these" is always there, and nothing waits for the library.
@@ -56,7 +58,7 @@ Later skills use the same world: writing goes up from the surface with aircraft 
 - **No bad news in the reader's view.** Times are shown plainly, without red or "slower". One switch hides them.
 - **Compare only with yourself.** No rankings, grades, levels or combined score.
 - **Everything is true.** Depths, animals, ships and facts are checked against a source.
-- **Finds and depth are calculated, not stored.** Only real choices, such as a mounted part, are saved.
+- **Finds, stations and depth are calculated, not stored.** Only real choices, such as a mounted part, are saved.
 
 ## Look and language
 
@@ -70,7 +72,8 @@ Later skills use the same world: writing goes up from the surface with aircraft 
 
 - A reading has a book, a date, a whole number of pages and an active time in seconds. Paused time does not count. Dates can be in the past, never in the future. "Today" is the date in Oslo.
 - Average time per page is **total seconds divided by total pages**, never an average of averages. Ten minutes for 1 page and eight minutes for 2 pages make 6:00 per page.
-- A book is finished when someone gives it a finish date. That can be changed or cleared, and a book counts once.
+- A book is finished when it has a finish date: the day someone tapped "Ferdig med boka", or the one given on the books page. That can be changed or cleared, and a book counts once.
+- A station stands at the depth reached with the book's last page up to its finish date. If no page of the book is recorded, it stands where the boat was at the end of that day.
 - The day streak counts days in a row with at least one reading, ending today or yesterday.
 
 ## Grown-up area

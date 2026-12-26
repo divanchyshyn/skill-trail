@@ -10,6 +10,8 @@ interface FindsBarProps {
   depth: number
   language: Language
   shown: ReadonlySet<string>
+  /** The logbook also has the stations of finished books. */
+  hasStations: boolean
   /** True for a moment after a finished page, when a tap is a slip. */
   guarded: boolean
   onLogbook: () => void
@@ -19,7 +21,7 @@ interface FindsBarProps {
 const blurAt = (metresBelow: number) => `${(0.09 + (0.12 * metresBelow) / SONAR_RANGE).toFixed(3)}rem`
 
 /** Under the boat: what the sonar sees further down, and the way to everything passed. */
-export function FindsBar({ depth, language, shown, guarded, onLogbook }: FindsBarProps) {
+export function FindsBar({ depth, language, shown, hasStations, guarded, onLogbook }: FindsBarProps) {
   const texts = findTexts(language)
   const contact = sonarContact(depth)
   const passed = findsAbove(depth)
@@ -49,7 +51,7 @@ export function FindsBar({ depth, language, shown, guarded, onLogbook }: FindsBa
           </span>
         </p>
       )}
-      {latest && (
+      {(latest || hasStations) && (
         <button
           type="button"
           className={news ? 'logbook-button logbook-news' : 'logbook-button'}
@@ -58,7 +60,9 @@ export function FindsBar({ depth, language, shown, guarded, onLogbook }: FindsBa
             if (!guarded) onLogbook()
           }}
         >
-          <img src={photoOf(latest.id)} alt="" style={{ objectPosition: latest.photo.focus }} />
+          {latest && (
+            <img src={photoOf(latest.id)} alt="" style={{ objectPosition: latest.photo.focus }} />
+          )}
           <span>{texts.logbook}</span>{' '}
           {news && <span className="visually-hidden">({texts.notSeen})</span>}
         </button>

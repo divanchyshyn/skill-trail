@@ -8,7 +8,6 @@ import type { Breathe } from './breathe'
  * much open water it can see. Costs nothing per frame.
  */
 
-const CELL = 0.07
 const STEPS = 11
 
 function directions(count: number): Vector3[] {
@@ -21,8 +20,7 @@ function directions(count: number): Vector3[] {
 }
 
 /** Room for the boat and everything that can be mounted on it, in metres. */
-const MIN = new Vector3(-4.8, -1.7, -2.5)
-const MAX = new Vector3(3.4, 2.4, 2.5)
+const BOAT = { min: new Vector3(-4.8, -1.7, -2.5), max: new Vector3(3.4, 2.4, 2.5), cell: 0.07 }
 
 export interface Surroundings {
   /**
@@ -32,16 +30,15 @@ export interface Surroundings {
   bake(geometries: readonly BufferGeometry[], breathe: Breathe, stays: boolean): Promise<void>
 }
 
-export function createSurroundings(): Surroundings {
-  const min = MIN
-  const nx = Math.ceil((MAX.x - MIN.x) / CELL)
-  const ny = Math.ceil((MAX.y - MIN.y) / CELL)
-  const nz = Math.ceil((MAX.z - MIN.z) / CELL)
+export function createSurroundings({ min, max, cell }: { min: Vector3; max: Vector3; cell: number } = BOAT): Surroundings {
+  const nx = Math.ceil((max.x - min.x) / cell)
+  const ny = Math.ceil((max.y - min.y) / cell)
+  const nz = Math.ceil((max.z - min.z) / cell)
   const standing = new Uint8Array(nx * ny * nz)
   const cellOf = (x: number, y: number, z: number): number => {
-    const ix = Math.floor((x - min.x) / CELL)
-    const iy = Math.floor((y - min.y) / CELL)
-    const iz = Math.floor((z - min.z) / CELL)
+    const ix = Math.floor((x - min.x) / cell)
+    const iy = Math.floor((y - min.y) / cell)
+    const iz = Math.floor((z - min.z) / cell)
     if (ix < 0 || iy < 0 || iz < 0 || ix >= nx || iy >= ny || iz >= nz) return -1
     return (iz * ny + iy) * nx + ix
   }
@@ -61,14 +58,14 @@ export function createSurroundings(): Surroundings {
           b.fromBufferAttribute(position, index.getX(i + 1))
           c.fromBufferAttribute(position, index.getX(i + 2))
           const longest = Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a))
-          const divisions = Math.min(60, Math.max(1, Math.ceil(longest / (CELL * 0.8))))
+          const divisions = Math.min(60, Math.max(1, Math.ceil(longest / (cell * 0.8))))
           for (let s = 0; s <= divisions; s += 1) {
             for (let t = 0; t <= divisions - s; t += 1) {
               const u = s / divisions
               const v = t / divisions
               const w = 1 - u - v
-              const cell = cellOf(a.x * w + b.x * u + c.x * v, a.y * w + b.y * u + c.y * v, a.z * w + b.z * u + c.z * v)
-              if (cell >= 0) filled[cell] = 1
+              const block = cellOf(a.x * w + b.x * u + c.x * v, a.y * w + b.y * u + c.y * v, a.z * w + b.z * u + c.z * v)
+              if (block >= 0) filled[block] = 1
             }
           }
           if (i % 600 === 0) await breathe()
@@ -94,9 +91,9 @@ export function createSurroundings(): Surroundings {
           const mx = normal[i * 3]
           const my = normal[i * 3 + 1]
           const mz = normal[i * 3 + 2]
-          const px = (position[i * 3] - min.x) / CELL + mx * 1.5
-          const py = (position[i * 3 + 1] - min.y) / CELL + my * 1.5
-          const pz = (position[i * 3 + 2] - min.z) / CELL + mz * 1.5
+          const px = (position[i * 3] - min.x) / cell + mx * 1.5
+          const py = (position[i * 3 + 1] - min.y) / cell + my * 1.5
+          const pz = (position[i * 3 + 2] - min.z) / cell + mz * 1.5
           let open = 0
           let total = 0
           for (let r = 0; r < rays.length; r += 1) {

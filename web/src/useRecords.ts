@@ -29,6 +29,13 @@ export interface Records {
   sync: () => Promise<void>
   /** Sends a change of the submarine and shows the answer at once. It rejects when that fails. */
   changeSubmarine: (request: () => Promise<Submarine>) => Promise<void>
+  /** The same for a book. */
+  changeBook: (request: () => Promise<Book>) => Promise<void>
+}
+
+interface Loaded {
+  progress: Progress
+  books: Book[]
 }
 
 const RETRY_MS = [2_000, 5_000, 15_000, 60_000]
@@ -59,7 +66,7 @@ async function sendWaiting(change: ChangeSession): Promise<Sent> {
 /** The records from the server together with what this device still has to send. */
 export function useRecords(today: string, onUnauthorized: () => void): Records {
   const [session, setSession] = useState(loadSession)
-  const [records, setRecords] = useState<{ progress: Progress; books: Book[] } | null>(null)
+  const [records, setRecords] = useState<Loaded | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
   const [failedSends, setFailedSends] = useState(0)
   const mounted = useRef(false)
@@ -100,13 +107,13 @@ export function useRecords(today: string, onUnauthorized: () => void): Records {
     return lane.current
   }, [run])
 
-  // In the same lane, so an answer that is older cannot take the new part off again.
-  const changeSubmarine = useCallback(
-    (request: () => Promise<Submarine>) => {
+  // In the same lane, so an answer that is older cannot take the change back again.
+  const send = useCallback(
+    <T,>(request: () => Promise<T>, apply: (current: Loaded, answer: T) => Loaded) => {
       const changed = lane.current.then(async () => {
         try {
-          const submarine = await request()
-          setRecords((current) => current && { ...current, progress: { ...current.progress, submarine } })
+          const answer = await request()
+          setRecords((current) => current && apply(current, answer))
         } catch (error: unknown) {
           if (isUnauthorized(error)) onUnauthorized()
           throw error
@@ -116,6 +123,24 @@ export function useRecords(today: string, onUnauthorized: () => void): Records {
       return changed
     },
     [onUnauthorized],
+  )
+
+  const changeSubmarine = useCallback(
+    (request: () => Promise<Submarine>) =>
+      send(request, (current, submarine) => ({
+        ...current,
+        progress: { ...current.progress, submarine },
+      })),
+    [send],
+  )
+
+  const changeBook = useCallback(
+    (request: () => Promise<Book>) =>
+      send(request, (current, changed) => ({
+        ...current,
+        books: current.books.map((book) => (book.id === changed.id ? { ...book, ...changed } : book)),
+      })),
+    [send],
   )
 
   useEffect(() => {
@@ -164,5 +189,6 @@ export function useRecords(today: string, onUnauthorized: () => void): Records {
     change,
     sync,
     changeSubmarine,
+    changeBook,
   }
 }

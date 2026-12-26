@@ -224,6 +224,36 @@
   object-fit: cover;
 }
 
+.find-log .station-row {
+  grid-template-columns: var(--line) auto 1fr;
+  column-gap: 0;
+  padding-block: 0.9rem;
+}
+
+.find-log .station-row :is(.station-cover, .station-sign) {
+  width: auto;
+  max-width: 9rem;
+  height: 9rem;
+  border-radius: 0.2rem;
+  object-fit: contain;
+}
+
+.station-name {
+  padding-left: 1rem;
+  font-size: 1.2rem;
+  font-weight: 650;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.station-name small {
+  display: block;
+  margin-bottom: 0.2rem;
+  color: rgb(233 241 245 / 85%);
+  font-size: 1rem;
+  font-weight: 500;
+}
+
 .find-log-name {
   display: flex;
   grid-column: 2;

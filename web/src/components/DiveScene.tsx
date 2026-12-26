@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { readStored, writeStored } from '../device'
-import type { BoatFocus, BoatLook, MountedDive, Passer } from '../dive'
+import type { BoatFocus, BoatLook, BookStation, MountedDive, Passer } from '../dive'
 import { waterColour } from '../dive/waterColour'
+import { StationPicture } from './StationPicture'
 
 /** The depth the reader last saw on this device. Pages logged since then play as a descent. */
 export const SEEN_DEPTH_KEY = 'seen-depth'
@@ -30,6 +31,10 @@ function waterColours(depth: number): string {
 interface DiveSceneProps {
   /** Where the boat belongs. */
   depth: number
+  /** Where it is only for a visit, or null. Going there and back is a cut, not a descent. */
+  visit: number | null
+  /** The research station to see where the boat is, or null. */
+  station: BookStation | null
   /** False while another screen covers the picture. */
   active: boolean
   look: BoatLook
@@ -48,7 +53,18 @@ interface DiveSceneProps {
  * The submarine at the current depth. The 3D code is downloaded only here, and
  * everything around it works without it.
  */
-export function DiveScene({ depth, active, look, focus, onDepth, onArrive, passer, onPass }: DiveSceneProps) {
+export function DiveScene({
+  depth,
+  visit,
+  station,
+  active,
+  look,
+  focus,
+  onDepth,
+  onArrive,
+  passer,
+  onPass,
+}: DiveSceneProps) {
   const host = useRef<HTMLDivElement>(null)
   const [from] = useState(() => firstDepth(depth))
   const [picture, setPicture] = useState(() => {
@@ -61,9 +77,11 @@ export function DiveScene({ depth, active, look, focus, onDepth, onArrive, passe
   const [losses, setLosses] = useState(0)
   const [returns, setReturns] = useState(0)
   const sentTo = useRef(from)
+  const visiting = useRef(false)
   // The caller makes these anew each time, so compare what is in them.
   const lookKey = JSON.stringify({ parts: look.parts, name: look.name })
   const focusKey = JSON.stringify(focus)
+  const stationKey = JSON.stringify(station)
   /** The latest look, for a scene that is built later, and what each scene was given. */
   const wanted = useRef(lookKey)
   const worn = useRef<{ scene: MountedDive; lookKey: string } | null>(null)
@@ -76,7 +94,7 @@ export function DiveScene({ depth, active, look, focus, onDepth, onArrive, passe
     let gone = false
     let mounted: MountedDive | null = null
     keepPicture.current = () => {
-      const image = mounted?.snapshot(PICTURE_WIDTH)
+      const image = visiting.current ? null : mounted?.snapshot(PICTURE_WIDTH)
       if (!image) return
       writeStored(PICTURE_KEY, image)
       setPicture(image)
@@ -138,16 +156,27 @@ export function DiveScene({ depth, active, look, focus, onDepth, onArrive, passe
   useEffect(() => scene?.setPasser(passer), [scene, passer])
 
   useEffect(() => {
+    scene?.setStation(JSON.parse(stationKey) as BookStation | null)
+  }, [scene, stationKey])
+
+  useEffect(() => {
     scene?.setActive(active)
     if (!scene || !active) return
-    if (depth > sentTo.current) {
+    if (visit !== null && visit !== depth) {
+      if (visit !== sentTo.current) scene.placeAt(visit)
+      visiting.current = true
+      sentTo.current = visit
+      return
+    }
+    if (depth > sentTo.current && !visiting.current) {
       scene.sailTo(depth)
     } else {
-      if (depth < sentTo.current) scene.placeAt(depth)
+      if (depth !== sentTo.current) scene.placeAt(depth)
       writeStored(SEEN_DEPTH_KEY, depth)
     }
+    visiting.current = false
     sentTo.current = depth
-  }, [scene, active, depth])
+  }, [scene, active, depth, visit])
 
   useEffect(() => {
     wanted.current = lookKey
@@ -181,9 +210,18 @@ export function DiveScene({ depth, active, look, focus, onDepth, onArrive, passe
   }, [plain, active, depth, onDepth, onArrive])
 
   return (
-    <div className="dive-scene" aria-hidden="true" style={{ backgroundImage: waterColours(depth) }}>
+    <div
+      className="dive-scene"
+      aria-hidden="true"
+      style={{ backgroundImage: waterColours(visit ?? depth) }}
+    >
       {picture && <img className="dive-picture" src={picture} alt="" />}
       <div className="dive-canvas" ref={host} />
+      {plain && station && focus?.on === 'station' && (
+        <div className="plain-station">
+          <StationPicture book={station} />
+        </div>
+      )}
     </div>
   )
 }
