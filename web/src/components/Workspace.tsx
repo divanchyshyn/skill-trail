@@ -3,6 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BOOK_CHOICE_KEY, chooseBook, currentBook, restoreChoice } from '../currentBook'
 import { depthOf } from '../depth'
 import { readStored, writeStored } from '../device'
+import { FindScreen } from '../discoveries/FindScreen'
+import { Logbook } from '../discoveries/Logbook'
+import { findToShow, loadShownFinds, rememberShown } from '../discoveries/logic'
 import type { Copy } from '../i18n'
 import { sortOldestFirst } from '../logbook'
 import {
@@ -78,6 +81,9 @@ export function Workspace({
   /** The dive is built when it is first shown, and waits behind the other screens from then on. */
   const [diveOpened, setDiveOpened] = useState(false)
   if (page === 'dive' && !diveOpened) setDiveOpened(true)
+  /** Where the boat last came to rest after a descent. Only that brings up a find. */
+  const [arrivedAt, setArrivedAt] = useState<number | null>(null)
+  const [shownFinds, setShownFinds] = useState(loadShownFinds)
   const firstPage = useRef(true)
 
   useWakeLock(clock.phase === 'running')
@@ -100,7 +106,7 @@ export function Workspace({
     window.history.scrollRestoration = 'manual'
   }, [])
 
-  const readerView = !isGrownUpPage(page)
+  const readerView = !isGrownUpPage(page) && page !== 'logbook'
   useEffect(() => {
     // The reader's screens fill the window exactly and never scroll as a whole.
     document.documentElement.dataset.view = readerView ? 'reader' : 'grown-up'
@@ -109,16 +115,23 @@ export function Workspace({
     }
   }, [readerView])
 
-  useEffect(() => {
-    if (firstPage.current) firstPage.current = false
-    else document.getElementById(`workspace-${page}-title`)?.focus()
-    // History opens at its end, where the boat is.
-    window.scrollTo(0, page === 'history' ? document.documentElement.scrollHeight : 0)
-  }, [page])
-
   const book = currentBook(books, readings, choice)
   const depth = depthOf(progress.summary.totalPages, waiting)
+  const find =
+    page === 'dive' && clock.phase === 'idle' && arrivedAt !== null && arrivedAt <= depth
+      ? findToShow(arrivedAt, shownFinds)
+      : null
   const stuckPages = records.sendFailed ? unsaved(session).length : 0
+
+  const findOpen = find !== null
+  useEffect(() => {
+    // A find takes the focus by itself. When it closes, the dive gets it back.
+    if (findOpen) return
+    if (firstPage.current) firstPage.current = false
+    else document.getElementById(`workspace-${page}-title`)?.focus()
+    // The way down opens at its end, where the boat is.
+    window.scrollTo(0, page === 'history' || page === 'logbook' ? document.documentElement.scrollHeight : 0)
+  }, [page, findOpen])
 
   const week = useMemo(
     () => weekOf(today, [...readings, ...waiting].map((item) => item.activityDate), language),
@@ -145,6 +158,7 @@ export function Workspace({
     const requestId = newRequestId()
     change((current) => finishPage(current, now, osloDate(new Date(now)), requestId))
     setGuarded(true)
+    setArrivedAt(null)
     void sync()
   }
 
@@ -204,8 +218,9 @@ export function Workspace({
         <DiveHome
           copy={copy}
           language={language}
-          active={page === 'dive'}
+          active={page === 'dive' && !find}
           depth={depth}
+          today={today}
           week={week}
           pagesToday={pagesToday}
           recentPages={recentPages}
@@ -223,6 +238,9 @@ export function Workspace({
           hideClock={hideClock}
           guarded={guarded}
           stuckPages={stuckPages}
+          shownFinds={shownFinds}
+          onArrive={setArrivedAt}
+          onLogbook={() => navigate('logbook')}
           onRetry={() => void sync()}
           onStart={() => {
             if (!book) return
@@ -238,6 +256,26 @@ export function Workspace({
           onChooseBook={pickBook}
           onAddBook={() => navigate('new-book')}
           onGrownUps={() => navigate('history')}
+        />
+      )}
+
+      {find && (
+        <FindScreen
+          key={find.id}
+          find={find}
+          language={language}
+          onClose={() => setShownFinds(rememberShown(find.id))}
+        />
+      )}
+
+      {page === 'logbook' && (
+        <Logbook
+          copy={copy}
+          language={language}
+          depth={depth}
+          shown={shownFinds}
+          onShown={(opened) => setShownFinds(rememberShown(opened.id))}
+          onBack={() => leave('logbook')}
         />
       )}
 

@@ -1,4 +1,4 @@
-import type { BoatLook, DiveEvents, MountedDive } from '../dive'
+import type { BoatLook, DiveEvents, MountedDive, Passer } from '../dive'
 
 /** Stands in for the 3D scene. It remembers where it was sent and arrives when told to. */
 export const fakeDive = {
@@ -9,6 +9,7 @@ export const fakeDive = {
   looks: [] as BoatLook[],
   focus: null as Parameters<MountedDive['setFocus']>[0],
   active: false,
+  passer: null as Passer | null,
   events: {} as DiveEvents,
   reset(): void {
     fakeDive.mountedAt = []
@@ -17,6 +18,7 @@ export const fakeDive = {
     fakeDive.looks = []
     fakeDive.focus = null
     fakeDive.active = false
+    fakeDive.passer = null
     fakeDive.events = {}
   },
   arrive(depth: number): void {
@@ -34,6 +36,9 @@ export function mountDive(_host: HTMLElement, depth: number, events: DiveEvents 
     placeAt: (next) => {
       fakeDive.places.push(next)
       events.onDepth?.(next)
+    },
+    setPasser: (passer) => {
+      fakeDive.passer = passer
     },
     setActive: (active) => {
       fakeDive.active = active

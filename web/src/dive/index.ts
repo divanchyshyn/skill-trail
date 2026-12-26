@@ -1,13 +1,18 @@
 import './dive.css'
 import { createDive } from './scene'
 import { isPart } from './parts'
+import type { Passer } from './passer'
 import type { Dive } from './scene'
+
+export type { Passer }
 
 export interface DiveEvents {
   /** The first picture is on the screen. */
   onReady?(): void
   onDepth?(depth: number): void
   onArrive?(depth: number): void
+  /** The animal with this id comes into the picture, or null when it has left. */
+  onPass?(id: string | null): void
   /** There is no 3D picture, or no longer one. Show something plain instead. */
   onFailure?(): void
 }
@@ -21,6 +26,8 @@ export interface BoatLook {
 export interface MountedDive {
   sailTo(depth: number): void
   placeAt(depth: number): void
+  /** Who swims by from time to time, or nobody. */
+  setPasser(passer: Passer | null): void
   setActive(active: boolean): void
   /** Changes parts, paint and name. Resolves when the boat looks like that, or when there is no picture. */
   setLook(look: BoatLook): Promise<void>
@@ -79,6 +86,7 @@ export function mountDive(host: HTMLElement, depth: number, events: DiveEvents =
       reducedMotion: motion.matches,
       onDepth: (next) => events.onDepth?.(next),
       onArrive: (next) => events.onArrive?.(next),
+      onPass: (id) => events.onPass?.(id),
       onFailure: fail,
     },
     wanted.signal,
@@ -104,6 +112,7 @@ export function mountDive(host: HTMLElement, depth: number, events: DiveEvents =
   return {
     sailTo: (next) => ask((ready) => ready.sailTo(next)),
     placeAt: (next) => ask((ready) => ready.placeAt(next)),
+    setPasser: (next) => ask((ready) => ready.setPasser(next)),
     setActive(next) {
       active = next
       dive?.setActive(next)
