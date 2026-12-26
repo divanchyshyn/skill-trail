@@ -7,11 +7,14 @@ use sqlx::{FromRow, PgPool, Postgres, Transaction};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
-use crate::domain::{Language, ReadingRow};
+use crate::{
+    domain::{Language, ReadingRow},
+    workshop::SubmarineRow,
+};
 
 /// The version of `skill-trail.json`. Raise it when the format changes, and
 /// teach `restore` to read both versions so older backups stay usable.
-pub const FORMAT_VERSION: u32 = 3;
+pub const FORMAT_VERSION: u32 = 4;
 pub const JSON_ENTRY: &str = "skill-trail.json";
 
 // These types describe the file in both directions: `restore` reads them back.
@@ -58,9 +61,28 @@ impl From<ReadingRow> for ExportReading {
     }
 }
 
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ExportSubmarine {
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub name: Option<String>,
+    /// In the order they were chosen.
+    pub parts: Vec<String>,
+}
+
+impl From<SubmarineRow> for ExportSubmarine {
+    fn from(row: SubmarineRow) -> Self {
+        Self {
+            name: row.name,
+            parts: row.parts,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct ExportSnapshot {
     pub settings: ExportSettings,
+    pub submarine: ExportSubmarine,
     pub books: Vec<ExportBook>,
     pub readings: Vec<ExportReading>,
 }
@@ -76,6 +98,7 @@ struct ExportDocument<'a> {
     format_version: u32,
     exported_at: String,
     settings: &'a ExportSettings,
+    submarine: &'a ExportSubmarine,
     books: &'a [ExportBook],
     reading_records: &'a [ExportReading],
 }
@@ -151,6 +174,12 @@ pub async fn read_export_snapshot(
     let language = Language::from_db(&settings.language)
         .ok_or_else(|| anyhow::anyhow!("app language is invalid"))?;
     let settings = ExportSettings { language };
+    let submarine =
+        sqlx::query_as::<_, SubmarineRow>("SELECT name, parts FROM submarine WHERE id = 1")
+            .fetch_one(&mut **transaction)
+            .await
+            .context("read the submarine for export")?
+            .into();
 
     let books =
         sqlx::query_as::<_, ExportBook>("SELECT id, title, finished_on FROM books ORDER BY id")
@@ -172,6 +201,7 @@ pub async fn read_export_snapshot(
     .collect();
     Ok(ExportSnapshot {
         settings,
+        submarine,
         books,
         readings,
     })
@@ -187,19 +217,15 @@ pub async fn load_export_snapshot(pool: &PgPool) -> Result<ExportSnapshot> {
     Ok(snapshot)
 }
 
-pub fn build_archive(
-    exported_at: DateTime<Utc>,
-    settings: &ExportSettings,
-    books: &[ExportBook],
-    readings: &[ExportReading],
-) -> Result<Vec<u8>> {
+pub fn build_archive(exported_at: DateTime<Utc>, snapshot: &ExportSnapshot) -> Result<Vec<u8>> {
     let exported_at = exported_at.to_rfc3339_opts(SecondsFormat::Secs, true);
     let document = ExportDocument {
         format_version: FORMAT_VERSION,
         exported_at,
-        settings,
-        books,
-        reading_records: readings,
+        settings: &snapshot.settings,
+        submarine: &snapshot.submarine,
+        books: &snapshot.books,
+        reading_records: &snapshot.readings,
     };
     let mut json = serde_json::to_string_pretty(&document).context("serialize export JSON")?;
     json.push('\n');
@@ -216,13 +242,13 @@ pub fn build_archive(
         .start_file("books.csv", options)
         .context("start books CSV entry")?;
     archive
-        .write_all(books_csv(books).as_bytes())
+        .write_all(books_csv(&snapshot.books).as_bytes())
         .context("write books CSV entry")?;
     archive
         .start_file("reading_records.csv", options)
         .context("start readings CSV entry")?;
     archive
-        .write_all(readings_csv(readings).as_bytes())
+        .write_all(readings_csv(&snapshot.readings).as_bytes())
         .context("write readings CSV entry")?;
     let cursor = archive.finish().context("finish export archive")?;
     Ok(cursor.into_inner())

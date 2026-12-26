@@ -12,6 +12,7 @@ use axum::{
 use chrono::NaiveDate;
 use common::{
     TestClock, api, app_cookie, create_book, create_reading, json_body, seed_access, test_app,
+    waits_for_a_lock,
 };
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
@@ -54,11 +55,27 @@ async fn database_state(pool: &PgPool) -> (i64, i64, String, String, i64) {
     .unwrap()
 }
 
+async fn submarine(pool: &PgPool) -> (Option<String>, Vec<String>) {
+    sqlx::query_as("SELECT name, parts FROM submarine")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// The same records as an app from before the Workshop saved them.
+fn sample_v3() -> Value {
+    let mut document = sample();
+    document["formatVersion"] = json!(3);
+    document.as_object_mut().unwrap().remove("submarine");
+    document
+}
+
 fn sample() -> Value {
     json!({
-        "formatVersion": 3,
+        "formatVersion": 4,
         "exportedAt": "2026-12-21T12:00:00Z",
         "settings": {"language": "nb"},
+        "submarine": {"name": "Havfruen", "parts": ["drone", "light-bar"]},
         "books": [
             {"id": 2, "title": "Månebok", "finishedOn": "2026-12-20"},
             {"id": 5, "title": "Havbok", "finishedOn": null}
@@ -140,8 +157,27 @@ async fn an_export_restored_into_an_empty_database_exports_the_same_again(pool: 
     )
     .await;
     assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+    // Ten pages are left. The second part is from before some were deleted.
+    let first_part = Some(json!({"part": "light-bar"}));
+    let path = "/api/submarine/parts";
+    let chosen = api(&app, Method::POST, path, first_part, Some(&cookie)).await;
+    assert_eq!(chosen.status(), StatusCode::OK);
+    sqlx::query("UPDATE submarine SET parts = array_append(parts, 'camera-mast')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let named = json!({"name": "Havfruen"});
+    let path = "/api/submarine/name";
+    let named = api(&app, Method::PUT, path, Some(named), Some(&cookie)).await;
+    assert_eq!(named.status(), StatusCode::OK);
+    let progress = api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await;
+    let progress = json_body(progress).await;
     let before = export(&app, &cookie).await;
 
+    sqlx::query("UPDATE submarine SET name = NULL, parts = '{}'")
+        .execute(&pool)
+        .await
+        .unwrap();
     sqlx::query("TRUNCATE books, reading_records RESTART IDENTITY")
         .execute(&pool)
         .await
@@ -161,6 +197,15 @@ async fn an_export_restored_into_an_empty_database_exports_the_same_again(pool: 
         (3, 3, "nb".to_string(), password_hash, sessions)
     );
     assert_eq!(entries(&export(&app, &cookie).await), entries(&before));
+    assert_eq!(
+        submarine(&pool).await,
+        (
+            Some("Havfruen".to_string()),
+            vec!["light-bar".to_string(), "camera-mast".to_string()]
+        )
+    );
+    let restored = api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await;
+    assert_eq!(json_body(restored).await, progress);
 
     // New records continue after the restored ones.
     let new_book = create_book(&app, &cookie, "Ny bok").await["id"]
@@ -173,9 +218,29 @@ async fn an_export_restored_into_an_empty_database_exports_the_same_again(pool: 
 }
 
 #[sqlx::test]
+async fn an_export_from_before_the_workshop_restores_a_plain_submarine(pool: PgPool) {
+    seed_access(&pool).await;
+    let file = read_export(sample_v3().to_string().as_bytes(), today()).unwrap();
+    restore(&pool, &file.snapshot).await.unwrap();
+
+    let state = database_state(&pool).await;
+    assert_eq!((state.0, state.1, state.2.as_str()), (2, 2, "nb"));
+    assert_eq!(submarine(&pool).await, (None, vec![]));
+
+    // What is exported now is the new format, with the same records in it.
+    let app = test_app(pool.clone(), TestClock::default_test());
+    let cookie = app_cookie(&app).await;
+    let again = entries(&export(&app, &cookie).await);
+    let mut expected = sample();
+    expected["submarine"] = json!({"name": null, "parts": []});
+    let again: Value = serde_json::from_str(&again["skill-trail.json"]).unwrap();
+    assert_eq!(again, expected);
+}
+
+#[sqlx::test]
 async fn an_export_without_books_restores_the_language_only(pool: PgPool) {
     seed_access(&pool).await;
-    let mut document = sample();
+    let mut document = sample_v3();
     document["books"] = json!([]);
     document["readingRecords"] = json!([]);
 
@@ -209,6 +274,23 @@ async fn restore_refuses_a_database_that_has_books(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn restore_refuses_a_submarine_that_was_already_changed(pool: PgPool) {
+    seed_access(&pool).await;
+    let file = read_export(sample().to_string().as_bytes(), today()).unwrap();
+    for change in [
+        "UPDATE submarine SET name = 'Nautilus', parts = '{}'",
+        "UPDATE submarine SET name = NULL, parts = ARRAY['sonar']",
+    ] {
+        sqlx::query(change).execute(&pool).await.unwrap();
+        let before = submarine(&pool).await;
+        let error = restore(&pool, &file.snapshot).await.unwrap_err();
+        assert!(error.to_string().contains("already contains"), "{error:#}");
+        assert_eq!(submarine(&pool).await, before);
+        assert_eq!(database_state(&pool).await.0, 0);
+    }
+}
+
+#[sqlx::test]
 async fn restore_waits_for_a_book_that_is_being_added(pool: PgPool) {
     seed_access(&pool).await;
     let mut app_request = pool.begin().await.unwrap();
@@ -224,24 +306,45 @@ async fn restore_waits_for_a_book_that_is_being_added(pool: PgPool) {
             restore(&pool, &file.snapshot).await
         }
     });
-    let mut waiting = false;
-    while !waiting && !restoring.is_finished() {
-        waiting = sqlx::query_scalar(
-            "SELECT EXISTS (
-                 SELECT 1 FROM pg_locks l JOIN pg_database d ON d.oid = l.database
-                 WHERE d.datname = current_database() AND NOT l.granted
-             )",
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    }
-    assert!(waiting, "restore must not overlook the unfinished book");
+    assert!(
+        waits_for_a_lock(&pool, &restoring).await,
+        "restore must not overlook the unfinished book"
+    );
     app_request.commit().await.unwrap();
 
     let error = restoring.await.unwrap().unwrap_err();
     assert!(error.to_string().contains("already contains"), "{error:#}");
     assert_eq!(database_state(&pool).await.0, 1);
+}
+
+#[sqlx::test]
+async fn restore_waits_for_a_name_that_is_being_given(pool: PgPool) {
+    seed_access(&pool).await;
+    let mut app_request = pool.begin().await.unwrap();
+    sqlx::query("UPDATE submarine SET name = 'Underveis'")
+        .execute(&mut *app_request)
+        .await
+        .unwrap();
+
+    let restoring = tokio::spawn({
+        let pool = pool.clone();
+        async move {
+            let file = read_export(sample().to_string().as_bytes(), today()).unwrap();
+            restore(&pool, &file.snapshot).await
+        }
+    });
+    assert!(
+        waits_for_a_lock(&pool, &restoring).await,
+        "restore must not overlook the unfinished name"
+    );
+    app_request.commit().await.unwrap();
+
+    assert!(restoring.await.unwrap().is_err());
+    let name: Option<String> = sqlx::query_scalar("SELECT name FROM submarine")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(name.as_deref(), Some("Underveis"));
 }
 
 #[sqlx::test]
@@ -278,12 +381,14 @@ async fn a_failure_halfway_leaves_nothing_behind(pool: PgPool) {
     let error = restore(&pool, &file.snapshot).await.unwrap_err();
     assert!(error.to_string().contains("readings"), "{error:#}");
     assert_eq!(database_state(&pool).await, before);
+    assert_eq!(submarine(&pool).await, (None, vec![]));
 
     // The same database still takes the good file.
     let file = read_export(sample().to_string().as_bytes(), today()).unwrap();
     restore(&pool, &file.snapshot).await.unwrap();
     let after = database_state(&pool).await;
     assert_eq!((after.0, after.1, after.2.as_str()), (2, 2, "nb"));
+    assert_eq!(submarine(&pool).await.0.as_deref(), Some("Havfruen"));
 }
 
 #[sqlx::test]
@@ -315,47 +420,82 @@ async fn a_damaged_zip_file_is_refused(pool: PgPool) {
 
 #[test]
 fn unknown_format_versions_are_refused_by_name() {
-    for version in [2, 4] {
+    for version in [2, 5] {
         let error = read_error(&json!({"formatVersion": version, "somethingNew": true}));
         assert!(
             error.contains(&format!("format version {version}")),
             "{error}"
         );
-        assert!(error.contains("version 3"), "{error}");
+        assert!(error.contains("versions 3 and 4"), "{error}");
     }
 }
 
 #[test]
 fn only_exactly_the_exported_fields_are_accepted() {
-    assert!(read_export(sample().to_string().as_bytes(), today()).is_ok());
-
-    for pointer in ["", "/settings", "/books/0", "/readingRecords/0"] {
-        let fields = sample()
-            .pointer(pointer)
-            .unwrap()
-            .as_object()
-            .unwrap()
-            .clone();
-        for field in fields.keys() {
-            let mut document = sample();
-            let object = document.pointer_mut(pointer).unwrap();
-            object.as_object_mut().unwrap().remove(field);
+    for (sample, places) in [
+        (
+            sample(),
+            vec![
+                "",
+                "/settings",
+                "/submarine",
+                "/books/0",
+                "/readingRecords/0",
+            ],
+        ),
+        (
+            sample_v3(),
+            vec!["", "/settings", "/books/0", "/readingRecords/0"],
+        ),
+    ] {
+        assert!(read_export(sample.to_string().as_bytes(), today()).is_ok());
+        for pointer in places {
+            let fields = sample.pointer(pointer).unwrap().as_object().unwrap();
+            for field in fields.keys() {
+                let mut document = sample.clone();
+                let object = document.pointer_mut(pointer).unwrap();
+                object.as_object_mut().unwrap().remove(field);
+                let error = read_error(&document);
+                assert!(error.contains("not a valid"), "{pointer}/{field}: {error}");
+            }
+            let mut document = sample.clone();
+            document.pointer_mut(pointer).unwrap()["extra"] = json!(1);
             let error = read_error(&document);
-            assert!(error.contains("not a valid"), "{pointer}/{field}: {error}");
+            assert!(error.contains("not a valid"), "{pointer}/extra: {error}");
         }
-        let mut document = sample();
-        document.pointer_mut(pointer).unwrap()["extra"] = json!(1);
-        let error = read_error(&document);
-        assert!(error.contains("not a valid"), "{pointer}/extra: {error}");
     }
+
+    // The old format never had a submarine, so one there was added by hand.
+    let mut mixed = sample();
+    mixed["formatVersion"] = json!(3);
+    assert!(read_error(&mixed).contains("not a valid"));
 }
 
 #[test]
-fn values_the_app_would_refuse_are_refused_without_quoting_titles() {
+fn a_part_from_a_later_version_is_kept() {
+    let mut document = sample();
+    document["submarine"]["parts"][1] = json!("something-newer");
+    let file = read_export(document.to_string().as_bytes(), today()).unwrap();
+    assert_eq!(file.snapshot.submarine.parts, ["drone", "something-newer"]);
+}
+
+#[test]
+fn values_the_app_would_refuse_are_refused_without_quoting_them() {
     let long_title = "a".repeat(201);
     for (pointer, value, expected) in [
         ("/settings/language", json!("sv"), "not a valid"),
         ("/exportedAt", json!("yesterday"), "not a valid"),
+        ("/submarine/name", json!(""), "1 to 24 characters"),
+        ("/submarine/name", json!("a".repeat(25)), "1 to 24"),
+        ("/submarine/name", json!("Nautilus "), "with a space"),
+        ("/submarine/name", json!("To\nlinjer"), "control characters"),
+        ("/submarine/parts", json!(null), "not a valid"),
+        (
+            "/submarine/parts/1",
+            json!("drone"),
+            "Part 2 was chosen before",
+        ),
+        ("/submarine/parts/0", json!("Hemmelig!"), "Part 1 does not"),
         ("/books/0/id", json!(0), "Book 0"),
         ("/books/0/id", json!(i64::MAX), "out of range"),
         ("/books/0/id", json!(5), "Book 5 is in the file twice"),
@@ -396,8 +536,13 @@ fn values_the_app_would_refuse_are_refused_without_quoting_titles() {
         *document.pointer_mut(pointer).unwrap() = value.clone();
         let error = read_error(&document);
         assert!(error.contains(expected), "{pointer} = {value}: {error}");
-        for title in [value.as_str().unwrap_or_default(), "Månebok", "Havbok"] {
-            assert!(title.is_empty() || !error.contains(title), "{error}");
+        for text in [
+            value.as_str().unwrap_or_default(),
+            "Månebok",
+            "Havbok",
+            "Havfruen",
+        ] {
+            assert!(text.is_empty() || !error.contains(text), "{error}");
         }
     }
 }

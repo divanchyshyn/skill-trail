@@ -79,6 +79,14 @@ impl ApiError {
         )
     }
 
+    pub fn part_not_offered() -> Self {
+        Self::new(
+            StatusCode::CONFLICT,
+            "part_not_offered",
+            "That part cannot be chosen now.",
+        )
+    }
+
     pub fn not_found() -> Self {
         Self::new(StatusCode::NOT_FOUND, "not_found", "Not found.")
     }

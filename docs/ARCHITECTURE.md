@@ -19,8 +19,9 @@ How the current code works. [PRODUCT.md](PRODUCT.md) says what is still planned.
 | `sessions` | SHA-256 hash of each session token and its expiry, 30 days after signing in or the last renewal |
 | `books` | Title (unique, ignoring case) and an optional finish date |
 | `reading_records` | Book, date, whole pages, active seconds, `updated_at`, `deleted_at`, and an optional `request_id` |
+| `submarine` | One row: the submarine's name, if it has one, and the parts chosen in the Workshop, in order |
 
-The database repeats the important rules: valid language, non-empty titles, positive pages and seconds, and an existing book.
+The database repeats the important rules: valid language, non-empty titles, positive pages and seconds, an existing book, and a short name for the submarine.
 
 ## Login and security
 
@@ -46,15 +47,21 @@ JSON fields are camelCase and dates are `YYYY-MM-DD`. Everything except health, 
 | `PUT`, `DELETE /api/books/{id}/finish` | Set `{finishedOn}`, or clear it |
 | `POST /api/readings` | `{bookId, activityDate, pages, activeSeconds}` and an optional `requestId` |
 | `PATCH`, `DELETE /api/readings/{id}` | Correct, or hide |
-| `GET /api/progress` | `{today, summary, readings}` |
+| `GET /api/progress` | `{today, summary, readings, submarine}` |
+| `POST /api/submarine/parts` | `{part}`, mounts one of the offered parts and returns `submarine` |
+| `PUT /api/submarine/name` | `{name}`, or `null` for no name; returns `submarine` |
 | `GET /api/export` | ZIP file |
 
 A client that may have to send a reading again puts the same `requestId` on every attempt. The first one stores it (201); later ones return the stored reading (200), so a page is never stored twice. The answer shows the reading as it is now, also when it was corrected or deleted in the meantime; a repeat changes nothing. Different data needs a new id. The id is a technical key: it is not in any response or in the export.
 
-Errors look like `{error: {code, message}}`: 401 not signed in, 403 wrong origin, 404 not found, 409 duplicate title, 422 invalid input, 429 too many login attempts.
+Errors look like `{error: {code, message}}`: 401 not signed in, 403 wrong origin, 404 not found, 409 duplicate title or a part that is not offered, 422 invalid input, 429 too many login attempts.
 
 ## Calculations
 
+- `submarine` is `{name, parts, waiting, offer}`. Only the name and the chosen parts are stored. Every ten pages give one choice; `waiting` is what is earned and not yet chosen, and `offer` holds the three parts to choose from. The rules and the list of parts are in `api/src/workshop.rs`.
+- The parts wait in a fixed queue. The three first ones are offered; the chosen one leaves the queue and the other two go to the end, so every part is shown once before any comes back.
+- A chosen part is never taken away. When pages are corrected or deleted, the next choice comes once the pages have caught up.
+- Choosing the same part again changes nothing, so the app can safely repeat a request. A row lock keeps two devices from using the same choice.
 - Average time per page is total seconds divided by total pages.
 - Oslo decides the calendar day. The streak counts distinct dates ending today or yesterday. A finish date alone is not a reading day.
 - The clock can be replaced in tests, so midnight is testable.
@@ -73,7 +80,7 @@ Corrections overwrite the old values; no history is kept.
 
 `GET /api/export` reads everything from one consistent snapshot and returns `skill-trail-export.zip`:
 
-- `skill-trail.json`: `formatVersion: 3`, export time, language, books with `finishedOn`, and readings;
+- `skill-trail.json`: `formatVersion: 4`, export time, language, the submarine's name and parts, books with `finishedOn`, and readings;
 - `books.csv` and `reading_records.csv` for spreadsheets. Cells that could be read as a formula get a leading apostrophe.
 
 It never contains the password hash, sessions or deleted readings. New kinds of data must be added to it, and to the restore below.
@@ -82,12 +89,13 @@ It never contains the password hash, sessions or deleted readings. New kinds of 
 
 `skill-trail restore <file>` reads an export back, either the ZIP file or the `skill-trail.json` inside it. It is an operator command, not an API route.
 
-- It works only when the password is set and there are no books or readings, not even deleted ones. It never changes the password or signs anyone out.
-- The file is checked before anything is written, with the same rules as the API, and it must have exactly the fields of format version 3. When the format changes, keep reading the older version too, or old backups become useless.
+- It works only when the password is set and there are no books or readings, not even deleted ones, and the submarine has no name or parts. It never changes the password or signs anyone out.
+- The file is checked before anything is written, with the same rules as the API, and it must have exactly the fields of its format version. Versions 3 and 4 are read; version 3 is from before the Workshop and knows nothing about the submarine. When the format changes, keep reading the older versions too, or old backups become useless.
+- A part that this version of the app does not know is kept, not refused: it may come from a later version.
 - Everything is written in one transaction, so a failure leaves no data behind. Two books with the same title, for example, are only found by the database.
 - Books and readings keep their numbers, because the order of readings on the same day depends on them. New ones continue after the highest restored number.
 - The export has no created or changed times. Restored rows get the time of the restore; no screen shows it.
-- Error messages name records by number and never quote titles, because they can end up in cloud logs.
+- Error messages name records by number and never quote titles or the submarine's name, because they can end up in cloud logs.
 
 ## Frontend
 

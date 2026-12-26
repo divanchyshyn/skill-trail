@@ -115,6 +115,11 @@ async fn export_is_complete_active_data_and_contains_no_credentials(pool: PgPool
     let signed_out = api(&app, Method::GET, "/api/export", None, None).await;
     assert_eq!(signed_out.status(), StatusCode::UNAUTHORIZED);
 
+    sqlx::query("UPDATE submarine SET name = 'Havfruen', parts = ARRAY['drone', 'light-bar']")
+        .execute(&pool)
+        .await
+        .unwrap();
+
     let response = api(&app, Method::GET, "/api/export", None, Some(&cookie)).await;
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
@@ -153,9 +158,13 @@ async fn export_is_complete_active_data_and_contains_no_credentials(pool: PgPool
 
     let json_text = text(&entries, "skill-trail.json");
     let document: Value = serde_json::from_str(json_text).unwrap();
-    assert_eq!(document["formatVersion"], 3);
+    assert_eq!(document["formatVersion"], 4);
     assert_eq!(document["exportedAt"], "2026-12-21T12:00:00Z");
     assert_eq!(document["settings"], json!({"language": "nb"}));
+    assert_eq!(
+        document["submarine"],
+        json!({"name": "Havfruen", "parts": ["drone", "light-bar"]})
+    );
     assert!(document.get("profile").is_none());
     assert_eq!(document["books"].as_array().unwrap().len(), 3);
     assert_eq!(
@@ -191,7 +200,8 @@ async fn export_is_complete_active_data_and_contains_no_credentials(pool: PgPool
             "exportedAt",
             "formatVersion",
             "readingRecords",
-            "settings"
+            "settings",
+            "submarine"
         ]
     );
     assert_eq!(keys(&document["settings"]), vec!["language"]);
@@ -276,6 +286,7 @@ async fn an_empty_history_still_produces_a_valid_export(pool: PgPool) {
     assert_eq!(document["books"], json!([]));
     assert_eq!(document["readingRecords"], json!([]));
     assert_eq!(document["settings"], json!({"language": "en"}));
+    assert_eq!(document["submarine"], json!({"name": null, "parts": []}));
     assert!(document.get("profile").is_none());
     assert_eq!(
         text(&entries, "books.csv"),
@@ -331,14 +342,23 @@ async fn export_snapshot_is_repeatable_read_and_isolated_from_later_writes(pool:
         .await
         .unwrap();
 
+    sqlx::query("UPDATE submarine SET name = 'Senere', parts = ARRAY['drone']")
+        .execute(&pool)
+        .await
+        .unwrap();
+
     let before = read_export_snapshot(&mut transaction).await.unwrap();
     assert_eq!(before.settings.language.as_str(), "en");
     assert!(before.books.is_empty());
     assert!(before.readings.is_empty());
+    assert_eq!(before.submarine.name, None);
+    assert!(before.submarine.parts.is_empty());
     transaction.commit().await.unwrap();
 
     let after = load_export_snapshot(&pool).await.unwrap();
     assert_eq!(after.settings.language.as_str(), "nb");
     assert_eq!(after.books.len(), 1);
     assert_eq!(after.books[0].title, "Senere bok");
+    assert_eq!(after.submarine.name.as_deref(), Some("Senere"));
+    assert_eq!(after.submarine.parts, ["drone"]);
 }

@@ -170,3 +170,22 @@ pub async fn create_reading(
     )
     .await
 }
+
+/// True once a request to the database waits for a lock, false if the task ends without that.
+pub async fn waits_for_a_lock<T>(pool: &PgPool, task: &tokio::task::JoinHandle<T>) -> bool {
+    while !task.is_finished() {
+        let waiting: bool = sqlx::query_scalar(
+            "SELECT EXISTS (
+                 SELECT 1 FROM pg_stat_activity
+                 WHERE datname = current_database() AND wait_event_type = 'Lock'
+             )",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if waiting {
+            return true;
+        }
+    }
+    false
+}
