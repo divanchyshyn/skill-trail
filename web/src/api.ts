@@ -29,14 +29,14 @@ let sessionEnded: (() => void) | undefined
 
 /** Calls this when the server no longer accepts the session. The answer stops that again. */
 export function onSessionEnded(listener: () => void): () => void {
-  sessionEnded = listener
+  // A function of its own for each session, to tell them apart.
+  sessionEnded = () => listener()
   return () => {
     sessionEnded = undefined
   }
 }
 
 async function responseError(response: Response): Promise<ApiError> {
-  if (response.status === 401) sessionEnded?.()
   let code = 'request_failed'
   let message = 'The request failed.'
   try {
@@ -49,20 +49,25 @@ async function responseError(response: Response): Promise<ApiError> {
   return new ApiError(response.status, code, message)
 }
 
+async function send(path: string, init: RequestInit): Promise<Response> {
+  const asked = sessionEnded
+  const response = await fetch(path, { ...init, credentials: 'same-origin' })
+  if (response.ok) return response
+  // A late answer must not end the session of somebody who has signed in again since.
+  if (response.status === 401 && asked === sessionEnded) sessionEnded?.()
+  throw await responseError(response)
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
   if (init.body !== undefined) {
     headers.set('Content-Type', 'application/json')
   }
-  const response = await fetch(path, {
+  const response = await send(path, {
     signal: AbortSignal.timeout(TIMEOUT_MS),
     ...init,
     headers,
-    credentials: 'same-origin',
   })
-  if (!response.ok) {
-    throw await responseError(response)
-  }
   if (response.status === 204) {
     return undefined as T
   }
@@ -135,13 +140,8 @@ export const api = {
       body: JSON.stringify({ picture, pages }),
     }),
   removeCover: (id: number) => request<Book>(`/api/books/${id}/cover`, { method: 'DELETE' }),
-  downloadExport: async (): Promise<Blob> => {
-    const response = await fetch('/api/export', { credentials: 'same-origin' })
-    if (!response.ok) {
-      throw await responseError(response)
-    }
-    return response.blob()
-  },
+  /** No time limit: with many covers this can take a while. */
+  downloadExport: async (): Promise<Blob> => (await send('/api/export', {})).blob(),
   progress: async (): Promise<Progress> => ({
     // After a rollback an open page can meet a server from before the Workshop.
     submarine: PLAIN_SUBMARINE,
