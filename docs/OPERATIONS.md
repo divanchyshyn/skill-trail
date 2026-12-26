@@ -172,7 +172,7 @@ A run that fails or cannot start sends an email. A second email, "Alert recovere
 & $gcloud storage ls -l gs://skill-trail-prod-backups
 ```
 
-Expected cost: less than 1 øre a month for storage; the rest is within the free limits. Google plans to charge for alerts from September 2027 at the earliest, about 7 kroner a month for these two. Decide then whether to keep them.
+Expected cost: a few øre a month for storage, growing slowly because every file holds all the covers again; the rest is within the free limits. Google plans to charge for alerts from September 2027 at the earliest, about 7 kroner a month for these two. Decide then whether to keep them.
 
 The exact setup commands are in the [earlier version of this document](https://github.com/divanchyshyn/skill-trail/blob/cae993cf6e1f1e2c53323df86be5e7315435d540/docs/OPERATIONS.md#set-up-the-daily-backup).
 

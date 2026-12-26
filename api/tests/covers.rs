@@ -25,13 +25,16 @@ use serde_json::{Value, json};
 use skill_trail::library::Library;
 use sqlx::PgPool;
 
+/// The one picture the library has lost.
+const GONE: u8 = 9;
+
 /// Stands in for the National Library. It answers from this computer, with made-up books.
 #[derive(Clone, Default)]
 struct FakeLibrary {
     /// What a phrase finds, and what loose words find.
     phrase: Vec<Value>,
     words: Vec<Value>,
-    /// Answers for pictures by the end of their name; the rest get a proper one.
+    /// What is wrong with every answer, if anything is.
     trouble: Option<Trouble>,
     asked: Arc<Mutex<Vec<Asked>>>,
 }
@@ -124,6 +127,7 @@ async fn answer(State(library): State<FakeLibrary>, request: Request) -> Respons
         .and_then(|(_, rest)| rest.split('/').next()?.parse().ok())
         .unwrap_or(0);
     match trouble {
+        None if mark == GONE => StatusCode::NOT_FOUND.into_response(),
         Some(Trouble::Refused) => (StatusCode::FORBIDDEN, "no").into_response(),
         Some(Trouble::Page) => ([(CONTENT_TYPE, "text/html")], jpeg(mark)).into_response(),
         Some(Trouble::Redirect) if !path.starts_with("/elsewhere") => {
@@ -193,6 +197,7 @@ async fn a_search_offers_editions_and_sends_only_the_words_of_the_title(pool: Pg
         vec![
             item("Broer over fjorden og andre fortellinger", 1, json!(120)),
             without_picture,
+            item("Broer over fjorden", GONE, json!(50)),
             item("Broer over fjorden", 2, json!(null)),
         ],
         vec![],
@@ -218,7 +223,7 @@ async fn a_search_offers_editions_and_sends_only_the_words_of_the_title(pool: Pg
     );
 
     let asked = fake.asked();
-    assert_eq!(asked.len(), 3);
+    assert_eq!(asked.len(), 4);
     let pair = |name: &str, value: &str| (name.to_owned(), value.to_owned());
     assert_eq!(
         asked[0].query,
@@ -235,9 +240,12 @@ async fn a_search_offers_editions_and_sends_only_the_words_of_the_title(pool: Pg
             picture_name(mark)
         )
     };
-    let mut pictures = [&asked[1].path, &asked[2].path];
+    let mut pictures: Vec<_> = asked[1..].iter().map(|request| &request.path).collect();
     pictures.sort();
-    assert_eq!(pictures, [&small_picture(1), &small_picture(2)]);
+    assert_eq!(
+        pictures,
+        [&small_picture(1), &small_picture(2), &small_picture(GONE)]
+    );
     for request in &asked {
         for header in &request.headers {
             let name = header.split(':').next().unwrap();
@@ -408,9 +416,9 @@ async fn a_picture_that_is_not_what_it_should_be_is_not_kept(pool: PgPool) {
             let cookie = app_cookie(&app).await;
             let book = create_book(&app, &cookie, &format!("Bok {number}")).await;
 
-            // It is left out of the search, and refused when somebody asks for it.
+            // The only hit is no good, which is not the same as finding nothing.
             let found = search(&app, &cookie, "Bok").await;
-            assert_eq!(json_body(found).await, json!({"editions": []}));
+            assert_eq!(found.status(), StatusCode::BAD_GATEWAY);
             let body = json!({"picture": picture_name(1), "pages": 53});
             let refused = choose(&app, &cookie, &book, body).await;
             assert_eq!(refused.status(), StatusCode::BAD_GATEWAY);

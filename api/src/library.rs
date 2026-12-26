@@ -200,11 +200,17 @@ impl Library {
             pictures.spawn(async move { (place, library.picture(&id).await) });
         }
         let mut found = Vec::new();
+        let mut problem = None;
         while let Some(Ok((place, picture))) = pictures.join_next().await {
-            // One without a usable picture is not worth showing.
-            if let Ok(picture) = picture {
-                found.push((place, picture));
+            match picture {
+                Ok(picture) => found.push((place, picture)),
+                // One without a usable picture is not worth showing.
+                Err(error) => problem = Some(error),
             }
+        }
+        // When all of them fail, something is wrong at the library, not with the title.
+        if let (true, Some(problem)) = (found.is_empty(), problem) {
+            return Err(problem);
         }
         found.sort_by_key(|(place, _)| *place);
         Ok(found

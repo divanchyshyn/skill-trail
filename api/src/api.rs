@@ -414,12 +414,15 @@ async fn create_book(
     ApiJson(body): ApiJson<CreateBookRequest>,
 ) -> Result<(StatusCode, Json<Book>), ApiError> {
     let title = normalize_title(&body.title).map_err(ApiError::validation)?;
-    let result = sqlx::query_scalar::<_, i64>("INSERT INTO books (title) VALUES ($1) RETURNING id")
-        .bind(title)
-        .fetch_one(&state.pool)
-        .await;
+    let result = sqlx::query_as::<_, BookRow>(
+        "INSERT INTO books (title) VALUES ($1)
+         RETURNING id, title, finished_on, NULL::integer AS pages, NULL::text AS cover_version",
+    )
+    .bind(title)
+    .fetch_one(&state.pool)
+    .await;
     match result {
-        Ok(id) => Ok((StatusCode::CREATED, load_book(&state, id).await?)),
+        Ok(book) => Ok((StatusCode::CREATED, Json(book.into()))),
         Err(error) if is_unique_violation(&error) => Err(ApiError::book_exists()),
         Err(error) => Err(database_error(error)),
     }
