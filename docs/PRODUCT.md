@@ -12,9 +12,9 @@ It is made for one family. This document is the direction, not a contract: chang
 | Deep Dive home and one-button reading | Built and live |
 | Quick notebook entry, home-screen app, login that renews itself | Built and live |
 | Daily backup | Running |
-| The dive's look on every page, the numbers page, adding a book from the dive | Built, not released |
+| The dive's look on every page, the numbers page, adding a book from the dive | Built and live |
 | Discoveries: 44 finds after the descent, the sonar, the logbook and a different animal passing each day | Built, not released |
-| Workshop | Planned |
+| Workshop: 18 parts and a name for the submarine | Built, not released |
 | Book covers and stations | Planned |
 | Writing, maths | Later |
 
@@ -38,6 +38,7 @@ Later skills use the same world: writing goes up from the surface with aircraft 
 
 - **Home** is the dive, with one large Start button. Under the boat are the sonar and the logbook, which shows everything already passed.
 - **A find** comes up when the boat has sunk past it, and one tap closes it. There is never more than one between two pages: the deepest. The others wait in the logbook, marked as new. Someone who presses Start at once is not held up.
+- **The Workshop** opens from a small button above Start when a choice is waiting, never by itself. Each of the three parts can be looked at on the boat before one is mounted for good. The two others come back later. It can always wait, and several waiting choices come one after another. The submarine can get a name there too. The settings also lead to it.
 - **While reading**, a calm dark screen shows the time and one large "Side ferdig" (page done) button. It saves one page to the current book, stops the clock and leads back to the dive, where the boat sinks 10 m. The next page begins only with Start. Pause is smaller; the way to stop in the middle of a page is behind it.
 - Nothing asks for a form first. Date, pages, time and book can be corrected afterwards.
 - A new book is added from the dive with one question, its title, and is then the one to read.
@@ -50,7 +51,7 @@ Later skills use the same world: writing goes up from the surface with aircraft 
 ## Rules we hold to
 
 - **Rewards come from pages and days, never from speed.** Time is information.
-- **A missed day costs nothing.** Depth, finds and chosen parts stay. Seven lamps show this week. The strict day streak belongs on the numbers page.
+- **A missed day costs nothing.** Depth, finds and chosen parts stay. When pages are corrected away, the parts stay as well; the next choice then comes when the pages for it have been read. Seven lamps show this week. The strict day streak belongs on the numbers page.
 - **No bad news in the reader's view.** Times are shown plainly, without red or "slower". One switch hides them.
 - **Compare only with yourself.** No rankings, grades, levels or combined score.
 - **Everything is true.** Depths, animals, ships and facts are checked against a source.

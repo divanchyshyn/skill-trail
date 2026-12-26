@@ -35,19 +35,23 @@ export async function signIn(page: Page) {
 interface Progress {
   today: string
   readings: { id: number; bookId: number; pages: number; activeSeconds: number }[]
+  submarine: { name: string | null; parts: string[]; waiting: number; offer: string[] }
 }
 
 export const progress = (page: Page) => call<Progress>(page, 'GET', '/api/progress')
 
-/** Signs in to an app in English with one book to read and only these readings. */
+/**
+ * Signs in to an app in English with one book to read and only these readings.
+ * Parts on the submarine stay from test to test, so tests that need a choice count from there.
+ */
 export async function startWith(
   page: Page,
   title: string,
-  readings: (today: string) => Omit<SeededReading, 'bookId'>[] = () => [],
-): Promise<{ bookId: number; today: string }> {
+  readings: (today: string, mounted: number) => Omit<SeededReading, 'bookId'>[] = () => [],
+): Promise<{ bookId: number; today: string; mounted: string[] }> {
   await signIn(page)
   await call(page, 'PATCH', '/api/settings/language', { language: 'en' })
-  const { today, readings: old } = await progress(page)
+  const { today, readings: old, submarine } = await progress(page)
   for (const reading of old) await call(page, 'DELETE', `/api/readings/${reading.id}`)
   const books = await call<{ id: number; title: string; finishedOn: string | null }[]>(
     page,
@@ -56,7 +60,7 @@ export async function startWith(
   )
   let bookId = books.find((book) => book.title === title)?.id
   bookId ??= (await call<{ id: number }>(page, 'POST', '/api/books', { title })).id
-  for (const reading of readings(today)) {
+  for (const reading of readings(today, submarine.parts.length)) {
     await call(page, 'POST', '/api/readings', { bookId, ...reading })
   }
   await page.evaluate((chosen) => {
@@ -65,10 +69,18 @@ export async function startWith(
   }, { bookId, after: { activityDate: today, id: Number.MAX_SAFE_INTEGER } })
   await page.reload()
   await expect(page.getByRole('button', { name: 'Start' })).toBeVisible()
-  return { bookId, today }
+  return { bookId, today, mounted: submarine.parts }
 }
 
 export const depth = (page: Page) => page.locator('.dive-depth')
+
+/** The depth after this many pages, as the app writes it in English. */
+export const metres = (pages: number) => `${(10 * pages).toLocaleString('en')} m`
+
+/** The find that comes up after a descent, before anything else can be pressed. */
+export const find = (page: Page) => page.getByRole('dialog').filter({ hasText: 'New find' })
+
+export const closeFind = (page: Page) => find(page).getByRole('button', { name: 'Continue' }).click()
 
 /** Opens a page of the grown-up area from wherever the app is. */
 export async function openPage(page: Page, name: string) {

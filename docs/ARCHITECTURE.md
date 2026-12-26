@@ -99,13 +99,15 @@ It never contains the password hash, sessions or deleted readings. New kinds of 
 
 ## Frontend
 
-- `#/` is the dive and `#/read` the reading screen. The grown-up area has `#/history`, `#/books`, `#/progress` and `#/settings`, and `#/notebook` behind History. The logbook of finds is `#/logbook`. The reading screen is open exactly while the clock runs (`web/src/useRoute.ts`), so the phone's back button pauses.
+- `#/` is the dive, `#/read` the reading screen and `#/workshop` the Workshop. The grown-up area has `#/history`, `#/books`, `#/progress` and `#/settings`, and `#/notebook` behind History. The logbook of finds is `#/logbook`. The reading screen is open exactly while the clock runs (`web/src/useRoute.ts`), so the phone's back button pauses.
 - `web/src/readingSession.ts` holds the running clock and every finished page the server has not confirmed. Both are one value in local storage (`web/src/device.ts`), so "Side ferdig" keeps the page and stops the clock in one step, and a reload loses neither. Every page is started by hand.
 - `web/src/useRecords.ts` sends waiting pages one at a time and keeps trying. A page leaves the device only after the server has answered with its number. Sending and reading never overlap, so no page counts twice in the depth.
 - Depth is `(pages on the server + waiting pages) × 10`. Each device remembers the depth it showed last; a greater one plays as a descent.
 - Lines typed on the notebook page (`web/src/notebook.ts`) are kept on the device too, and go to the server as waiting pages.
 - Signing out removes what the device remembers about reading. The choice to hide the clock stays.
 - `web/src/dive/` draws the submarine with three.js. `web/src/components/DiveScene.tsx` downloads it after sign-in, only for the dive. It is built in short slices so the page stays responsive; until it is ready, or without WebGL, the last picture or plain water is shown.
+- The Workshop (`web/src/components/WorkshopScreen.tsx`) lies over the running dive, so there is only ever one 3D scene. It tells the dive which part to try on and what the camera should turn to. Trying on is not stored.
+- Each part is one file in `web/src/dive/parts/`. A new one also needs its id at the end of `PARTS` in `api/src/workshop.rs` and its name and sentence in `web/src/i18n.ts`. Never rename an id or change the order: both decide what has already been chosen and what is offered next.
 - `web/src/discoveries/` holds the finds: their catalogue, photos, screens and own texts. What is found follows from the depth and is never stored; only which finds this device has shown is kept, in local storage. `sources.ts` records where every depth, fact and photo comes from, and tests check that none is missing. `passers.ts` and `passerSources.ts` do the same for the animals that swim by, one for each day; `web/src/dive/passer.ts` draws them.
 - `web/src/i18n.ts` holds both languages with the same shape. Server messages are never shown directly.
 - `web/src/useOsloDate.ts` refreshes the date at midnight in Oslo and when the page returns to view.

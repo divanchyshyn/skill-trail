@@ -4,7 +4,7 @@ import { vi } from 'vitest'
 import { Workspace } from '../components/Workspace'
 import { copyFor } from '../i18n'
 import { NO_SESSION } from '../readingSession'
-import type { Book, Language, Progress } from '../types'
+import { PLAIN_SUBMARINE, type Book, type Language, type Progress } from '../types'
 
 export const noProgress: Progress = {
   today: '2026-12-21',
@@ -16,6 +16,7 @@ export const noProgress: Progress = {
     finishedBooks: 0,
   },
   readings: [],
+  submarine: PLAIN_SUBMARINE,
 }
 
 /** Opens the grown-up area with these records. Pages that render this mock './dive'. */
@@ -41,6 +42,7 @@ export function renderGrownUps({
         session: NO_SESSION,
         change: vi.fn(),
         sync: onRefresh,
+        changeSubmarine: vi.fn(async () => undefined),
       }}
       languagePending={false}
       languageError={false}

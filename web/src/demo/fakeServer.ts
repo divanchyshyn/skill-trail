@@ -1,4 +1,5 @@
-import type { Book, Language, NewReading, Progress, Reading } from '../types'
+import { copyFor } from '../i18n'
+import type { Book, Language, NewReading, Progress, Reading, Submarine } from '../types'
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -20,6 +21,19 @@ function streak(dates: string[], today: string): number {
   return count
 }
 
+/** In the same order as on the real server. */
+const PARTS = Object.keys(copyFor('en').workshop.parts)
+
+/** The parts wait in a queue. The chosen one leaves it, the two passed over go to the end. */
+function nextOffer(chosen: string[]): string[] {
+  let queue = PARTS
+  for (const part of chosen) {
+    const passedOver = queue.slice(0, 3).filter((other) => other !== part)
+    queue = [...queue.slice(3), ...passedOver]
+  }
+  return queue.slice(0, 3)
+}
+
 type StoredReading = NewReading & { id: number; requestId?: string }
 
 /**
@@ -31,6 +45,8 @@ export class FakeServer {
   language: Language = 'en'
   books: Book[] = [{ id: 1, title: 'Månebok', finishedOn: null }]
   readings: StoredReading[] = []
+  submarineName: string | null = null
+  parts: string[] = []
   today = '2026-12-21'
   /** `offline` fails before the server is reached, `lost-answer` after it has done its work. */
   trouble: 'offline' | 'lost-answer' | 'refuses-readings' | null = null
@@ -62,6 +78,18 @@ export class FakeServer {
     }
   }
 
+  private submarine(): Submarine {
+    const totalPages = this.readings.reduce((sum, item) => sum + item.pages, 0)
+    const earned = Math.min(PARTS.length, Math.floor(totalPages / 10))
+    const waiting = Math.max(0, earned - this.parts.length)
+    return {
+      name: this.submarineName,
+      parts: [...this.parts],
+      waiting,
+      offer: waiting > 0 ? nextOffer(this.parts) : [],
+    }
+  }
+
   private progress(): Progress {
     const totalPages = this.readings.reduce((sum, item) => sum + item.pages, 0)
     const totalSeconds = this.readings.reduce((sum, item) => sum + item.activeSeconds, 0)
@@ -78,6 +106,7 @@ export class FakeServer {
         finishedBooks: this.books.filter((book) => book.finishedOn).length,
       },
       readings: this.readings.map((reading) => this.view(reading)),
+      submarine: this.submarine(),
     }
   }
 
@@ -105,6 +134,17 @@ export class FakeServer {
         return json(this.books)
       case 'GET /api/progress':
         return json(this.progress())
+      case 'POST /api/submarine/parts': {
+        const part = String(body.part)
+        if (!this.parts.includes(part)) {
+          if (!this.submarine().offer.includes(part)) return failure(409, 'part_not_offered')
+          this.parts.push(part)
+        }
+        return json(this.submarine())
+      }
+      case 'PUT /api/submarine/name':
+        this.submarineName = body.name as string | null
+        return json(this.submarine())
       case 'POST /api/readings': {
         if (this.trouble === 'refuses-readings') return failure(500, 'internal_error')
         const stored = this.store(body as unknown as StoredReading)

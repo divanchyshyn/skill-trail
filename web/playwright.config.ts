@@ -29,7 +29,8 @@ export default defineConfig({
     {
       name: 'dive',
       testMatch: 'dive.spec.ts',
-      timeout: 120_000,
+      // It takes about 100 seconds on GitHub.
+      timeout: 200_000,
       use: { viewport: { width: 360, height: 640 } },
     },
   ],

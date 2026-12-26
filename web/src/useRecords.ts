@@ -10,7 +10,7 @@ import {
   unsaved,
   type ReadingSession,
 } from './readingSession'
-import type { Book, Progress } from './types'
+import type { Book, Progress, Submarine } from './types'
 
 export type ChangeSession = (step: (session: ReadingSession) => ReadingSession) => void
 
@@ -27,6 +27,8 @@ export interface Records {
   change: ChangeSession
   /** Sends what is waiting, then reads everything again. */
   sync: () => Promise<void>
+  /** Sends a change of the submarine and shows the answer at once. It rejects when that fails. */
+  changeSubmarine: (request: () => Promise<Submarine>) => Promise<void>
 }
 
 const RETRY_MS = [2_000, 5_000, 15_000, 60_000]
@@ -98,6 +100,24 @@ export function useRecords(today: string, onUnauthorized: () => void): Records {
     return lane.current
   }, [run])
 
+  // In the same lane, so an answer that is older cannot take the new part off again.
+  const changeSubmarine = useCallback(
+    (request: () => Promise<Submarine>) => {
+      const changed = lane.current.then(async () => {
+        try {
+          const submarine = await request()
+          setRecords((current) => current && { ...current, progress: { ...current.progress, submarine } })
+        } catch (error: unknown) {
+          if (isUnauthorized(error)) onUnauthorized()
+          throw error
+        }
+      })
+      lane.current = changed.catch(() => undefined)
+      return changed
+    },
+    [onUnauthorized],
+  )
+
   useEffect(() => {
     mounted.current = true
     return () => {
@@ -143,5 +163,6 @@ export function useRecords(today: string, onUnauthorized: () => void): Records {
     session,
     change,
     sync,
+    changeSubmarine,
   }
 }

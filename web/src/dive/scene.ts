@@ -6,7 +6,7 @@ import type { Descent } from './descent'
 import { FrameMeter, nextRenderScale, pixelRatio } from './frameRate'
 import { createOpenWater } from './openWater'
 import { createSnow } from './particles'
-import { FITTINGS } from './parts'
+import { FITTINGS, NAME_VIEW } from './parts'
 import type { PartId } from './parts'
 import { createPasser } from './passer'
 import type { Passer } from './passer'
@@ -46,8 +46,8 @@ export interface Dive {
   setReducedMotion(reduced: boolean): void
   /** Changes parts, paint and name. Resolves when they are in the picture; if it is asked again meanwhile, only the last look counts. */
   setLook(look: Look): Promise<void>
-  /** Turns the camera to a part, or back to the whole boat. */
-  setFocus(focus: { part: PartId | null; lift: number } | null): void
+  /** Turns the camera to a part, the name or the whole boat (null). Without a focus the view is the usual one. */
+  setFocus(focus: { on: PartId | 'name' | null; lift: number } | null): void
   /** The picture as it is now, as a small image in a data address. */
   snapshot(width: number): string
   dispose(): void
@@ -488,7 +488,7 @@ async function assemble(
       return dressing
     },
     setFocus(focus) {
-      rig.look(focus && { view: focus.part && FITTINGS[focus.part].view, lift: focus.lift })
+      rig.look(focus && { view: focus.on === 'name' ? NAME_VIEW : focus.on && FITTINGS[focus.on].view, lift: focus.lift })
     },
     snapshot(width) {
       // A drawing buffer keeps its content only until the browser shows it, so draw and copy in one go.

@@ -2,7 +2,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { renderGrownUps } from './test/renderWorkspace'
-import type { Language, Progress, Reading } from './types'
+import { PLAIN_SUBMARINE, type Language, type Progress, type Reading } from './types'
 
 vi.mock('./dive', () => import('./test/fakeDive'))
 
@@ -35,6 +35,7 @@ function progressWith(readings: Reading[], finishedBooks = 0): Progress {
       finishedBooks,
     },
     readings,
+    submarine: PLAIN_SUBMARINE,
   }
 }
 

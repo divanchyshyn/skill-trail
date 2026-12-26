@@ -1,4 +1,4 @@
-import type { BoatLook, DiveEvents, MountedDive, Passer } from '../dive'
+import type { BoatFocus, BoatLook, DiveEvents, MountedDive, Passer } from '../dive'
 
 /** Stands in for the 3D scene. It remembers where it was sent and arrives when told to. */
 export const fakeDive = {
@@ -7,7 +7,7 @@ export const fakeDive = {
   places: [] as number[],
   /** What the boat has worn, from the start. */
   looks: [] as BoatLook[],
-  focus: null as Parameters<MountedDive['setFocus']>[0],
+  focus: null as BoatFocus | null,
   active: false,
   passer: null as Passer | null,
   events: {} as DiveEvents,
@@ -47,7 +47,8 @@ export function mountDive(_host: HTMLElement, depth: number, events: DiveEvents 
     setFocus: (focus) => {
       fakeDive.focus = focus
     },
-    snapshot: () => 'data:image/webp;base64,AAAA',
+    // Names what the boat wears, so that a test can tell an old picture from a new one.
+    snapshot: () => `data:image/webp;base64,${btoa(JSON.stringify(fakeDive.looks.at(-1)?.parts ?? []))}`,
     dispose: () => undefined,
   }
 }

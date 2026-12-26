@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 
-import type { Passer } from '../dive'
 import { FindsBar } from '../discoveries/FindsBar'
 import { animalOn, loadPasser, PASSING_ANIMALS } from '../discoveries/passers'
 import { formatDuration, formatNumber, pageWord } from '../format'
+import type { BoatFocus, BoatLook, Passer } from '../dive'
 import type { Copy } from '../i18n'
 import type { Book, Language } from '../types'
 import type { WeekDay } from '../week'
@@ -17,6 +17,11 @@ interface DiveHomeProps {
   language: Language
   /** False while another screen covers this one. The boat waits where it is. */
   active: boolean
+  /** The Workshop is open: only the boat is shown, and the camera is turned to this. */
+  workshopFocus: BoatFocus | null
+  look: BoatLook
+  /** How many parts can be chosen in the Workshop. */
+  choices: number
   depth: number
   today: string
   week: WeekDay[]
@@ -44,6 +49,7 @@ interface DiveHomeProps {
   onAnswer: (finished: boolean) => void
   onChooseBook: (bookId: number) => void
   onAddBook: () => void
+  onWorkshop: () => void
   onGrownUps: () => void
 }
 
@@ -51,6 +57,9 @@ export function DiveHome({
   copy,
   language,
   active,
+  workshopFocus,
+  look,
+  choices,
   depth,
   today,
   week,
@@ -72,6 +81,7 @@ export function DiveHome({
   onAnswer,
   onChooseBook,
   onAddBook,
+  onWorkshop,
   onGrownUps,
 }: DiveHomeProps) {
   const [shownDepth, setShownDepth] = useState(() => firstDepth(depth))
@@ -162,6 +172,19 @@ export function DiveHome({
           guarded={guarded}
           onLogbook={onLogbook}
         />
+        {/* It waits for the boat to arrive, and stays until somebody wants it. */}
+        {choices > 0 && shownDepth === depth && (
+          <button
+            type="button"
+            className="workshop-button"
+            aria-disabled={guarded}
+            onClick={() => {
+              if (!guarded) onWorkshop()
+            }}
+          >
+            {copy.workshop.newPart}
+          </button>
+        )}
         {pagesToday > 0 && !hideClock && (
           <div className="recent-pages">
             <h2 id="recent-pages-title">{copy.dive.recentPages}</h2>
@@ -198,18 +221,23 @@ export function DiveHome({
     )
   }
 
+  const inWorkshop = workshopFocus !== null
+  const state = active ? '' : inWorkshop ? ' dive-home-workshop' : ' dive-home-covered'
+
   return (
-    <main className={active ? 'dive-home' : 'dive-home dive-home-covered'} inert={!active}>
+    <main className={`dive-home${state}`} inert={!active && !inWorkshop} role={inWorkshop ? 'presentation' : undefined}>
       <DiveScene
         depth={depth}
-        active={active}
+        active={active || inWorkshop}
+        look={look}
+        focus={workshopFocus}
         onDepth={setShownDepth}
         onArrive={onArrive}
-        passer={passer}
+        passer={inWorkshop ? null : passer}
         onPass={setPassing}
       />
 
-      <header className="dive-top">
+      <header className="dive-top" inert={!active}>
         <h1 id="workspace-dive-title" tabIndex={-1}>
           <span className="dive-label">{copy.dive.depth}</span>{' '}
           <span className="dive-depth">
@@ -236,7 +264,7 @@ export function DiveHome({
         {passingBy && <p className="passing-name">{passingBy.name[language]}</p>}
       </header>
 
-      <div className="dive-controls">
+      <div className="dive-controls" inert={!active}>
         {active && <WaitingNotice copy={copy} pages={stuckPages} onRetry={onRetry} />}
         {controls()}
       </div>

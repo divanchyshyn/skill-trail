@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, api } from './api'
 import { HistoryPage } from './components/HistoryPage'
 import { copyFor } from './i18n'
-import type { Progress, Reading } from './types'
+import { PLAIN_SUBMARINE, type Progress, type Reading } from './types'
 
 const progress: Progress = {
   today: '2026-12-21',
@@ -35,6 +35,7 @@ const progress: Progress = {
       secondsPerPage: 4 * 60,
     },
   ],
+  submarine: PLAIN_SUBMARINE,
 }
 
 /** Opens the reading at this place on the way down, or the newest one. */
