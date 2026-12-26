@@ -122,22 +122,16 @@ export function NotebookPage({
 
   return (
     <>
-      <header className="page-heading workspace-page-heading">
-        <h1 id="workspace-notebook-title" tabIndex={-1}>
-          {text.title}
-        </h1>
-        <p className="lede">{text.intro}</p>
-      </header>
-
       {!book ? (
-        <div className="empty-card">
+        <div className="area-page">
           <p>{copy.workspace.booksEmpty}</p>
           <button type="button" className="button button-primary" onClick={onAddBook}>
             {copy.workspace.addBook}
           </button>
         </div>
       ) : (
-        <form ref={form} className="panel notebook" onSubmit={save} noValidate>
+        <form ref={form} className="area-page notebook" onSubmit={save} noValidate>
+          <p className="form-note">{text.intro}</p>
           <div className="field">
             <label htmlFor="notebook-book">{copy.workspace.bookLabel}</label>
             <select
@@ -189,7 +183,7 @@ export function NotebookPage({
               {added === 1 ? text.addedOne : text.addedMany.replace('{count}', String(added))}
             </p>
           )}
-          <button type="submit" className="button button-primary notebook-save">
+          <button type="submit" className="button button-primary">
             {text.save}
           </button>
         </form>

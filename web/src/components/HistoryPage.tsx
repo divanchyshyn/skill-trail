@@ -1,26 +1,24 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 
 import { ApiError, api } from '../api'
-import {
-  formatDate,
-  formatDuration,
-  formatNumber,
-  pageWord,
-  readingWord,
-} from '../format'
+import { readStored } from '../device'
+import { waterColour } from '../dive/waterColour'
+import { formatDay, formatDuration, formatNumber, pageWord } from '../format'
 import type { Copy } from '../i18n'
-import {
-  HISTORY_PAGE_SIZE,
-  clampPage,
-  historyWindow,
-  pageCount,
-  sortNewestFirst,
-} from '../readingHistory'
+import { loggedDays, type LoggedReading } from '../logbook'
 import type { Book, Language, NewReading, Reading } from '../types'
+import { PICTURE_KEY } from './DiveScene'
 import { ReadingFields } from './ReadingFields'
+import { Sheet } from './Sheet'
 
-type HistoryActionError = 'readingMissing' | 'deleteReadingFailed'
-type HistoryActionNotice = 'readingUpdated' | 'readingDeleted'
+/** Darker than the dive itself, so that words are easy to read in shallow water too. */
+const LIGHT = 0.42
+/** Closer to the surface the camera's picture is grey. */
+const SHALLOWEST = 14
+
+const water = (metres: number) => waterColour(Math.max(SHALLOWEST, metres), LIGHT)
+
+type Message = 'readingUpdated' | 'readingDeleted' | 'readingMissing'
 
 interface HistoryPageProps {
   readings: Reading[]
@@ -28,217 +26,174 @@ interface HistoryPageProps {
   today: string
   copy: Copy
   language: Language
-  page: number
-  onPageChange: (page: number) => void
-  onOpenNotebook: () => void
   onRefresh: () => Promise<void>
   onUnauthorized: () => void
 }
 
+/**
+ * Every page read, as the way down: the surface above, the boat below. It opens
+ * at the boat, and scrolling up goes back in time.
+ */
 export function HistoryPage({
   readings,
   books,
   today,
   copy,
   language,
-  page,
-  onPageChange,
-  onOpenNotebook,
   onRefresh,
   onUnauthorized,
 }: HistoryPageProps) {
   const [editingId, setEditingId] = useState<number | null>(null)
-  const [deletingId, setDeletingId] = useState<number | null>(null)
-  const [actionError, setActionError] = useState<HistoryActionError | null>(null)
-  const [actionNotice, setActionNotice] = useState<HistoryActionNotice | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteFailed, setDeleteFailed] = useState(false)
+  const [message, setMessage] = useState<Message | null>(null)
 
-  const descending = sortNewestFirst(readings)
-  const pages = pageCount(descending.length, HISTORY_PAGE_SIZE)
-  const safePage = clampPage(page, descending.length, HISTORY_PAGE_SIZE)
-  const visible = historyWindow(descending, safePage)
-  const activeEditingId =
-    editingId !== null && visible.some((reading) => reading.id === editingId)
-      ? editingId
-      : null
+  const days = useMemo(() => loggedDays(readings), [readings])
+  const editing = readings.find((reading) => reading.id === editingId)
+  const picture = readStored(PICTURE_KEY)
 
-  function beginEdit(reading: Reading) {
+  function open(reading: Reading) {
     setEditingId(reading.id)
-    setActionError(null)
-    setActionNotice(null)
+    setDeleteFailed(false)
+    setMessage(null)
   }
 
-  async function handleUpdate(readingId: number, nextReading: NewReading) {
-    setActionError(null)
-    setActionNotice(null)
-    try {
-      await api.updateReading(readingId, nextReading)
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401) {
-        onUnauthorized()
-        return
-      }
-      if (error instanceof ApiError && error.status === 404) {
-        setEditingId(null)
-        setActionError('readingMissing')
-        await onRefresh()
-        return
-      }
-      throw error
-    }
+  /** The change is stored, or the reading turned out to be gone. */
+  async function done(result: Message) {
     setEditingId(null)
-    setActionNotice('readingUpdated')
+    setMessage(result)
     await onRefresh()
   }
 
-  async function handleDelete(reading: Reading) {
-    if (!window.confirm(copy.workspace.deleteReadingConfirm)) return
-    setDeletingId(reading.id)
-    setActionError(null)
-    setActionNotice(null)
+  async function save(reading: Reading, next: NewReading) {
+    try {
+      await api.updateReading(reading.id, next)
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 404)) throw error
+      return done('readingMissing')
+    }
+    return done('readingUpdated')
+  }
+
+  async function remove(reading: Reading) {
+    if (deleting || !window.confirm(copy.workspace.deleteReadingConfirm)) return
+    setDeleting(true)
+    setDeleteFailed(false)
     try {
       await api.deleteReading(reading.id)
+      await done('readingDeleted')
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) {
-        onUnauthorized()
-        return
-      }
-      if (error instanceof ApiError && error.status === 404) {
-        setActionError('readingMissing')
-        await onRefresh()
-        return
-      }
-      setActionError('deleteReadingFailed')
-      return
+      if (error instanceof ApiError && error.status === 401) onUnauthorized()
+      else if (error instanceof ApiError && error.status === 404) await done('readingMissing')
+      else setDeleteFailed(true)
     } finally {
-      setDeletingId(null)
+      setDeleting(false)
     }
-    setActionNotice('readingDeleted')
-    await onRefresh()
+  }
+
+  function row(reading: LoggedReading, sameBook: boolean) {
+    return (
+      <button
+        type="button"
+        className="reading-row"
+        aria-haspopup="dialog"
+        onClick={() => open(reading)}
+      >
+        <span className="reading-depth">{formatNumber(reading.depth, language)} m</span>{' '}
+        <span className="reading-what">
+          <span className={sameBook ? 'visually-hidden' : undefined}>{reading.bookTitle} </span>
+          <small className={reading.pages === 1 ? 'visually-hidden' : undefined}>
+            {formatNumber(reading.pages, language)} {pageWord(reading.pages, language)}
+          </small>
+        </span>{' '}
+        <span className="reading-pace">
+          {formatDuration(reading.secondsPerPage)}{' '}
+          <span className="visually-hidden">{copy.progress.perPage}</span>
+        </span>
+      </button>
+    )
   }
 
   return (
     <>
-      <header className="page-heading workspace-page-heading">
-        <h1 id="workspace-history-title" tabIndex={-1}>
-          {copy.workspace.historyTitle}
-        </h1>
-        <p className="lede">{copy.workspace.historyIntro}</p>
-      </header>
-
-      <div className="section-actions">
-        <button className="button button-primary" type="button" onClick={onOpenNotebook}>
-          {copy.notebook.open}
-        </button>
-      </div>
-
-      {actionError && (
-        <p className="form-error reading-action-message" role="alert">
-          {copy.workspace[actionError]}
-        </p>
-      )}
-      {actionNotice && (
-        <p className="form-success reading-action-message" role="status">
-          {copy.workspace[actionNotice]}
-        </p>
-      )}
-
       {readings.length === 0 ? (
-        <div className="empty-card">
-          <p>{copy.workspace.historyEmpty}</p>
-        </div>
+        <p className="empty-note">{copy.workspace.historyEmpty}</p>
       ) : (
-        <section className="panel readings-card history-list-card" aria-labelledby="history-list-title">
-          <h2 id="history-list-title">{copy.progress.readingsTitle}</h2>
-          <ol className="reading-list">
-            {visible.map((reading) => {
-              if (activeEditingId === reading.id) {
-                return (
-                  <li key={reading.id} className="reading-row reading-row-editing">
-                    <h3>{copy.workspace.editReadingTitle}</h3>
-                    <ReadingFields
-                      uid={`edit-reading-${reading.id}`}
-                      copy={copy}
-                      books={books}
-                      today={today}
-                      reading={reading}
-                      onSubmit={(nextReading) => handleUpdate(reading.id, nextReading)}
-                      onUnauthorized={onUnauthorized}
-                      onCancel={() => {
-                        setEditingId(null)
-                        setActionError(null)
-                      }}
-                    />
-                  </li>
-                )
-              }
-
-              return (
-                <li key={reading.id} className="reading-row">
-                  <div className="reading-summary">
-                    <div className="reading-details">
-                      <time className="reading-date" dateTime={reading.activityDate}>
-                        {formatDate(reading.activityDate, language)}
-                      </time>
-                      <span className="reading-book">{reading.bookTitle}</span>
-                      <span className="reading-meta">
-                        {formatNumber(reading.pages, language)}{' '}
-                        {pageWord(reading.pages, language)} ·{' '}
-                        {formatDuration(reading.activeSeconds)} ·{' '}
-                        {formatDuration(reading.secondsPerPage)} {copy.progress.perPage}
-                      </span>
-                    </div>
-                    <div className="reading-actions">
-                      <button
-                        className="button button-secondary button-small"
-                        type="button"
-                        onClick={() => beginEdit(reading)}
-                        disabled={deletingId !== null || activeEditingId !== null}
-                      >
-                        {copy.workspace.editReading}
-                      </button>
-                      <button
-                        className="button button-secondary button-small"
-                        type="button"
-                        onClick={() => void handleDelete(reading)}
-                        disabled={deletingId !== null || activeEditingId !== null}
-                      >
-                        {deletingId === reading.id
-                          ? copy.workspace.deleting
-                          : copy.workspace.deleteReading}
-                      </button>
-                    </div>
-                  </div>
-                </li>
-              )
-            })}
-          </ol>
-
-          <div className="pager" aria-label={copy.workspace.historyTitle}>
-            <button
-              className="button button-secondary button-small"
-              type="button"
-              onClick={() => onPageChange(safePage - 1)}
-              disabled={safePage === 0}
-            >
-              {copy.workspace.newer}
-            </button>
-            <span className="pager-status">
-              {copy.workspace.page} {safePage + 1} {copy.workspace.of} {pages}
-            </span>
-            <button
-              className="button button-secondary button-small"
-              type="button"
-              onClick={() => onPageChange(safePage + 1)}
-              disabled={safePage >= pages - 1}
-            >
-              {copy.workspace.older}
-            </button>
-          </div>
-          <p className="pager-range">
-            {formatNumber(readings.length, language)}{' '}
-            {readingWord(readings.length, language)}
+        <div className="way-down">
+          <p className="way-down-surface" style={{ background: water(0) }}>
+            0 m
           </p>
-        </section>
+          <ol>
+            {days.map((day) => (
+              <li
+                key={day.date}
+                className="way-down-day"
+                style={{ background: `linear-gradient(${water(day.from)}, ${water(day.to)})` }}
+              >
+                <h2>
+                  <time dateTime={day.date}>{formatDay(day.date, today, language)}</time>
+                </h2>
+                <ol>
+                  {day.readings.map((reading, index) => (
+                    <li key={reading.id}>
+                      {row(reading, reading.bookId === day.readings[index - 1]?.bookId)}
+                    </li>
+                  ))}
+                </ol>
+              </li>
+            ))}
+          </ol>
+          <div
+            className="way-down-boat"
+            style={{ background: water(days[days.length - 1].to) }}
+          >
+            {typeof picture === 'string' && picture.startsWith('data:image/') && (
+              <img src={picture} alt="" />
+            )}
+            <p>{copy.workspace.historyHint}</p>
+          </div>
+        </div>
+      )}
+
+      {message && (
+        <p
+          className="page-message"
+          role={message === 'readingMissing' ? 'alert' : 'status'}
+        >
+          {copy.workspace[message]}
+        </p>
+      )}
+
+      {editing && (
+        <Sheet
+          key={editing.id}
+          title={copy.workspace.editReadingTitle}
+          onClose={() => setEditingId(null)}
+        >
+          <ReadingFields
+            uid="edit-reading"
+            copy={copy}
+            books={books}
+            today={today}
+            reading={editing}
+            onSubmit={(next) => save(editing, next)}
+            onUnauthorized={onUnauthorized}
+            onCancel={() => setEditingId(null)}
+          />
+          {deleteFailed && (
+            <p className="form-error" role="alert">
+              {copy.workspace.deleteReadingFailed}
+            </p>
+          )}
+          <button
+            type="button"
+            className="quiet-button"
+            onClick={() => void remove(editing)}
+            disabled={deleting}
+          >
+            {deleting ? copy.workspace.deleting : copy.workspace.deleteReading}
+          </button>
+        </Sheet>
       )}
     </>
   )

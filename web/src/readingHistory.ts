@@ -1,7 +1,6 @@
 import type { Reading } from './types'
 
 export const CHART_PAGE_SIZE = 12
-export const HISTORY_PAGE_SIZE = 20
 
 export type ChartRange = 'all' | '30d' | '3m' | '1y'
 
@@ -17,13 +16,6 @@ export function sortOldestFirst(readings: Reading[]): Reading[] {
   return [...readings].sort(
     (left, right) =>
       left.activityDate.localeCompare(right.activityDate) || left.id - right.id,
-  )
-}
-
-export function sortNewestFirst(readings: Reading[]): Reading[] {
-  return [...readings].sort(
-    (left, right) =>
-      right.activityDate.localeCompare(left.activityDate) || right.id - left.id,
   )
 }
 
@@ -66,11 +58,4 @@ export function chartWindow(readingsOldestFirst: Reading[], page: number): Readi
   const end = count - safePage * CHART_PAGE_SIZE
   const start = Math.max(0, end - CHART_PAGE_SIZE)
   return readingsOldestFirst.slice(start, end)
-}
-
-/** Page 0 contains the newest readings and rows stay newest-first. */
-export function historyWindow(readingsNewestFirst: Reading[], page: number): Reading[] {
-  const safePage = clampPage(page, readingsNewestFirst.length, HISTORY_PAGE_SIZE)
-  const start = safePage * HISTORY_PAGE_SIZE
-  return readingsNewestFirst.slice(start, start + HISTORY_PAGE_SIZE)
 }

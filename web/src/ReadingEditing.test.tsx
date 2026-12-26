@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError, api } from './api'
@@ -37,6 +37,13 @@ const progress: Progress = {
   ],
 }
 
+/** Opens the reading at this place on the way down, or the newest one. */
+function openReading(index = -1) {
+  const row = screen.getAllByRole('button', { name: /per page$/ }).at(index)
+  if (!row) throw new Error('No such reading')
+  fireEvent.click(row)
+}
+
 function renderHistory(readings: Reading[] = progress.readings) {
   const onRefresh = vi.fn(async () => undefined)
   const props = {
@@ -45,9 +52,6 @@ function renderHistory(readings: Reading[] = progress.readings) {
     today: '2026-12-21',
     copy: copyFor('en'),
     language: 'en' as const,
-    page: 0,
-    onPageChange: vi.fn(),
-    onOpenNotebook: vi.fn(),
     onRefresh,
     onUnauthorized: vi.fn(),
   }
@@ -64,15 +68,32 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+describe('the way down', () => {
+  it('shows each reading at the depth it reached, the newest last', () => {
+    renderHistory()
+    expect(screen.getAllByRole('button').map((row) => row.textContent)).toEqual([
+      '10 m Månebok 1 page 10:00 per page',
+      '30 m Månebok 2 pages 4:00 per page',
+    ])
+    expect(screen.getAllByRole('heading', { level: 2 }).map((day) => day.textContent)).toEqual([
+      'Sunday, December 20',
+      'Monday, December 21',
+    ])
+  })
+
+  it('names the year of a day in another year', () => {
+    renderHistory([{ ...progress.readings[0], activityDate: '2025-12-20' }])
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Saturday, December 20, 2025')
+  })
+})
+
 describe('editing recorded readings', () => {
   it('prefills an edit and saves exactly the changed fields', async () => {
     const updateReading = vi
       .spyOn(api, 'updateReading')
       .mockResolvedValue(progress.readings[1])
     const { onRefresh } = renderHistory()
-    const latest = screen.getAllByRole('listitem')[0]
-
-    fireEvent.click(within(latest).getByRole('button', { name: 'Edit' }))
+    openReading()
 
     expect(screen.getByRole('heading', { name: 'Edit reading' })).toBeInTheDocument()
     expect(screen.getByLabelText('Book')).toHaveValue('1')
@@ -102,7 +123,7 @@ describe('editing recorded readings', () => {
       new ApiError(404, 'reading_not_found', 'That reading was not found.'),
     )
     const { onRefresh } = renderHistory()
-    fireEvent.click(within(screen.getAllByRole('listitem')[0]).getByRole('button', { name: 'Edit' }))
+    openReading()
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
     expect(
@@ -116,9 +137,9 @@ describe('editing recorded readings', () => {
     const deleteReading = vi.spyOn(api, 'deleteReading')
     renderHistory()
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
-    const latest = screen.getAllByRole('listitem')[0]
 
-    fireEvent.click(within(latest).getByRole('button', { name: 'Delete' }))
+    openReading()
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
 
     expect(confirm).toHaveBeenCalledWith(
       'Delete this reading? It will disappear from progress and totals. A database administrator can restore it.',
@@ -130,15 +151,16 @@ describe('editing recorded readings', () => {
     const deleteReading = vi.spyOn(api, 'deleteReading').mockResolvedValue(undefined)
     const { onRefresh } = renderHistory()
     vi.spyOn(window, 'confirm').mockReturnValue(true)
-    const latest = screen.getAllByRole('listitem')[0]
 
-    fireEvent.click(within(latest).getByRole('button', { name: 'Delete' }))
+    openReading()
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(deleteReading).toHaveBeenCalledWith(2))
     expect(onRefresh).toHaveBeenCalledTimes(1)
     expect(await screen.findByText('Reading deleted.')).toBeInTheDocument()
 
     deleteReading.mockRejectedValueOnce(new Error('offline'))
-    fireEvent.click(within(screen.getAllByRole('listitem')[0]).getByRole('button', { name: 'Delete' }))
+    openReading()
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     expect(await screen.findByText('Could not delete the reading. Try again.')).toHaveAttribute(
       'role',
       'alert',
@@ -150,6 +172,7 @@ describe('editing recorded readings', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     const { rerender } = renderHistory([progress.readings[1]])
 
+    openReading()
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     expect(await screen.findByText('Reading deleted.')).toHaveAttribute('role', 'status')
     rerender([])
@@ -164,6 +187,7 @@ describe('editing recorded readings', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     const { rerender } = renderHistory([progress.readings[1]])
 
+    openReading()
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     expect(
       await screen.findByText('That reading is no longer available. The list has been refreshed.'),
@@ -177,14 +201,14 @@ describe('editing recorded readings', () => {
 
   it('does not leave the remaining rows locked when the edited reading disappears', () => {
     const { rerender } = renderHistory()
-    fireEvent.click(within(screen.getAllByRole('listitem')[0]).getByRole('button', { name: 'Edit' }))
+    openReading()
     expect(screen.getByRole('heading', { name: 'Edit reading' })).toBeInTheDocument()
 
     rerender([progress.readings[0]])
 
     expect(screen.queryByRole('heading', { name: 'Edit reading' })).not.toBeInTheDocument()
-    const remainingEdit = screen.getByRole('button', { name: 'Edit' })
-    expect(remainingEdit).toBeEnabled()
+    openReading()
+    expect(screen.getByLabelText('Minutes')).toHaveValue(10)
     expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled()
   })
 })

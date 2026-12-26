@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { readStored, writeStored } from '../device'
 import type { MountedDive } from '../dive'
-import { waterAt } from '../dive/water'
+import { waterColour } from '../dive/waterColour'
 
 /** The depth the reader last saw on this device. Pages logged since then play as a descent. */
 export const SEEN_DEPTH_KEY = 'seen-depth'
@@ -22,11 +22,7 @@ export function firstDepth(depth: number): number {
 
 /** Plain water in the colours of this depth, for when there is no picture. */
 function waterColours(depth: number): string {
-  const colour = (metres: number) =>
-    `rgb(${waterAt(metres)
-      .ambient.map((light) => Math.round(255 * Math.min(1, light) ** (1 / 2.2)))
-      .join(' ')})`
-  return `linear-gradient(${colour(Math.max(0, depth - 12))}, ${colour(depth + 25)})`
+  return `linear-gradient(${waterColour(Math.max(0, depth - 12))}, ${waterColour(depth + 25)})`
 }
 
 interface DiveSceneProps {

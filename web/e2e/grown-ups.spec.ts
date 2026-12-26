@@ -34,7 +34,7 @@ async function addManualReading(
   values: { book: string; date: string; pages: number; minutes: number; seconds: number },
 ) {
   await openPage(page, 'History')
-  await page.getByRole('button', { name: 'Add from the notebook' }).click()
+  await page.getByRole('button', { name: 'From the notebook' }).click()
   await page.getByLabel('Book', { exact: true }).selectOption({ label: values.book })
   await page.getByLabel('Date, line 1').fill(values.date)
   await page.getByLabel('Pages, line 1').fill(String(values.pages))
@@ -62,17 +62,17 @@ test('signed-out access is only a private gate', async ({ page }) => {
   await expect(page.getByRole('navigation')).toHaveCount(0)
 })
 
-test('the grown-up area is one small button away and has its own colours', async ({ page }) => {
+test('the grown-up area is one small button away, with the same dark look', async ({ page }) => {
   await startWith(page, 'Månebok')
-  const bar = page.locator('meta[name="theme-color"]')
-  await expect(bar).toHaveAttribute('content', '#050b10')
   await openPage(page, 'History')
   await expect(page.getByRole('navigation', { name: 'Sections' }).getByRole('link')).toHaveCount(4)
-  await expect(page.locator('.empty-card')).toBeVisible()
-  await expect(bar).toHaveAttribute('content', '#f3f7fc')
+  await expect(page.getByText('No readings yet.')).toBeVisible()
+  const background = () =>
+    page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
+  expect(await background()).toBe('rgb(5, 11, 16)')
   await page.getByRole('button', { name: /To the dive/ }).click()
   await expect(page.getByRole('heading', { level: 1, name: /Depth/ })).toBeFocused()
-  await expect(bar).toHaveAttribute('content', '#050b10')
+  expect(await background()).toBe('rgb(5, 11, 16)')
 })
 
 test('the user language choice changes the whole workspace and persists', async ({ page }) => {
@@ -130,14 +130,17 @@ test('manual readings persist and the summary uses aggregate arithmetic', async 
   await expect(page.locator('.reading-row').filter({ hasText: '4:00 per page' })).toHaveCount(1)
 
   await page.reload()
-  await expect(page.getByRole('heading', { level: 1, name: 'Reading history' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'History' })).toBeVisible()
   await openPage(page, 'Progress')
   await expect(stat(page, 'Time spent reading')).toHaveText('18:00')
   await openPage(page, 'History')
   const firstReading = page.locator('.reading-row').filter({ hasText: '10:00 per page' })
   await expect(firstReading).toContainText('Månebok')
   await expect(firstReading).toContainText('1 page')
-  await expect(firstReading.locator('time')).toHaveAttribute('datetime', today)
+  await expect(page.locator('.way-down-day').filter({ has: firstReading }).locator('time')).toHaveAttribute(
+    'datetime',
+    today,
+  )
 })
 
 test('a streak counts each day once and historical entries can extend it', async ({ page }) => {
@@ -189,7 +192,7 @@ test('the complete path works at phone, tablet and desktop widths', async ({ pag
     await expectNoHorizontalOverflow(page)
     await expectTouchTargets(page)
     await openPage(page, 'Progress')
-    await expect(page.getByRole('heading', { level: 1, name: 'Reading progress' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Progress' })).toBeVisible()
     await expectNoHorizontalOverflow(page)
     await expectTouchTargets(page)
     const chartLabelHeights = await page
@@ -234,11 +237,13 @@ test('the user can correct a book and reading, then delete the reading', async (
   })
   const reading = page.locator('.reading-row').filter({ hasText: correctedTitle })
   await expect(reading).toHaveCount(1)
-  await reading.getByRole('button', { name: 'Edit' }).click()
+  await reading.click()
 
-  const editRow = page.locator('.reading-row-editing')
+  const editRow = page.getByRole('dialog')
   await expect(editRow.getByRole('heading', { name: 'Edit reading' })).toBeVisible()
   await expect(editRow.getByLabel('Whole pages')).toHaveValue('1')
+  await expectNoHorizontalOverflow(page)
+  await expectTouchTargets(page)
   await editRow.getByLabel('Whole pages').fill('3')
   await editRow.getByLabel('Minutes').fill('9')
   await editRow.getByRole('button', { name: 'Save changes' }).click()
@@ -252,7 +257,8 @@ test('the user can correct a book and reading, then delete the reading', async (
     expect(dialog.message()).toContain('Delete this reading?')
     await dialog.accept()
   })
-  await reading.getByRole('button', { name: 'Delete' }).click()
+  await reading.click()
+  await editRow.getByRole('button', { name: 'Delete' }).click()
   await expect(page.getByText('Reading deleted.', { exact: true })).toBeVisible()
   await expect(page.locator('.reading-row').filter({ hasText: correctedTitle })).toHaveCount(0)
   await page.reload()
@@ -311,7 +317,7 @@ test('the chart and History stay navigable with many readings', async ({ page })
 
   await page.reload()
   await openPage(page, 'Progress')
-  const progressHeading = page.getByRole('heading', { level: 1, name: 'Reading progress' })
+  const progressHeading = page.getByRole('heading', { level: 1, name: 'Progress' })
   await expect(progressHeading).toBeVisible()
   await page.locator('.skip-link').focus()
   await page.keyboard.press('Enter')
@@ -334,7 +340,7 @@ test('the chart and History stay navigable with many readings', async ({ page })
   await expect(page.locator('.reading-row')).toHaveCount(0)
 
   await openPage(page, 'History')
-  const historyHeading = page.getByRole('heading', { level: 1, name: 'Reading history' })
+  const historyHeading = page.getByRole('heading', { level: 1, name: 'History' })
   await expect(historyHeading).toBeVisible()
   await page.goBack()
   await expect(progressHeading).toBeVisible()
@@ -344,13 +350,15 @@ test('the chart and History stay navigable with many readings', async ({ page })
   await expect(historyHeading).toBeVisible()
   await expect(historyHeading).toBeFocused()
   await expect(page.locator('.chart-point')).toHaveCount(0)
-  await expect(page.locator('.reading-row')).toHaveCount(20)
-  await expect(page.locator('.pager-status')).toContainText('Page 1 of')
+  // The whole way down in one page, opened at the newest reading.
+  expect(await page.locator('.reading-row').count()).toBeGreaterThan(26)
+  await expect(page.locator('.reading-row').last()).toBeInViewport()
+  await expect(page.locator('.reading-row').first()).not.toBeInViewport()
+  await expect(historyHeading).toBeInViewport()
   await expectNoHorizontalOverflow(page)
   await expectTouchTargets(page)
-  await page.getByRole('button', { name: 'Older', exact: true }).click()
-  await expect(page.locator('.pager-status')).not.toContainText('Page 1 of')
-  expect(await page.locator('.reading-row').count()).toBeLessThanOrEqual(20)
+  await page.reload()
+  await expect(page.locator('.reading-row').last()).toBeInViewport()
 })
 
 test('a book can be marked finished, corrected and cleared without a reading', async ({
@@ -378,7 +386,7 @@ test('a book can be marked finished, corrected and cleared without a reading', a
   await openPage(page, 'Progress')
   await expect(stat(page, 'Books finished')).toHaveText('1')
   await page.reload()
-  await expect(page.getByRole('heading', { level: 1, name: 'Reading progress' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Progress' })).toBeVisible()
   await expect(stat(page, 'Books finished')).toHaveText('1')
 
   await openPage(page, 'Books')
@@ -405,7 +413,7 @@ test('pages from a paper notebook are typed many lines in one go', async ({ page
   await page.setViewportSize({ width: 360, height: 740 })
   const { today } = await startWith(page, 'Månebok')
   await openPage(page, 'History')
-  await page.getByRole('button', { name: 'Add from the notebook' }).click()
+  await page.getByRole('button', { name: 'From the notebook' }).click()
   await expectNoHorizontalOverflow(page)
   await expectTouchTargets(page)
 
@@ -431,7 +439,7 @@ test('pages from a paper notebook are typed many lines in one go', async ({ page
 
   await openPage(page, 'History')
   await expect(page.locator('.reading-row')).toHaveCount(3)
-  await expect(page.locator(`time[datetime="${shiftDate(today, -3)}"]`)).toHaveCount(3)
+  await expect(page.locator(`time[datetime="${shiftDate(today, -3)}"]`)).toHaveCount(1)
   await page.getByRole('button', { name: /To the dive/ }).click()
   await expect(page.getByRole('heading', { level: 1, name: /Depth/ })).toContainText('30')
 })

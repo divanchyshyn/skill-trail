@@ -85,26 +85,25 @@ export function Workspace({
     return () => window.clearTimeout(timer)
   }, [clock, pause])
 
+  // Each page chooses where it opens, also after a reload.
+  useEffect(() => {
+    window.history.scrollRestoration = 'manual'
+  }, [])
+
   const readerView = !isGrownUpPage(page)
   useEffect(() => {
+    // The reader's screens fill the window exactly and never scroll as a whole.
     document.documentElement.dataset.view = readerView ? 'reader' : 'grown-up'
-    // The colour of the phone's own bar around the page.
-    const bar = document.querySelector('meta[name="theme-color"]')
-    const dark = bar?.getAttribute('content') ?? ''
-    if (!readerView) bar?.setAttribute('content', '#f3f7fc')
     return () => {
       delete document.documentElement.dataset.view
-      bar?.setAttribute('content', dark)
     }
   }, [readerView])
 
   useEffect(() => {
-    if (firstPage.current) {
-      firstPage.current = false
-      return
-    }
-    document.getElementById(`workspace-${page}-title`)?.focus()
-    window.scrollTo(0, 0)
+    if (firstPage.current) firstPage.current = false
+    else document.getElementById(`workspace-${page}-title`)?.focus()
+    // History opens at its end, where the boat is.
+    window.scrollTo(0, page === 'history' ? document.documentElement.scrollHeight : 0)
   }, [page])
 
   const book = currentBook(books, readings, choice)

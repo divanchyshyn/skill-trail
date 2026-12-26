@@ -1,40 +1,5 @@
 /* The reader's view: the dive, the reading screen, and what comes before them. */
 
-:root:not([data-view='grown-up']) {
-  color-scheme: dark;
-  --night: #050b10;
-  --raised: #0f1c25;
-  --edge: rgb(214 232 242 / 18%);
-  --light: #e9f1f5;
-  --light-soft: #a9bcc8;
-  --lamp: #ffd68a;
-  /* The names the shared parts use, such as the sign-in page. */
-  --canvas: var(--night);
-  --surface: #0b151c;
-  --surface-muted: #14242e;
-  --ink: var(--light);
-  --ink-soft: var(--light-soft);
-  --line: #22343f;
-  --control-line: #5f7785;
-  --accent: #eef5f7;
-  --accent-strong: #ffffff;
-  --accent-soft: #16303d;
-  --selection: #2b5063;
-  --focus: var(--lamp);
-  --error: #ffb4a5;
-  --error-bg: #3a1a15;
-  --serif: inherit;
-  background: var(--night);
-}
-
-:root:not([data-view='grown-up']) body {
-  background: var(--night);
-}
-
-:root:not([data-view='grown-up']) :is(.gate-card, .language-switch) {
-  background: var(--surface);
-}
-
 :root[data-view='reader'],
 :root[data-view='reader'] body {
   overflow: hidden;
@@ -48,17 +13,6 @@
 .start-screen {
   position: fixed;
   inset: 0;
-  color: var(--light);
-  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.dive-home h1,
-.dive-home h2,
-.reading-screen h1,
-.reading-screen h2 {
-  color: inherit;
-  font-family: inherit;
 }
 
 .start-screen {
@@ -88,8 +42,8 @@
 
 .main-button {
   min-height: 4.75rem;
-  color: #0a151c;
-  background: #eef5f7;
+  color: var(--on-button);
+  background: var(--button);
   box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 35%);
   font-size: 1.7rem;
 }
@@ -116,10 +70,6 @@
 
 :is(.main-button, .second-button, .page-done-button):active:not([aria-disabled='true']) {
   transform: scale(0.985);
-}
-
-:is(.dive-home, .reading-screen, .new-book-screen, .start-screen) :focus-visible {
-  outline-color: var(--lamp);
 }
 
 /* The dive */
@@ -410,8 +360,6 @@
 
 .new-book-screen h1 {
   margin: 0;
-  color: inherit;
-  font-family: inherit;
   font-size: 1.7rem;
   font-weight: 650;
   line-height: 1.2;
@@ -433,6 +381,42 @@
   color: var(--light);
   font-size: 1.05rem;
   line-height: 1.4;
+}
+
+/* Signing in */
+
+.gate {
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: max(1.1rem, env(safe-area-inset-top)) 1.1rem max(1.1rem, env(safe-area-inset-bottom));
+}
+
+.gate form {
+  display: flex;
+  width: 100%;
+  max-width: 24rem;
+  flex-direction: column;
+  gap: 0.9rem;
+  margin: min(8dvh, 5rem) auto auto;
+}
+
+.gate img {
+  align-self: center;
+  border-radius: 1.4rem;
+}
+
+.gate h1 {
+  margin-bottom: 0.6rem;
+  font-size: 1.8rem;
+  text-align: center;
+}
+
+.gate label {
+  margin-bottom: -0.45rem;
+  color: var(--light-soft);
+  font-weight: 600;
 }
 
 /* Reading */

@@ -92,7 +92,7 @@ describe('Skill Trail application', () => {
     expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('link', { name: 'Skip to content' }))
-    expect(screen.getByRole('heading', { name: 'Settings' }).closest('main')).toHaveFocus()
+    expect(screen.getByRole('main')).toHaveFocus()
     expect(window.location.hash).toBe('#/settings')
 
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))

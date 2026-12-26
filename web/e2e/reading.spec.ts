@@ -47,8 +47,8 @@ test('a page from Start to the new depth, with a reload in the middle', async ({
   // A page can be corrected afterwards, and the dive follows.
   await openPage(page, 'History')
   await expect(page.locator('.reading-row')).toHaveCount(2)
-  await page.locator('.reading-row').filter({ hasText: /3:3\d per page/ }).getByRole('button', { name: 'Edit' }).click()
-  const editor = page.locator('.reading-row-editing')
+  await page.locator('.reading-row').filter({ hasText: /3:3\d per page/ }).click()
+  const editor = page.getByRole('dialog')
   await editor.getByLabel('Whole pages').fill('3')
   await editor.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByText('Reading updated.', { exact: true })).toBeVisible()

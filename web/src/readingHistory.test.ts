@@ -2,13 +2,10 @@ import { describe, expect, it } from 'vitest'
 
 import {
   CHART_PAGE_SIZE,
-  HISTORY_PAGE_SIZE,
   chartWindow,
   clampPage,
-  historyWindow,
   rangeStart,
   readingsInRange,
-  sortNewestFirst,
   sortOldestFirst,
 } from './readingHistory'
 import type { Reading } from './types'
@@ -63,18 +60,13 @@ describe('workspace page windows', () => {
     expect(chartWindow(readings, 2).map(({ id }) => id)).toEqual([1])
   })
 
-  it('pages History newest-first and clamps an emptied page', () => {
-    const readings = sortNewestFirst(sequence(25))
-    expect(historyWindow(readings, 0)).toHaveLength(HISTORY_PAGE_SIZE)
-    expect(historyWindow(readings, 0)[0].id).toBe(25)
-    expect(historyWindow(readings, 1).map(({ id }) => id)).toEqual([5, 4, 3, 2, 1])
-    expect(clampPage(9, 25, HISTORY_PAGE_SIZE)).toBe(1)
-    expect(clampPage(-2, 25, HISTORY_PAGE_SIZE)).toBe(0)
+  it('clamps a page that no longer exists', () => {
+    expect(clampPage(9, 25, CHART_PAGE_SIZE)).toBe(2)
+    expect(clampPage(-2, 25, CHART_PAGE_SIZE)).toBe(0)
   })
 
-  it('orders same-day readings by id in both directions', () => {
+  it('orders same-day readings by id', () => {
     const readings = [reading(1, '2026-01-01'), reading(3, '2026-01-01'), reading(2, '2026-01-01')]
     expect(sortOldestFirst(readings).map(({ id }) => id)).toEqual([1, 2, 3])
-    expect(sortNewestFirst(readings).map(({ id }) => id)).toEqual([3, 2, 1])
   })
 })

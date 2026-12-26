@@ -207,43 +207,27 @@ export function BooksPage({
   }
 
   return (
-    <>
-      <header className="page-heading workspace-page-heading">
-        <h1 id="workspace-books-title" tabIndex={-1}>
-          {copy.workspace.booksTitle}
-        </h1>
-        <p className="lede">{copy.workspace.booksIntro}</p>
-      </header>
-
-      <section className="panel books-panel" aria-labelledby="books-title">
-        <div className="section-heading">
-          <h2 id="books-title">{copy.workspace.bookListLabel}</h2>
+    <div className="area-page">
+      <form className="book-form" onSubmit={handleAddBook} noValidate>
+        <div className="field">
+          <label htmlFor="book-title">{copy.workspace.bookTitleLabel}</label>
+          <input
+            id="book-title"
+            type="text"
+            autoComplete="off"
+            maxLength={200}
+            value={title}
+            onChange={(event) => {
+              setTitle(event.target.value)
+              setBookError(null)
+              setBookNotice(null)
+            }}
+          />
         </div>
-        <form className="book-form" onSubmit={handleAddBook} noValidate>
-          <div className="field book-title-field">
-            <label htmlFor="book-title">{copy.workspace.bookTitleLabel}</label>
-            <input
-              id="book-title"
-              type="text"
-              autoComplete="off"
-              maxLength={200}
-              placeholder={copy.workspace.bookTitlePlaceholder}
-              value={title}
-              onChange={(event) => {
-                setTitle(event.target.value)
-                setBookError(null)
-                setBookNotice(null)
-              }}
-            />
-          </div>
-          <button
-            className="button button-primary"
-            type="submit"
-            disabled={savingBook}
-          >
-            {savingBook ? copy.workspace.saving : copy.workspace.addBook}
-          </button>
-        </form>
+        <button className="button button-primary" type="submit" disabled={savingBook}>
+          {savingBook ? copy.workspace.saving : copy.workspace.addBook}
+        </button>
+      </form>
         {bookError && (
           <p className="form-error" role="alert">
             {copy.workspace[bookError]}
@@ -255,7 +239,7 @@ export function BooksPage({
           </p>
         )}
         {books.length > 0 && (
-          <div className="book-list-region">
+          <div>
             <ul className="book-list" aria-label={copy.workspace.bookListLabel}>
               {books.map((book) =>
                 editingBookId === book.id ? (
@@ -309,17 +293,7 @@ export function BooksPage({
                   </li>
                 ) : (
                   <li key={book.id} className="book-row">
-                    <div className="book-row-main">
-                      <span className="book-name">{book.title}</span>
-                      <button
-                        className="button button-secondary button-small"
-                        type="button"
-                        onClick={() => beginBookEdit(book)}
-                        disabled={mutationInProgress}
-                      >
-                        {copy.workspace.editBookTitle}
-                      </button>
-                    </div>
+                    <span className="book-name">{book.title}</span>
                     {finishingBookId === book.id ? (
                       <form
                         className="book-finish-form"
@@ -366,46 +340,49 @@ export function BooksPage({
                           </button>
                         </div>
                       </form>
-                    ) : book.finishedOn ? (
-                      <div className="book-finish-status">
-                        <span className="book-finished">
-                          {copy.workspace.finishedLabel}{' '}
-                          <time dateTime={book.finishedOn}>
-                            {formatDate(book.finishedOn, language)}
-                          </time>
-                        </span>
-                        <div className="book-finish-actions">
+                    ) : (
+                      <>
+                        {book.finishedOn && (
+                          <span className="book-finished">
+                            {copy.workspace.finishedLabel}{' '}
+                            <time dateTime={book.finishedOn}>
+                              {formatDate(book.finishedOn, language)}
+                            </time>
+                          </span>
+                        )}
+                        <div className="form-actions">
                           <button
                             className="button button-secondary button-small"
                             type="button"
                             onClick={() => beginBookFinish(book)}
                             disabled={mutationInProgress}
                           >
-                            {copy.workspace.changeFinishDate}
+                            {book.finishedOn
+                              ? copy.workspace.changeFinishDate
+                              : copy.workspace.markAsFinished}
                           </button>
+                          {book.finishedOn && (
+                            <button
+                              className="button button-secondary button-small"
+                              type="button"
+                              onClick={() => void handleClearBookFinish(book)}
+                              disabled={mutationInProgress}
+                            >
+                              {clearingFinishId === book.id
+                                ? copy.workspace.saving
+                                : copy.workspace.markAsUnfinished}
+                            </button>
+                          )}
                           <button
                             className="button button-secondary button-small"
                             type="button"
-                            onClick={() => void handleClearBookFinish(book)}
+                            onClick={() => beginBookEdit(book)}
                             disabled={mutationInProgress}
                           >
-                            {clearingFinishId === book.id
-                              ? copy.workspace.saving
-                              : copy.workspace.markAsUnfinished}
+                            {copy.workspace.editBookTitle}
                           </button>
                         </div>
-                      </div>
-                    ) : (
-                      <div className="book-finish">
-                        <button
-                          className="button button-secondary button-small"
-                          type="button"
-                          onClick={() => beginBookFinish(book)}
-                          disabled={mutationInProgress}
-                        >
-                          {copy.workspace.markAsFinished}
-                        </button>
-                      </div>
+                      </>
                     )}
                   </li>
                 ),
@@ -423,7 +400,6 @@ export function BooksPage({
             )}
           </div>
         )}
-      </section>
-    </>
+    </div>
   )
 }

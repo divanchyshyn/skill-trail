@@ -73,7 +73,7 @@ export const depth = (page: Page) => page.locator('.dive-depth')
 /** Opens a page of the grown-up area from wherever the app is. */
 export async function openPage(page: Page, name: string) {
   const grownUps = page.getByRole('button', { name: /^(For grown-ups|For voksne)$/ })
-  const menu = page.locator('nav.workspace-nav')
+  const menu = page.locator('nav.area-menu')
   await expect(grownUps.or(menu)).toBeVisible()
   if (await grownUps.isVisible()) await grownUps.click()
   await menu.getByRole('link', { name, exact: true }).click()
@@ -97,7 +97,7 @@ export async function expectNoHorizontalOverflow(page: Page) {
 export async function expectTouchTargets(page: Page) {
   const tooSmall = await page
     .locator(
-      'button:visible, input:not([type="radio"]):not([type="checkbox"]):visible, select:visible, .workspace-nav-link:visible, .range-option:visible, .chart-data summary:visible',
+      'button:visible, input:not([type="radio"]):not([type="checkbox"]):visible, select:visible, .area-menu a:visible, .range-option:visible, .chart-data summary:visible',
     )
     .evaluateAll((elements) =>
       elements
