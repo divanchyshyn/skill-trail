@@ -15,7 +15,7 @@ Every page read takes a research submarine **10 m deeper** through the real ocea
 | How often | What happens |
 | --- | --- |
 | Every page | The submarine descends 10 m; light, water and life change |
-| Every 3-4 pages | A **discovery**: a real photo, its name and one short true fact |
+| Every 3-4 pages | A **discovery**: a real photo, its name and a few short true sentences |
 | Every 10 pages | The **Workshop**: choose one of three parts to mount on the submarine |
 | Every finished book | A **research station** with the book's cover stays at that depth |
 | Special depths | Wrecks and record dives, told as engineering |

@@ -25,11 +25,17 @@ describe('the catalogue', () => {
     expect(gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length).toBeLessThanOrEqual(40)
   })
 
-  it.each(FINDS)('$id says one short sentence in both languages', ({ name, fact }) => {
+  it.each(FINDS)('$id says a few short sentences in both languages', ({ name, fact }) => {
+    const count = (text: string) => text.split(/\s+/).length
     for (const language of ['nb', 'en'] as const) {
       expect(name[language].trim()).not.toBe('')
-      expect(fact[language].split(/\s+/).length).toBeLessThanOrEqual(12)
       expect(fact[language]).toMatch(/[.”»]$/)
+      const sentences = fact[language].split(/(?<=\.[”»]?)\s+/)
+      expect([3, 4]).toContain(sentences.length)
+      expect(count(sentences[0])).toBeLessThanOrEqual(12)
+      expect(Math.max(...sentences.map(count))).toBeLessThanOrEqual(14)
+      // More than this pushes the picture off a small phone.
+      expect(count(fact[language])).toBeLessThanOrEqual(42)
     }
   })
 
