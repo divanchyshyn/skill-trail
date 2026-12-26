@@ -37,14 +37,14 @@ Later skills use the same world: writing goes up from the surface with aircraft 
 ## Reading
 
 - **Home** is the dive, with one large Start button. Scrolling up shows everything already passed.
-- **While reading**, a calm dark screen shows the time and one large "Side ferdig" (page done) button. It saves one page to the current book and starts timing the next. Pause and finishing for the day are smaller.
+- **While reading**, a calm dark screen shows the time and one large "Side ferdig" (page done) button. It saves one page to the current book, stops the clock and leads back to the dive, where the boat sinks 10 m. The next page begins only with Start. Pause is smaller; the way to stop in the middle of a page is behind it.
 - Nothing asks for a form first. Date, pages, time and book can be corrected afterwards.
 - A new book is added from the dive with one question, its title, and is then the one to read.
 - A page is kept on the device until the server has it, so a poor connection never loses one or counts it twice.
-- A forgotten clock stops by itself after 60 minutes. At the end of the day the app asks whether an open page was finished.
+- A forgotten clock stops by itself after 60 minutes. Someone who stops in the middle of a page is asked whether it was finished.
 - The timer survives a page reload, and the screen stays awake while it runs.
 - Earlier readings from a paper notebook can be typed in quickly, with pages set to 1.
-- Each page's time is shown beside the recent ones.
+- The time of the page just read is shown at the dive, beside the recent ones.
 
 ## Rules we hold to
 

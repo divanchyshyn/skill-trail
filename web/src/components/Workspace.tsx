@@ -4,6 +4,7 @@ import { BOOK_CHOICE_KEY, chooseBook, currentBook, restoreChoice } from '../curr
 import { depthOf } from '../depth'
 import { readStored, writeStored } from '../device'
 import type { Copy } from '../i18n'
+import { sortOldestFirst } from '../logbook'
 import {
   addWaiting,
   endReading,
@@ -31,6 +32,8 @@ import { ReadingScreen } from './ReadingScreen'
 export const HIDE_CLOCK_KEY = 'hide-clock'
 
 const RECENT_PAGES = 4
+/** Start and "Page done" lie over each other. A second tap this soon is a slip. */
+export const TAP_GUARD_MS = 2_000
 /** Less than this is an accidental start, not a page somebody was reading. */
 const NOTICEABLE_SECONDS = 20
 
@@ -71,12 +74,19 @@ export function Workspace({
   const [asking, setAsking] = useState(false)
   const [hideClock, setHideClock] = useState(() => readStored(HIDE_CLOCK_KEY) === true)
   const [signingOut, setSigningOut] = useState(false)
+  const [guarded, setGuarded] = useState(false)
   /** The dive is built when it is first shown, and waits behind the other screens from then on. */
   const [diveOpened, setDiveOpened] = useState(false)
   if (page === 'dive' && !diveOpened) setDiveOpened(true)
   const firstPage = useRef(true)
 
   useWakeLock(clock.phase === 'running')
+
+  useEffect(() => {
+    if (!guarded) return
+    const timer = window.setTimeout(() => setGuarded(false), TAP_GUARD_MS)
+    return () => window.clearTimeout(timer)
+  }, [guarded])
 
   // A clock that was forgotten stops by itself.
   useEffect(() => {
@@ -120,18 +130,21 @@ export function Workspace({
   const recentPages = useMemo(
     () =>
       [
-        ...[...readings]
-          .sort((a, b) => a.activityDate.localeCompare(b.activityDate) || a.id - b.id)
-          .map((item) => ({ key: `r${item.id}`, seconds: item.secondsPerPage })),
-        ...waiting.map((item) => ({ key: item.requestId, seconds: item.activeSeconds / item.pages })),
-      ].slice(-RECENT_PAGES),
+        ...sortOldestFirst(readings).map((item) => ({ ...item, key: `r${item.id}` })),
+        ...waiting.map((item) => ({ ...item, key: item.requestId })),
+      ]
+        // Pages from the notebook can be older than the last one read.
+        .sort((a, b) => a.activityDate.localeCompare(b.activityDate))
+        .slice(-RECENT_PAGES)
+        .map((item) => ({ key: item.key, seconds: item.activeSeconds / item.pages })),
     [readings, waiting],
   )
 
-  function keepPage(then: typeof endReading = (current) => current) {
+  function keepPage() {
     const now = Date.now()
     const requestId = newRequestId()
-    change((current) => then(finishPage(current, now, osloDate(new Date(now)), requestId)))
+    change((current) => finishPage(current, now, osloDate(new Date(now)), requestId))
+    setGuarded(true)
     void sync()
   }
 
@@ -156,7 +169,7 @@ export function Workspace({
 
   function answer(finished: boolean) {
     setAsking(false)
-    if (finished) keepPage(endReading)
+    if (finished) keepPage()
     else change(endReading)
   }
 
@@ -195,6 +208,7 @@ export function Workspace({
           depth={depth}
           week={week}
           pagesToday={pagesToday}
+          recentPages={recentPages}
           books={books}
           book={book}
           openPage={
@@ -207,12 +221,18 @@ export function Workspace({
               : null
           }
           hideClock={hideClock}
+          guarded={guarded}
           stuckPages={stuckPages}
           onRetry={() => void sync()}
           onStart={() => {
-            if (book) change((current) => startReading(current, book.id, Date.now()))
+            if (!book) return
+            change((current) => startReading(current, book.id, Date.now()))
+            setGuarded(true)
           }}
-          onResume={() => change((current) => resumeReading(current, Date.now()))}
+          onResume={() => {
+            change((current) => resumeReading(current, Date.now()))
+            setGuarded(true)
+          }}
           onFinishDay={finishDay}
           onAnswer={answer}
           onChooseBook={pickBook}
@@ -224,18 +244,14 @@ export function Workspace({
       {page === 'read' && (
         <ReadingScreen
           copy={copy}
-          language={language}
           clock={clock}
           bookTitle={books.find((item) => item.id === session.bookId)?.title ?? ''}
-          pagesRead={session.pagesRead}
-          depth={depth}
-          recentPages={recentPages}
           hideClock={hideClock}
+          guarded={guarded}
           stuckPages={stuckPages}
           onRetry={() => void sync()}
-          onPageDone={() => keepPage()}
+          onPageDone={keepPage}
           onPause={pause}
-          onFinishDay={finishDay}
         />
       )}
 

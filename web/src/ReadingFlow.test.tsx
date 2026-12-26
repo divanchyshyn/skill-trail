@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import App from './App'
-import { TAP_GUARD_MS } from './components/ReadingScreen'
+import { TAP_GUARD_MS } from './components/Workspace'
 import { stubServer } from './test/stubServer'
 import { fakeDive } from './test/fakeDive'
 
@@ -37,6 +37,10 @@ const typeTitle = (title: string) =>
 const time = () => screen.getByRole('timer').textContent
 const depth = () =>
   screen.getByRole('heading', { level: 1, name: /Depth/ }).textContent?.replace(/\s+/g, ' ')
+const latestPages = () =>
+  within(screen.getByRole('list', { name: 'Latest pages' }))
+    .getAllByRole('listitem')
+    .map((item) => item.textContent)
 const savedSeconds = () => server.readings.map((reading) => reading.activeSeconds)
 
 async function finishPageAfter(seconds: number) {
@@ -60,10 +64,11 @@ afterEach(async () => {
 })
 
 describe('reading', () => {
-  it('saves a page with one tap and starts timing the next', async () => {
+  it('saves a page with one tap, stops the clock and is back at the boat', async () => {
     server.read(1, '2026-12-20', 200)
     await open()
     expect(depth()).toBe('Depth 10 m')
+    expect(screen.queryByRole('list', { name: 'Latest pages' })).not.toBeInTheDocument()
 
     press('Start')
     expect(window.location.hash).toBe('#/read')
@@ -74,16 +79,31 @@ describe('reading', () => {
       pages: 1,
       activeSeconds: 230,
     })
-    expect(time()).toBe('0:00')
-    expect(screen.getByText('Page saved · 20 m')).toBeInTheDocument()
-    const before = screen.getByRole('list', { name: 'Pages before' })
-    expect(within(before).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-      '3:20',
-      '3:50',
-    ])
+    expect(screen.queryByRole('timer')).not.toBeInTheDocument()
+    // The browser steps back in its own time.
+    await vi.waitFor(async () => {
+      await wait()
+      expect(window.location.hash).not.toBe('#/read')
+    })
+    expect(fakeDive.active).toBe(true)
+    expect(fakeDive.sails).toEqual([20])
+    expect(latestPages()).toEqual(['3:20', '3:50'])
+  })
 
+  it('starts each page by hand, also after a reload', async () => {
+    await open()
+    press('Start')
+    await finishPageAfter(60)
+    await wait(600_000)
+    await reload()
+    expect(screen.queryByRole('timer')).not.toBeInTheDocument()
+    expect(savedSeconds()).toEqual([60])
+
+    press('Start')
+    expect(time()).toBe('0:00')
     await finishPageAfter(200)
-    expect(savedSeconds()).toEqual([200, 230, 200])
+    expect(savedSeconds()).toEqual([60, 200])
+    expect(latestPages()).toEqual(['1:00', '3:20'])
   })
 
   it('ignores a second tap by mistake', async () => {
@@ -91,11 +111,15 @@ describe('reading', () => {
     press('Start')
     press('Page done')
     await finishPageAfter(60)
-    press('Page done')
+    press('Start')
+    press('Change book: Månebok')
     await wait(TAP_GUARD_MS - 200)
-    press('Page done')
-    await wait()
+    press('Start')
+    expect(screen.queryByRole('timer')).not.toBeInTheDocument()
     expect(savedSeconds()).toEqual([60])
+    await wait(200)
+    press('Start')
+    expect(screen.getByRole('timer')).toBeInTheDocument()
   })
 
   it('goes on after a reload in the middle of a page', async () => {
@@ -110,26 +134,24 @@ describe('reading', () => {
     expect(savedSeconds()).toEqual([120])
   })
 
-  it('pauses into the dive, plays the new depth and does not count the break', async () => {
+  it('pauses into the dive and does not count the break', async () => {
     await open()
     expect(fakeDive.mountedAt).toEqual([0])
     press('Start')
-    await finishPageAfter(100)
     expect(fakeDive.active).toBe(false)
-    expect(fakeDive.sails).toEqual([])
-
     await wait(40_000)
     press('Pause')
     expect(fakeDive.active).toBe(true)
-    expect(fakeDive.sails).toEqual([10])
-    act(() => fakeDive.arrive(10))
-    expect(depth()).toBe('Depth 10 m')
+    expect(fakeDive.sails).toEqual([])
 
     await wait(600_000)
     await reload()
     press('Continue')
     await finishPageAfter(20)
-    expect(savedSeconds()).toEqual([100, 60])
+    expect(savedSeconds()).toEqual([60])
+    expect(fakeDive.sails).toEqual([10])
+    act(() => fakeDive.arrive(10))
+    expect(depth()).toBe('Depth 10 m')
   })
 
   it('pauses when the phone goes back', async () => {
@@ -146,10 +168,11 @@ describe('reading', () => {
     expect(time()).toBe('0:05')
   })
 
-  it('asks about an unfinished page at the end of the day', async () => {
+  it('asks about an unfinished page when the reader stops after a pause', async () => {
     await open()
     press('Start')
     await wait(120_000)
+    press('Pause')
     press('Done for today')
     expect(screen.getByRole('heading', { name: 'Did you finish the page?' })).toBeInTheDocument()
     await wait(30_000)
@@ -158,8 +181,10 @@ describe('reading', () => {
     expect(savedSeconds()).toEqual([120])
     expect(screen.getByRole('button', { name: 'Start' })).toBeInTheDocument()
 
+    await wait(TAP_GUARD_MS)
     press('Start')
     await wait(120_000)
+    press('Pause')
     press('Done for today')
     press('No, do not count it')
     await wait()
@@ -171,6 +196,7 @@ describe('reading', () => {
     await open()
     press('Start')
     await wait(5_000)
+    press('Pause')
     press('Done for today')
     expect(screen.getByRole('button', { name: 'Start' })).toBeInTheDocument()
   })
@@ -196,6 +222,8 @@ describe('reading', () => {
     expect(screen.queryByText('3:20')).not.toBeInTheDocument()
     await finishPageAfter(60)
     expect(savedSeconds()).toEqual([200, 60])
+    expect(screen.getByText('1 page today')).toBeInTheDocument()
+    expect(screen.queryByText('1:00')).not.toBeInTheDocument()
   })
 })
 
@@ -206,10 +234,12 @@ describe('a poor connection', () => {
     server.trouble = 'offline'
     await finishPageAfter(100)
     expect(screen.getByText(/^1 page has not been sent yet/)).toBeInTheDocument()
+    await wait(TAP_GUARD_MS)
+    press('Start')
     await finishPageAfter(110)
     expect(screen.getByText(/^2 pages have not been sent yet/)).toBeInTheDocument()
-    press('Pause')
-    expect(fakeDive.sails).toEqual([20])
+    expect(latestPages()).toEqual(['1:40', '1:50'])
+    expect(fakeDive.sails).toEqual([10, 20])
 
     server.trouble = null
     press('Try now')
@@ -218,7 +248,7 @@ describe('a poor connection', () => {
     expect(screen.queryByText(/not been sent/)).not.toBeInTheDocument()
     act(() => fakeDive.arrive(20))
     expect(depth()).toBe('Depth 20 m')
-    expect(fakeDive.sails).toEqual([20])
+    expect(fakeDive.sails).toEqual([10, 20])
   })
 
   it('tries again by itself, also after a reload', async () => {
@@ -226,7 +256,6 @@ describe('a poor connection', () => {
     press('Start')
     server.trouble = 'refuses-readings'
     await finishPageAfter(100)
-    press('Pause')
     await reload()
     expect(screen.getByText(/^1 page has not been sent yet/)).toBeInTheDocument()
     server.trouble = null
@@ -242,7 +271,6 @@ describe('a poor connection', () => {
     await finishPageAfter(100)
     server.trouble = null
     expect(savedSeconds()).toEqual([100])
-    press('Pause')
     await wait(60_000)
     expect(savedSeconds()).toEqual([100])
     expect(screen.queryByText(/not been sent/)).not.toBeInTheDocument()
@@ -250,7 +278,7 @@ describe('a poor connection', () => {
     expect(fakeDive.places).toEqual([])
   })
 
-  it('keeps the page and the clock when the session has ended', async () => {
+  it('keeps the page when the session has ended', async () => {
     await open()
     press('Start')
     await wait(100_000)
@@ -261,7 +289,7 @@ describe('a poor connection', () => {
     press('Sign in')
     await wait()
     expect(savedSeconds()).toEqual([100])
-    expect(screen.getByRole('timer')).toBeInTheDocument()
+    expect(latestPages()).toEqual(['1:40'])
   })
 })
 
@@ -279,6 +307,9 @@ describe('signing out', () => {
     press('Start')
     server.trouble = 'refuses-readings'
     await finishPageAfter(100)
+    await wait(TAP_GUARD_MS)
+    press('Start')
+    await wait(5_000)
     press('Pause')
     await signOut()
     expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/^Some pages have not been sent/))
@@ -302,6 +333,7 @@ describe('signing out', () => {
     })
     press('Start')
     await wait(5_000)
+    press('Pause')
     press('Done for today')
     expect(window.localStorage.length).toBeGreaterThan(0)
     await signOut()
@@ -362,7 +394,6 @@ describe('the dive', () => {
     act(() => fakeDive.events.onFailure?.())
     press('Start')
     await finishPageAfter(60)
-    press('Pause')
     expect(depth()).toBe('Depth 10 m')
     await reload()
     expect(depth()).toBe('Depth 10 m')

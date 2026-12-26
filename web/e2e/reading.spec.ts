@@ -31,18 +31,27 @@ test('a page from Start to the new depth, with a reload in the middle', async ({
   await page.clock.fastForward('01:30')
   await expect(page.getByRole('timer')).toHaveText(/^3:3\d$/)
 
+  // Time stands still, so the second tap comes at once: it must not start the next page.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000)
   await button(page, 'Page done').click()
-  await expect(page.getByText('Page saved · 20 m')).toBeVisible()
-  await expect(page.getByRole('timer')).toHaveText(/^0:0\d$/)
+  await button(page, 'Start').click({ force: true })
+  await expect(page.getByRole('timer')).toHaveCount(0)
   await expect(page.locator('.recent-pages li')).toHaveText(['3:20', /^3:3\d$/])
-
-  await button(page, 'Pause').click()
+  await page.clock.resume()
   await expect(depth(page)).toHaveText('20 m')
   await expect(page.locator('.week-lamp-lit')).toHaveCount(1)
-  await button(page, 'Continue').click()
+  await page.reload()
+  await expect(depth(page)).toHaveText('20 m')
+  await expect(page.getByRole('timer')).toHaveCount(0)
+
+  // The next page begins by hand.
+  await button(page, 'Start').click()
+  await expect(page.getByRole('timer')).toHaveText(/^0:0\d$/)
   await page.clock.fastForward('00:05')
+  await button(page, 'Pause').click()
   await button(page, 'Done for today').click()
   await expect(button(page, 'Start')).toBeVisible()
+  expect((await progress(page)).readings).toHaveLength(2)
 
   // A page can be corrected afterwards, and the dive follows.
   await openPage(page, 'History')
@@ -65,10 +74,10 @@ test('pages wait on the device until the connection is back', async ({ page, con
   await context.setOffline(true)
   await button(page, 'Page done').click()
   await expect(page.getByText(/^1 page has not been sent yet/)).toBeVisible()
+  await button(page, 'Start').click()
   await page.clock.fastForward('01:00')
   await button(page, 'Page done').click()
   await expect(page.getByText(/^2 pages have not been sent yet/)).toBeVisible()
-  await button(page, 'Pause').click()
   await expect(depth(page)).toHaveText('20 m')
 
   await context.setOffline(false)
@@ -97,7 +106,7 @@ test('a page is stored once when only the answer was lost', async ({ page }) => 
   expect((await progress(page)).readings).toHaveLength(1)
 })
 
-test('the back button pauses, and the day ends with a question about the open page', async ({
+test('the back button pauses, and stopping there asks about the open page', async ({
   page,
 }) => {
   await useFastClock(page)
@@ -111,6 +120,7 @@ test('the back button pauses, and the day ends with a question about the open pa
   await button(page, 'Continue').click()
   await expect(page.getByRole('timer')).toHaveText(/^0:4\d$/)
 
+  await button(page, 'Pause').click()
   await button(page, 'Done for today').click()
   await expect(page.getByRole('heading', { name: 'Did you finish the page?' })).toBeVisible()
   await button(page, 'Yes, save the page').click()
@@ -162,7 +172,7 @@ test('the reader’s screens fit phones, tablets and computers', async ({ page }
     await expectNoHorizontalOverflow(page)
     await expectTouchTargets(page)
     await button(page, 'Start').click()
-    for (const name of ['Page done', 'Pause', 'Done for today']) {
+    for (const name of ['Page done', 'Pause']) {
       await expect(button(page, name)).toBeInViewport({ ratio: 1 })
     }
     await expect(page.getByRole('timer')).toBeInViewport({ ratio: 1 })
