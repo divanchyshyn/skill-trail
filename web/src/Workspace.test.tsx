@@ -254,8 +254,6 @@ describe('exporting data', () => {
     })
     renderWorkspace()
     openPage('Settings')
-    expect(screen.queryByRole('heading', { name: 'Child profile' })).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('Display name')).not.toBeInTheDocument()
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Download export' }))

@@ -1,34 +1,24 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import App from './App'
 import { TAP_GUARD_MS } from './components/Workspace'
+import type { FakeServer } from './demo/fakeServer'
 import { writeStored } from './device'
 import { SHOWN_FINDS_KEY } from './discoveries/logic'
 import { animalOn, PASSING_ANIMALS } from './discoveries/passers'
 import { fakeDive } from './test/fakeDive'
-import { stubServer } from './test/stubServer'
+import { openApp, press, reloadApp, startClock, stopClock, until, wait } from './test/wholeApp'
 
 vi.mock('./dive', () => import('./test/fakeDive'))
 
-let server: ReturnType<typeof stubServer>
-const realTimeout = window.setTimeout
-
-async function wait(ms = 0) {
-  await act(async () => {
-    await new Promise((resolve) => realTimeout(resolve, 2))
-    await vi.advanceTimersByTimeAsync(ms)
-  })
-}
+let server: FakeServer
 
 /** Opens the app with this many pages read before today. */
 async function openAfter(pages: number) {
   for (let page = 0; page < pages; page += 1) server.read(1, '2026-12-20')
-  render(<App />)
-  await wait(50)
+  await openApp()
 }
 
-const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
 const arrive = async (depth: number) => {
   act(() => fakeDive.arrive(depth))
   await wait(TAP_GUARD_MS)
@@ -37,33 +27,21 @@ const found = () => screen.queryByRole('dialog')?.querySelector('h2')?.textConte
 
 async function readPage() {
   await wait(TAP_GUARD_MS)
-  press('Start')
+  await press('Start')
   await wait(60_000)
-  press('Page done')
-  await wait()
+  await press('Page done')
 }
 
 beforeEach(() => {
-  vi.useFakeTimers()
-  vi.setSystemTime(new Date('2026-12-21T15:00:00Z'))
-  fakeDive.reset()
-  server = stubServer()
+  server = startClock()
 })
 
-afterEach(async () => {
-  await wait()
-  vi.useRealTimers()
-  vi.restoreAllMocks()
-  vi.unstubAllGlobals()
-})
+afterEach(stopClock)
 
 describe('the animal of the day', () => {
   it('is given to the dive, and named only while it can be seen', async () => {
     await openAfter(5)
-    await vi.waitFor(async () => {
-      await wait()
-      expect(fakeDive.passer).not.toBeNull()
-    })
+    await until(() => expect(fakeDive.passer).not.toBeNull())
     const { id, name } = animalOn('2026-12-21', 50)!
     expect(fakeDive.passer!.id).toBe(id)
     expect(screen.queryByText(name.en)).toBeNull()
@@ -93,14 +71,12 @@ describe('finds on the way down', () => {
     await arrive(60)
     expect(found()).toBe('Atlantic puffin')
     expect(fakeDive.active).toBe(false)
-    press('Continue')
+    await press('Continue')
     expect(found()).toBeNull()
     expect(fakeDive.active).toBe(true)
     expect(screen.getByRole('heading', { level: 1, name: /Depth/ })).toHaveFocus()
 
-    cleanup()
-    render(<App />)
-    await wait(50)
+    await reloadApp()
     expect(found()).toBeNull()
   })
 
@@ -117,20 +93,19 @@ describe('finds on the way down', () => {
     await openAfter(5)
     await readPage()
     await wait(TAP_GUARD_MS)
-    press('Start')
-    press('Page done')
+    await press('Start')
+    await press('Page done')
     await wait(30_000)
     expect(screen.getByRole('timer')).toBeInTheDocument()
     expect(found()).toBeNull()
 
     // The page after it reaches another find. The first one waits in the logbook.
-    press('Page done')
-    await wait()
+    await press('Page done')
     await arrive(70)
     expect(found()).toBe('USS Monitor')
-    press('Continue')
+    await press('Continue')
     expect(found()).toBeNull()
-    press(/^Logbook/)
+    await press(/^Logbook/)
     expect(screen.getAllByText('New')).toHaveLength(3)
   })
 
@@ -138,12 +113,12 @@ describe('finds on the way down', () => {
     await openAfter(5)
     await readPage()
     await wait(TAP_GUARD_MS)
-    press('Start')
+    await press('Start')
     await wait(5_000)
-    press('Pause')
+    await press('Pause')
     await arrive(60)
     expect(found()).toBeNull()
-    press('Done for today')
+    await press('Done for today')
     expect(found()).toBe('Atlantic puffin')
   })
 
@@ -161,21 +136,18 @@ describe('finds on the way down', () => {
 
   it('wait in the logbook, which the back button closes', async () => {
     await openAfter(6)
-    press(/^Logbook \(New\)/)
+    await press(/^Logbook \(New\)/)
     expect(window.location.hash).toBe('#/logbook')
     expect(screen.getByRole('heading', { level: 1, name: 'Logbook' })).toHaveFocus()
     const passed = document.querySelector<HTMLElement>('.find-log')!
     expect(within(passed).getAllByRole('listitem')).toHaveLength(3)
-    press(/Atlantic puffin/)
+    await press(/Atlantic puffin/)
     expect(found()).toBe('Atlantic puffin')
-    press('Back')
+    await press('Back')
     expect(screen.getAllByText('New')).toHaveLength(2)
 
-    press('To the dive')
-    await vi.waitFor(async () => {
-      await wait()
-      expect(window.location.hash).not.toBe('#/logbook')
-    })
+    await press('To the dive')
+    await until(() => expect(window.location.hash).not.toBe('#/logbook'))
     expect(screen.getByRole('button', { name: 'Start' })).toBeInTheDocument()
   })
 })
