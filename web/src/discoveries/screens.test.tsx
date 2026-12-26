@@ -59,9 +59,16 @@ describe('the find', () => {
 
 describe('the logbook', () => {
   const logbook = (depth: number, shown: string[] = []) => {
-    const props = { onShown: vi.fn(), onBack: vi.fn() }
+    const props = { onShown: vi.fn(), onVisit: vi.fn(), onBack: vi.fn() }
     render(
-      <Logbook copy={copyFor('nb')} language="nb" depth={depth} shown={new Set(shown)} {...props} />,
+      <Logbook
+        copy={copyFor('nb')}
+        language="nb"
+        depth={depth}
+        stations={[]}
+        shown={new Set(shown)}
+        {...props}
+      />,
     )
     return props
   }
@@ -99,6 +106,7 @@ describe('under the boat', () => {
         depth={depth}
         language="nb"
         shown={new Set(shown)}
+        hasStations={false}
         guarded={guarded}
         onLogbook={open}
       />,

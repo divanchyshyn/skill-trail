@@ -19,7 +19,7 @@ const server = new FakeServer()
 const today = Date.now()
 server.language = 'nb'
 server.today = osloDate(new Date(today))
-server.books.push(newBook(2, 'Boka om broer'))
+server.books.push(newBook(2, 'Boka om broer'), newBook(3, 'Skogens spor'))
 server.editions = MADE_UP_EDITIONS
 /** Pages on each day back from yesterday, so that some days have none. */
 const PAGES_A_DAY = [3, 2, 4, 1, 2, 0, 3, 2, 2, 0, 0, 1, 3, 2]
@@ -37,6 +37,10 @@ for (const [book, daysAgo, seconds] of madeUp.reverse()) {
 }
 const lastInFirstBook = server.readings.filter((reading) => reading.bookId === 1).at(-1)
 if (lastInFirstBook) server.books[0].finishedOn = lastInFirstBook.activityDate
+for (const book of server.books.slice(0, 2)) {
+  const edition = MADE_UP_EDITIONS.find(({ title }) => title === book.title)
+  if (edition) Object.assign(book, { cover: edition.preview, pages: edition.pages })
+}
 window.fetch = server.answer
 
 /** Shows how long the first 3D picture took, which only a real phone can tell. */

@@ -20,8 +20,9 @@ import {
   startReading,
   unsaved,
 } from '../readingSession'
+import { isNearlyRead, stationAt, stationsOf } from '../stations'
 import { LONGEST_PAGE_MS, elapsedMs, elapsedWholeSeconds } from '../stopwatch'
-import type { Language, NewReading } from '../types'
+import type { Book, Language, NewReading } from '../types'
 import { osloDate } from '../useOsloDate'
 import type { Records } from '../useRecords'
 import { useRoute } from '../useRoute'
@@ -32,7 +33,8 @@ import { DiveHome } from './DiveHome'
 import { GrownUpArea } from './GrownUpArea'
 import { NewBookScreen } from './NewBookScreen'
 import { ReadingScreen } from './ReadingScreen'
-import { WorkshopScreen, type Shown } from './WorkshopScreen'
+import { StationScreen } from './StationScreen'
+import { WorkshopScreen, lift, type Shown } from './WorkshopScreen'
 
 export const HIDE_CLOCK_KEY = 'hide-clock'
 
@@ -71,27 +73,37 @@ export function Workspace({
   logoutError,
   onUnauthorized,
 }: WorkspaceProps) {
-  const { progress, books, session, change, sync, changeSubmarine } = records
+  const { progress, books, session, change, sync, changeSubmarine, changeBook } = records
   const { clock, waiting } = session
   const { readings, submarine } = progress
 
   const pause = useCallback(() => change((current) => pauseReading(current, Date.now())), [change])
-  const { page, navigate, leave } = useRoute(clock.phase === 'running', pause)
+  const { page: route, navigate, leave } = useRoute(clock.phase === 'running', pause)
   const leaveNewBook = useCallback(() => leave('new-book'), [leave])
   const [choice, setChoice] = useState(() => restoreChoice(readStored(BOOK_CHOICE_KEY)))
   const [asking, setAsking] = useState(false)
   const [hideClock, setHideClock] = useState(() => readStored(HIDE_CLOCK_KEY) === true)
   const [signingOut, setSigningOut] = useState(false)
   const [guarded, setGuarded] = useState(false)
+  const [finish, setFinish] = useState<{ bookId: number; state: 'saving' | 'failed' } | null>(null)
+  /** The book whose station is being looked at, and whether it was finished just now. */
+  const [visited, setVisited] = useState<{ bookId: number; isNew: boolean } | null>(null)
+  const stations = useMemo(() => stationsOf(books, readings, waiting), [books, readings, waiting])
+  const visitedStation =
+    route === 'station' ? stations.find((station) => station.book.id === visited?.bookId) : undefined
+  // Without a station to look at, as after a reload, there is only the dive.
+  const page = route === 'station' && !visitedStation ? 'dive' : route
   /** The dive is built when it is first shown, and waits behind the other screens from then on. */
   const [diveOpened, setDiveOpened] = useState(false)
-  if ((page === 'dive' || page === 'workshop') && !diveOpened) setDiveOpened(true)
+  if ((page === 'dive' || page === 'workshop' || page === 'station') && !diveOpened) setDiveOpened(true)
   /** What the Workshop shows on the boat while it is open. */
   const [shown, setShown] = useState<Shown>(NOTHING_SHOWN)
   /** Where the boat last came to rest after a descent. Only that brings up a find. */
   const [arrivedAt, setArrivedAt] = useState<number | null>(null)
   const [shownFinds, setShownFinds] = useState(loadShownFinds)
   const firstPage = useRef(true)
+  /** Where the logbook was when a station was opened from it. */
+  const logbookPlace = useRef<number | null>(null)
 
   useWakeLock(clock.phase === 'running')
 
@@ -124,6 +136,10 @@ export function Workspace({
 
   const book = currentBook(books, readings, choice)
   const depth = depthOf(progress.summary.totalPages, waiting)
+  const pagesOfBook = [...readings, ...waiting]
+    .filter((item) => item.bookId === book?.id)
+    .reduce((sum, item) => sum + item.pages, 0)
+  const station = visitedStation ?? stationAt(stations, depth)
   const find =
     page === 'dive' && clock.phase === 'idle' && arrivedAt !== null && arrivedAt <= depth
       ? findToShow(arrivedAt, shownFinds)
@@ -137,7 +153,9 @@ export function Workspace({
     if (firstPage.current) firstPage.current = false
     else document.getElementById(`workspace-${page}-title`)?.focus()
     // The way down opens at its end, where the boat is.
-    window.scrollTo(0, page === 'history' || page === 'logbook' ? document.documentElement.scrollHeight : 0)
+    const end = page === 'history' || page === 'logbook' ? document.documentElement.scrollHeight : 0
+    window.scrollTo(0, (page === 'logbook' ? logbookPlace.current : null) ?? end)
+    if (page !== 'station') logbookPlace.current = null
   }, [page, findOpen])
 
   const week = useMemo(
@@ -200,6 +218,27 @@ export function Workspace({
     setChoice(next)
   }
 
+  async function finishBook({ id }: Book) {
+    if (finish?.state === 'saving') return
+    setFinish({ bookId: id, state: 'saving' })
+    try {
+      await changeBook(() => api.finishBook(id, osloDate(new Date())))
+    } catch {
+      setFinish({ bookId: id, state: 'failed' })
+      return
+    }
+    setFinish(null)
+    setVisited({ bookId: id, isNew: true })
+    navigate('station')
+    void sync()
+  }
+
+  async function undoFinish({ id }: Book) {
+    await changeBook(() => api.clearBookFinish(id))
+    leave('station')
+    void sync()
+  }
+
   const inWorkshop = page === 'workshop'
   const tryOn = inWorkshop ? shown.tryOn : null
   const look = {
@@ -233,16 +272,33 @@ export function Workspace({
           copy={copy}
           language={language}
           active={page === 'dive' && !find}
-          workshopFocus={inWorkshop ? shown.focus : null}
+          focus={
+            inWorkshop ? shown.focus : visitedStation ? { on: 'station', lift: lift(0.12) || 0.05 } : null
+          }
           look={look}
           choices={submarine.waiting}
           depth={depth}
+          visit={visitedStation?.depth ?? null}
+          station={
+            station && { depth: station.depth, title: station.book.title, cover: station.book.cover }
+          }
+          hasStations={stations.length > 0}
           today={today}
           week={week}
           pagesToday={pagesToday}
           recentPages={recentPages}
           books={books}
           book={book}
+          finishing={
+            book && pagesOfBook > 0
+              ? {
+                  isNear: isNearlyRead(book, pagesOfBook),
+                  saving: finish?.state === 'saving',
+                  failed: finish?.state === 'failed' && finish.bookId === book.id,
+                  onFinish: () => void finishBook(book),
+                }
+              : null
+          }
           openPage={
             clock.phase === 'paused'
               ? {
@@ -291,8 +347,14 @@ export function Workspace({
           copy={copy}
           language={language}
           depth={depth}
+          stations={stations}
           shown={shownFinds}
           onShown={(opened) => setShownFinds(rememberShown(opened.id))}
+          onVisit={(chosen) => {
+            logbookPlace.current = window.scrollY
+            setVisited({ bookId: chosen.book.id, isNew: false })
+            navigate('station')
+          }}
           onBack={() => leave('logbook')}
         />
       )}
@@ -337,6 +399,17 @@ export function Workspace({
           onName={(name) => changeSubmarine(() => api.nameSubmarine(name))}
           onOutdated={() => void sync()}
           onClose={() => leave('workshop')}
+        />
+      )}
+
+      {visitedStation && (
+        <StationScreen
+          copy={copy}
+          language={language}
+          station={visitedStation}
+          isNew={visited?.isNew ?? false}
+          onUndo={() => undoFinish(visitedStation.book)}
+          onClose={() => leave('station')}
         />
       )}
 

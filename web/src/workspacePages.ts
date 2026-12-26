@@ -6,7 +6,7 @@ export const menuPages = ['history', 'books', 'progress', 'settings'] as const
 export type MenuPage = (typeof menuPages)[number]
 /** The notebook opens from History and has no place of its own in the menu. */
 export type GrownUpPage = MenuPage | 'notebook'
-const readerPages = ['dive', 'read', 'new-book', 'workshop', 'logbook'] as const
+const readerPages = ['dive', 'read', 'new-book', 'workshop', 'station', 'logbook'] as const
 type ReaderPage = (typeof readerPages)[number]
 export type AppPage = ReaderPage | GrownUpPage
 

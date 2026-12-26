@@ -196,6 +196,7 @@
   color: rgb(233 241 245 / 72%);
   font-size: 0.85rem;
   font-weight: 600;
+  text-shadow: 0 0 0.5rem rgb(0 10 18 / 85%);
 }
 
 .week-lamp::before {
@@ -381,7 +382,7 @@
   color: var(--light);
 }
 
-.workshop-button {
+.lamp-button {
   display: flex;
   min-height: 3rem;
   align-items: center;
@@ -396,7 +397,7 @@
   font-weight: 600;
 }
 
-.workshop-button::before {
+.lamp-button::before {
   width: 0.6rem;
   height: 0.6rem;
   border-radius: 50%;
@@ -405,9 +406,19 @@
   content: '';
 }
 
+.dive-offers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.book-picker li .lamp-button {
+  margin: 0.4rem 0 0.3rem;
+}
+
 /* The Workshop. Its panel lies over the dive, and above it a finger turns the boat. */
 
-.dive-home-workshop :is(.dive-top, .dive-controls) {
+.dive-home-behind :is(.dive-top, .dive-controls) {
   visibility: hidden;
 }
 
@@ -614,6 +625,72 @@
   color: var(--light);
   font-size: 1.05rem;
   line-height: 1.4;
+}
+
+/* A research station. The dive behind the screen shows it. */
+
+.station-screen {
+  text-shadow: 0 0 0.6rem rgb(0 10 18 / 70%);
+}
+
+.station-depth {
+  font-size: 2.9rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.station-depth small {
+  font-size: 0.55em;
+  letter-spacing: 0;
+}
+
+/* On a phone on its side, the panel stays clear of the cover. */
+@media (orientation: landscape) and (max-height: 32rem) {
+  .station-screen .workshop-panel {
+    max-width: 16rem;
+  }
+}
+
+.station-screen .quiet-button {
+  align-self: center;
+  min-width: 8rem;
+  color: var(--light);
+}
+
+.station-cover,
+.station-sign {
+  border: 0.3rem solid #aab2b5;
+  border-radius: 0.2rem;
+  box-shadow: 0 0.3rem 1.4rem rgb(0 0 0 / 50%);
+}
+
+/* An engraved plate, like the one on the station itself. */
+.station-sign {
+  display: grid;
+  overflow: hidden;
+  aspect-ratio: 3 / 4;
+  place-items: center;
+  padding: 0.4rem;
+  color: #23282b;
+  background: #d9d4c6;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* Where there is no 3D picture. */
+.plain-station {
+  position: absolute;
+  inset: 24% 0 42%;
+  display: grid;
+  place-items: center;
+}
+
+.plain-station > * {
+  height: 100%;
+  font-size: 1.3rem;
 }
 
 /* Signing in */

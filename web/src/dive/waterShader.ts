@@ -80,6 +80,8 @@ export interface WaterMaterialOptions {
   colour?: string
   /** Extra GLSL that may change the shading normal. */
   relief?: string
+  /** Extra GLSL that may change the finished picture. */
+  finish?: string
   /** Declarations needed by `colour` and `relief`. */
   declarations?: string
   uniforms?: Record<string, IUniform>
@@ -218,7 +220,8 @@ export function submerge(
         /* glsl */ `#include <opaque_fragment>
         vec3 sightLine = vWorld - cameraPosition;
         float sightDistance = length(sightLine);
-        gl_FragColor.rgb = throughWater(gl_FragColor.rgb, sightLine / sightDistance, sightDistance);`,
+        gl_FragColor.rgb = throughWater(gl_FragColor.rgb, sightLine / sightDistance, sightDistance);
+        ${options.finish ?? ''}`,
       )
       .replace('#include <fog_fragment>', '')
   }

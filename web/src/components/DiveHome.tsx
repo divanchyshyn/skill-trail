@@ -3,12 +3,13 @@ import { useEffect, useState } from 'react'
 import { FindsBar } from '../discoveries/FindsBar'
 import { animalOn, loadPasser, PASSING_ANIMALS } from '../discoveries/passers'
 import { formatDuration, formatNumber, pageWord } from '../format'
-import type { BoatFocus, BoatLook, Passer } from '../dive'
+import type { BoatFocus, BoatLook, BookStation, Passer } from '../dive'
 import type { Copy } from '../i18n'
 import type { Book, Language } from '../types'
 import type { WeekDay } from '../week'
 import { BookPicker } from './BookPicker'
 import { DiveScene, firstDepth } from './DiveScene'
+import { FinishButton, type Finishing } from './FinishButton'
 import { WaitingNotice } from './WaitingNotice'
 import { WeekLamps } from './WeekLamps'
 
@@ -17,12 +18,18 @@ interface DiveHomeProps {
   language: Language
   /** False while another screen covers this one. The boat waits where it is. */
   active: boolean
-  /** The Workshop is open: only the boat is shown, and the camera is turned to this. */
-  workshopFocus: BoatFocus | null
+  /** A screen that lies over the picture is open, and has turned the camera to this. */
+  focus: BoatFocus | null
   look: BoatLook
   /** How many parts can be chosen in the Workshop. */
   choices: number
   depth: number
+  /** The depth of a station the reader looks at, or null. */
+  visit: number | null
+  /** The research station where the boat is, or null. */
+  station: BookStation | null
+  /** There is a station somewhere on the way down. */
+  hasStations: boolean
   today: string
   week: WeekDay[]
   pagesToday: number
@@ -30,6 +37,8 @@ interface DiveHomeProps {
   recentPages: { key: string; seconds: number }[]
   books: Book[]
   book: Book | null
+  /** Finishing that book, or null if no page of it has been read. */
+  finishing: Finishing | null
   /** A page that is not finished: its time so far, and whether to ask what became of it. */
   openPage: { seconds: number; stoppedByItself: boolean; asking: boolean } | null
   hideClock: boolean
@@ -57,16 +66,20 @@ export function DiveHome({
   copy,
   language,
   active,
-  workshopFocus,
+  focus,
   look,
   choices,
   depth,
+  visit,
+  station,
+  hasStations,
   today,
   week,
   pagesToday,
   recentPages,
   books,
   book,
+  finishing,
   openPage,
   hideClock,
   guarded,
@@ -86,6 +99,8 @@ export function DiveHome({
 }: DiveHomeProps) {
   const [shownDepth, setShownDepth] = useState(() => firstDepth(depth))
   const [picking, setPicking] = useState(false)
+  // The book that was being chosen among the others is finished now.
+  if (picking && focus?.on === 'station') setPicking(false)
   const animal = animalOn(today, depth)
   const [passer, setPasser] = useState<Passer | null>(null)
   const [passing, setPassing] = useState<string | null>(null)
@@ -144,6 +159,7 @@ export function DiveHome({
           copy={copy}
           books={books}
           currentId={book?.id ?? null}
+          finishing={finishing}
           onChoose={(bookId) => {
             onChooseBook(bookId)
             setPicking(false)
@@ -156,34 +172,36 @@ export function DiveHome({
         />
       )
     }
-    if (!book) {
-      return (
-        <button type="button" className="main-button" onClick={onAddBook}>
-          {copy.dive.addBook}
-        </button>
-      )
-    }
     return (
       <>
-        <FindsBar
-          depth={shownDepth}
-          language={language}
-          shown={shownFinds}
-          guarded={guarded}
-          onLogbook={onLogbook}
-        />
-        {/* It waits for the boat to arrive, and stays until somebody wants it. */}
-        {choices > 0 && shownDepth === depth && (
-          <button
-            type="button"
-            className="workshop-button"
-            aria-disabled={guarded}
-            onClick={() => {
-              if (!guarded) onWorkshop()
-            }}
-          >
-            {copy.workshop.newPart}
-          </button>
+        {/* At the very start there is only one thing to do. */}
+        {(book || depth > 0) && (
+          <FindsBar
+            depth={shownDepth}
+            language={language}
+            shown={shownFinds}
+            hasStations={hasStations}
+            guarded={guarded}
+            onLogbook={onLogbook}
+          />
+        )}
+        {/* They wait for the boat to arrive, and stay until somebody wants them. */}
+        {shownDepth === depth && (choices > 0 || finishing?.isNear) && (
+          <div className="dive-offers">
+            {finishing?.isNear && <FinishButton copy={copy} finishing={finishing} guarded={guarded} />}
+            {choices > 0 && (
+              <button
+                type="button"
+                className="lamp-button"
+                aria-disabled={guarded}
+                onClick={() => {
+                  if (!guarded) onWorkshop()
+                }}
+              >
+                {copy.workshop.newPart}
+              </button>
+            )}
+          </div>
         )}
         {pagesToday > 0 && !hideClock && (
           <div className="recent-pages">
@@ -195,45 +213,55 @@ export function DiveHome({
             </ol>
           </div>
         )}
-        <button
-          type="button"
-          className="book-button"
-          aria-label={`${copy.dive.changeBook}: ${book.title}`}
-          aria-disabled={guarded}
-          onClick={() => {
-            if (!guarded) setPicking(true)
-          }}
-        >
-          <span className="book-button-title">{book.title}</span>
-          <span aria-hidden="true">{copy.dive.changeBook}</span>
-        </button>
-        <button
-          type="button"
-          className="main-button"
-          aria-disabled={guarded}
-          onClick={() => {
-            if (!guarded) onStart()
-          }}
-        >
-          {copy.dive.start}
-        </button>
+        {book ? (
+          <>
+            <button
+              type="button"
+              className="book-button"
+              aria-label={`${copy.dive.changeBook}: ${book.title}`}
+              aria-disabled={guarded}
+              onClick={() => {
+                if (!guarded) setPicking(true)
+              }}
+            >
+              <span className="book-button-title">{book.title}</span>
+              <span aria-hidden="true">{copy.dive.changeBook}</span>
+            </button>
+            <button
+              type="button"
+              className="main-button"
+              aria-disabled={guarded}
+              onClick={() => {
+                if (!guarded) onStart()
+              }}
+            >
+              {copy.dive.start}
+            </button>
+          </>
+        ) : (
+          <button type="button" className="main-button" onClick={onAddBook}>
+            {copy.dive.addBook}
+          </button>
+        )}
       </>
     )
   }
 
-  const inWorkshop = workshopFocus !== null
-  const state = active ? '' : inWorkshop ? ' dive-home-workshop' : ' dive-home-covered'
+  const isBehind = focus !== null
+  const state = active ? '' : isBehind ? ' dive-home-behind' : ' dive-home-covered'
 
   return (
-    <main className={`dive-home${state}`} inert={!active && !inWorkshop} role={inWorkshop ? 'presentation' : undefined}>
+    <main className={`dive-home${state}`} inert={!active && !isBehind} role={isBehind ? 'presentation' : undefined}>
       <DiveScene
         depth={depth}
-        active={active || inWorkshop}
+        visit={visit}
+        station={station}
+        active={active || isBehind}
         look={look}
-        focus={workshopFocus}
+        focus={focus}
         onDepth={setShownDepth}
         onArrive={onArrive}
-        passer={inWorkshop ? null : passer}
+        passer={isBehind ? null : passer}
         onPass={setPassing}
       />
 

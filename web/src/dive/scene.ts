@@ -4,6 +4,7 @@ import { createBreathe } from './breathe'
 import { apparentSpeed, depthAt, isComplete, planDescent } from './descent'
 import type { Descent } from './descent'
 import { FrameMeter, nextRenderScale, pixelRatio } from './frameRate'
+import { habitat } from './habitat'
 import { createOpenWater } from './openWater'
 import { createSnow } from './particles'
 import { FITTINGS, NAME_VIEW } from './parts'
@@ -13,6 +14,8 @@ import type { Passer } from './passer'
 import { createPicture } from './pipeline'
 import { createSeabed, SEABED_DEPTH } from './seabed'
 import type { Seabed } from './seabed'
+import { createStationInWater } from './stationInWater'
+import type { BookStation } from './stationInWater'
 import { createSubmarine } from './submarine'
 import type { Look } from './submarine'
 import { causticTexture, noiseTexture } from './textures'
@@ -34,6 +37,11 @@ export interface DiveOptions {
   onFailure?: () => void
 }
 
+export interface DiveFocus {
+  on: PartId | 'name' | 'station' | null
+  lift: number
+}
+
 export interface Dive {
   /** Travels there. */
   sailTo(depth: number): void
@@ -41,13 +49,15 @@ export interface Dive {
   placeAt(depth: number): void
   /** Who swims by from time to time, or nobody. */
   setPasser(passer: Passer | null): void
+  /** The research station at this depth, or none. */
+  setStation(station: BookStation | null): void
   /** Stands still, and costs nothing, while something else is on the screen. */
   setActive(active: boolean): void
   setReducedMotion(reduced: boolean): void
   /** Changes parts, paint and name. Resolves when they are in the picture; if it is asked again meanwhile, only the last look counts. */
   setLook(look: Look): Promise<void>
-  /** Turns the camera to a part, the name or the whole boat (null). Without a focus the view is the usual one. */
-  setFocus(focus: { on: PartId | 'name' | null; lift: number } | null): void
+  /** Turns the camera to a part, the name, the station or the whole boat (null). Without a focus the view is the usual one. */
+  setFocus(focus: DiveFocus | null): void
   /** The picture as it is now, as a small image in a data address. */
   snapshot(width: number): string
   dispose(): void
@@ -137,6 +147,17 @@ async function assemble(
   cleanUp.push(() => passer.dispose())
   scene.add(passer.mesh)
 
+  const station = createStationInWater(habitat, {
+    water,
+    breathe,
+    keepOff: (metres) => clamp(metres, SHALLOWEST, DEEPEST),
+    add: async (what) => {
+      await picture.prepare(what, camera, scene)
+      scene.add(what)
+    },
+  })
+  cleanUp.push(() => station.dispose())
+
   // One shadow-casting light plays two parts: the sun near the surface, the
   // filming vehicle's lamp in the deep. In between it is off.
   const key = new SpotLight(0xffffff, 0, 0, 0.17, 0.8, 0)
@@ -178,6 +199,7 @@ async function assemble(
   let active = true
   let shownDepth = Math.round(depth)
   let passing: string | null = null
+  let focus: DiveFocus | null = null
   const meter = new FrameMeter()
   const size = new Vector2()
 
@@ -305,10 +327,13 @@ async function assemble(
     if (frames % 2 === 0) key.shadow.needsUpdate = true
 
     const resting = plan === null && pendingDepth === null
+    station.update(drawn, seconds, resting, reducedMotion)
     const inView = passer.update(
       { camera, target: rig.target, depth: drawn, resting, still: reducedMotion },
       seconds,
     )
+    // So close to a station, an animal would only be a blur in front of it.
+    if (focus?.on === 'station') passer.mesh.visible = false
     if (inView !== passing) options.onPass?.(inView)
     passing = inView
 
@@ -443,6 +468,13 @@ async function assemble(
   await breathe()
   run()
 
+  const turn = (): void => {
+    if (!focus) return rig.look(null)
+    const { on, lift } = focus
+    const view = on === 'station' ? station.view() : on === 'name' ? NAME_VIEW : on && FITTINGS[on].view
+    rig.look({ view, lift })
+  }
+
   let wanted = worn
   let dressing: Promise<void> | null = null
 
@@ -458,6 +490,10 @@ async function assemble(
     },
     setPasser(next) {
       passer.set(next)
+    },
+    setStation(next) {
+      station.set(next)
+      if (focus?.on === 'station') turn()
     },
     setActive(next) {
       active = next
@@ -487,8 +523,9 @@ async function assemble(
       })()
       return dressing
     },
-    setFocus(focus) {
-      rig.look(focus && { view: focus.on === 'name' ? NAME_VIEW : focus.on && FITTINGS[focus.on].view, lift: focus.lift })
+    setFocus(next) {
+      focus = next
+      turn()
     },
     snapshot(width) {
       // A drawing buffer keeps its content only until the browser shows it, so draw and copy in one go.

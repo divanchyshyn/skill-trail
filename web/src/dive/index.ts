@@ -3,8 +3,9 @@ import { createDive } from './scene'
 import { isPart } from './parts'
 import type { Passer } from './passer'
 import type { Dive } from './scene'
+import type { BookStation } from './stationInWater'
 
-export type { Passer }
+export type { BookStation, Passer }
 
 export interface DiveEvents {
   /** The first picture is on the screen. */
@@ -24,7 +25,7 @@ export interface BoatLook {
 }
 
 export interface BoatFocus {
-  /** A part, the name on the hull, or null for the whole boat. */
+  /** A part, 'name' for the name on the hull, 'station' for the station, or null for the whole boat. */
   on: string | null
   /** How far up the picture the boat moves, as a share of its height. */
   lift: number
@@ -35,6 +36,8 @@ export interface MountedDive {
   placeAt(depth: number): void
   /** Who swims by from time to time, or nobody. */
   setPasser(passer: Passer | null): void
+  /** The research station at this depth, or none. */
+  setStation(station: BookStation | null): void
   setActive(active: boolean): void
   /** Changes parts, paint and name. Resolves when the boat looks like that, or when there is no picture. */
   setLook(look: BoatLook): Promise<void>
@@ -117,6 +120,7 @@ export function mountDive(host: HTMLElement, depth: number, events: DiveEvents =
     sailTo: (next) => ask((ready) => ready.sailTo(next)),
     placeAt: (next) => ask((ready) => ready.placeAt(next)),
     setPasser: (next) => ask((ready) => ready.setPasser(next)),
+    setStation: (next) => ask((ready) => ready.setStation(next)),
     setActive(next) {
       active = next
       dive?.setActive(next)
@@ -138,7 +142,8 @@ export function mountDive(host: HTMLElement, depth: number, events: DiveEvents =
     setFocus: (focus) =>
       ask((ready) => {
         const on = focus?.on ?? null
-        ready.setFocus(focus && { on: on === 'name' || (on !== null && isPart(on)) ? on : null, lift: focus.lift })
+        const known = on === 'name' || on === 'station' || (on !== null && isPart(on)) ? on : null
+        ready.setFocus(focus && { on: known, lift: focus.lift })
       }),
     snapshot: (width) => dive?.snapshot(width) ?? null,
     dispose: clear,
