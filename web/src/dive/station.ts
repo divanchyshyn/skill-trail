@@ -75,38 +75,42 @@ void main() {
 }
 `
 
-const WINDOW_VERTEX = LOCAL_VERTEX.replace('void main() {', 'attribute float rim;\nvarying float vRim;\nvoid main() {\n  vRim = rim;')
+const WINDOW_VERTEX = LOCAL_VERTEX.replace(
+  'void main() {',
+  'attribute float rim;\nattribute vec3 room;\nvarying float vRim;\nvarying vec3 vRoom;\nvoid main() {\n  vRim = rim;\n  vRoom = room;',
+)
 
 /** A lit cabin behind thick acrylic: a small room whose far wall moves the right way when the camera does. */
 const WINDOW_FRAGMENT = /* glsl */ `
-varying vec2 vUv;
 varying vec3 vWorld;
 varying vec3 vNormalWorld;
-varying vec3 vNormalLocal;
 uniform float uCabin;
 ${WATER_GLSL}
 ${MURK_GLSL}
 varying float vRim;
+varying vec3 vRoom;
 float some(vec2 at) {
   return fract(sin(dot(at, vec2(12.9898, 78.233))) * 43758.5453);
 }
 void main() {
   vec3 n = normalize(vNormalWorld);
   vec3 view = normalize(vWorld - cameraPosition);
-  vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), n));
-  vec3 up = cross(n, side);
   float facing = clamp(-dot(view, n), 0.05, 1.0);
   // Light bends when it leaves the water, so the room inside looks closer than it is.
-  vec2 across = vec2(dot(view, side), dot(view, up)) * 1.33;
-  vec2 slant = across / sqrt(max(1.0 - dot(across, across), 0.12));
+  vec3 across = (view - n * dot(view, n)) * 1.33;
+  vec3 ray = across - n * sqrt(max(1.0 - dot(across, across), 0.12));
+  // A window may lean with the hull, but the room behind it has a level floor and upright walls.
+  vec3 inward = -normalize(vec3(n.x, 0.0, n.z));
+  vec3 way = vec3(dot(ray, cross(inward, vec3(0.0, 1.0, 0.0))), ray.y, max(dot(ray, inward), 0.05));
   // The room in metres from the middle of the window: two deep, the roof just above.
   const float DEEP = 1.9;
   const float ROOF = 1.2;
-  float reach = slant.y > 0.0 ? min(DEEP, (ROOF - vUv.y) / slant.y) : DEEP;
-  vec2 at = vUv + slant * reach;
+  float toWall = (DEEP - vRoom.z) / way.z;
+  float toRoof = way.y > 0.0 ? (ROOF - vRoom.y) / way.y : toWall;
+  vec3 at = vRoom + way * min(toWall, toRoof);
   vec3 room;
-  if (reach < DEEP) {
-    float strip = smoothstep(0.16, 0.12, abs(at.x - 0.25)) * step(0.25, reach) * step(reach, 1.6);
+  if (toRoof < toWall) {
+    float strip = smoothstep(0.16, 0.12, abs(at.x - 0.25)) * step(0.25, at.z) * step(at.z, 1.6);
     room = vec3(0.70, 0.56, 0.38) + strip * vec3(4.2, 3.4, 2.3);
   } else {
     // Shelves with books, and a dark gap here and there.
@@ -211,22 +215,28 @@ void main() {
 }
 `
 
-/** The pane, with its texture coordinates in metres from the middle. */
-const pane = ({ at, towards, radius }: Porthole): BufferGeometry => {
+/** The pane. Every point knows its place in the room behind it: metres to the right, up and inward from the middle of the window. */
+export const pane = ({ at, towards, radius }: Porthole): BufferGeometry => {
   const glass = skin((u, v, out) => {
     const r = (1 - u) * radius * 1.04
     const angle = v * Math.PI * 2
     out.set(0.03, -Math.cos(angle) * r, Math.sin(angle) * r)
   }, 2, 36)
+  aim(glass, at, towards)
   const uv = glass.getAttribute('uv')
+  const place = glass.getAttribute('position')
   const rim = new Float32Array(uv.count)
+  const room = new Float32Array(uv.count * 3)
+  const level = Math.hypot(towards[0], towards[2])
+  const [x, z] = [towards[0] / level, towards[2] / level]
   for (let i = 0; i < uv.count; i += 1) {
     rim[i] = 1 - uv.getX(i)
-    const angle = uv.getY(i) * Math.PI * 2
-    uv.setXY(i, -rim[i] * radius * Math.sin(angle), -rim[i] * radius * Math.cos(angle))
+    const [dx, dy, dz] = [place.getX(i) - at[0], place.getY(i) - at[1], place.getZ(i) - at[2]]
+    room.set([dx * z - dz * x, dy, -dx * x - dz * z], i * 3)
   }
   glass.setAttribute('rim', new BufferAttribute(rim, 1))
-  return aim(glass, at, towards)
+  glass.setAttribute('room', new BufferAttribute(room, 3))
+  return glass
 }
 
 const coneOf = ({ at, towards, length, spread }: Design['cones'][number]): BufferGeometry =>

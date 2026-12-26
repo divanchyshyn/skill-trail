@@ -196,6 +196,7 @@
   color: rgb(233 241 245 / 72%);
   font-size: 0.85rem;
   font-weight: 600;
+  text-shadow: 0 0 0.5rem rgb(0 10 18 / 85%);
 }
 
 .week-lamp::before {
@@ -642,6 +643,13 @@
 .station-depth small {
   font-size: 0.55em;
   letter-spacing: 0;
+}
+
+/* On a phone on its side, the panel stays clear of the cover. */
+@media (orientation: landscape) and (max-height: 32rem) {
+  .station-screen .workshop-panel {
+    max-width: 16rem;
+  }
 }
 
 .station-screen .quiet-button {

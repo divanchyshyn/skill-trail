@@ -1,7 +1,7 @@
 import { Group, Texture } from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { observatory } from './observatory'
+import { habitat } from './habitat'
 import { createStation, printOf } from './station'
 import { createStationInWater, placeOf } from './stationInWater'
 import { createWaterUniforms } from './waterShader'
@@ -13,7 +13,7 @@ const AT_50 = { depth: 50, title: 'Boka om broer', cover: '/cover' }
 const model = { group: new Group(), setPrint: vi.fn(), setShown: vi.fn(), dispose: vi.fn() }
 
 function build() {
-  const station = createStationInWater(observatory, {
+  const station = createStationInWater(habitat, {
     water: createWaterUniforms(),
     breathe: async () => undefined,
     keepOff: (depth) => Math.max(5, depth),
@@ -123,12 +123,12 @@ describe('the station in the water', () => {
 
 describe('where a station stands', () => {
   it('is above the boat, and under the waves', () => {
-    expect(placeOf(observatory, 400).position[1]).toBeGreaterThan(3)
-    expect(placeOf(observatory, 40).position[1], 'higher, because the camera looks up').toBeGreaterThan(
-      placeOf(observatory, 400).position[1],
+    expect(placeOf(habitat, 400).position[1]).toBeGreaterThan(3)
+    expect(placeOf(habitat, 40).position[1], 'higher, because the camera looks up').toBeGreaterThan(
+      placeOf(habitat, 400).position[1],
     )
     for (const drawn of [5, 10, 20]) {
-      const highest = placeOf(observatory, drawn).position[1] + observatory.max.y
+      const highest = placeOf(habitat, drawn).position[1] + habitat.max.y
       expect(highest).toBeLessThan(drawn)
     }
   })

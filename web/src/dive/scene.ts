@@ -4,13 +4,13 @@ import { createBreathe } from './breathe'
 import { apparentSpeed, depthAt, isComplete, planDescent } from './descent'
 import type { Descent } from './descent'
 import { FrameMeter, nextRenderScale, pixelRatio } from './frameRate'
+import { habitat } from './habitat'
 import { createOpenWater } from './openWater'
 import { createSnow } from './particles'
 import { FITTINGS, NAME_VIEW } from './parts'
 import type { PartId } from './parts'
 import { createPasser } from './passer'
 import type { Passer } from './passer'
-import { observatory } from './observatory'
 import { createPicture } from './pipeline'
 import { createSeabed, SEABED_DEPTH } from './seabed'
 import type { Seabed } from './seabed'
@@ -147,7 +147,7 @@ async function assemble(
   cleanUp.push(() => passer.dispose())
   scene.add(passer.mesh)
 
-  const station = createStationInWater(observatory, {
+  const station = createStationInWater(habitat, {
     water,
     breathe,
     keepOff: (metres) => clamp(metres, SHALLOWEST, DEEPEST),
