@@ -12,12 +12,18 @@
   background: var(--night);
 }
 
-/* The picture fills the screen and fades into the dark, and the words stand on top of it. */
+/* The words take the height they need, and the picture gets the rest. */
+.find-screen[open] {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+/* The picture fades into the dark, and the name stands on top of its lower edge. */
 .find-photo {
-  position: absolute;
-  inset: 0 0 37%;
+  position: relative;
   overflow: hidden;
-  margin: 0;
+  min-height: 0;
+  margin: 0 0 -3.5rem;
 }
 
 .find-photo::after {
@@ -90,10 +96,7 @@
 }
 
 .find-words {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
+  position: relative;
   max-width: 42rem;
   padding: 0 1.1rem max(1.25rem, env(safe-area-inset-bottom));
 }
@@ -107,8 +110,8 @@
 
 .find-words > p {
   margin: 0.6rem 0 0;
-  font-size: clamp(1.35rem, 5.6vw, 1.7rem);
-  line-height: 1.35;
+  font-size: clamp(1.2rem, 5vw, 1.5rem);
+  line-height: 1.4;
 }
 
 .find-buttons {
@@ -414,13 +417,20 @@
 /* A wide screen or a phone on its side: the picture lies behind the words as well. */
 @media (orientation: landscape) {
   .find-photo {
+    position: absolute;
     inset: 0;
+    margin: 0;
+  }
+
+  .find-words {
+    grid-row: 2;
   }
 
   .find-photo::after {
     background:
       linear-gradient(rgb(2 10 16 / 55%), transparent 30%),
-      linear-gradient(transparent 35%, rgb(5 11 16 / 88%) 88%);
+      linear-gradient(55deg, rgb(5 11 16 / 92%) 25%, transparent 72%),
+      linear-gradient(transparent 45%, rgb(5 11 16 / 80%));
   }
 }
 

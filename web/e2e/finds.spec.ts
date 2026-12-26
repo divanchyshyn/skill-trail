@@ -105,6 +105,7 @@ test('the find and the logbook fit phones, tablets and computers', async ({ page
     await page.setViewportSize(size)
     await expect(button(page, 'Continue')).toBeInViewport({ ratio: 1 })
     await expect(page.getByRole('heading', { name: 'Troll A' })).toBeInViewport({ ratio: 1 })
+    await expect(page.getByText('The platform is 472 meters tall')).toBeInViewport({ ratio: 1 })
     await expectNoHorizontalOverflow(page)
   }
   await button(page, 'Continue').click()

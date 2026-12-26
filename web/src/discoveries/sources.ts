@@ -40,6 +40,7 @@ export const SOURCES: Readonly<Record<string, Source>> = {
   },
   lunde: {
     depth: ['https://www.audubon.org/field-guide/bird/atlantic-puffin'],
+    fact: [wiki('Atlantic_puffin')],
     photo: {
       page: commons(
         '027_Atlantic_puffin_in_flight_with_mouth_full_of_fishes_Photo_by_Giles_Laurent.jpg',
@@ -51,6 +52,7 @@ export const SOURCES: Readonly<Record<string, Source>> = {
   },
   'uss-monitor': {
     depth: ['https://monitor.noaa.gov/shipwrecks/uss_monitor.html'],
+    fact: [wiki('USS_Monitor')],
     photo: {
       page: commons('James_River,_Va._Deck_and_turret_of_U.S.S._Monitor_LCCN2011647352.jpg'),
       author: 'James F. Gibson, Library of Congress',
@@ -60,7 +62,7 @@ export const SOURCES: Readonly<Record<string, Source>> = {
   },
   drakefisk: {
     depth: [explorer('multimedia/explorations-24pr-usvi-biotech-gallery-media-lionfish/')],
-    fact: ['https://oceanservice.noaa.gov/facts/lionfish.html'],
+    fact: ['https://oceanservice.noaa.gov/facts/lionfish.html', wiki('Pterois')],
     photo: {
       page: commons('Pterois_volitans_Manado-e_edit.jpg'),
       author: 'Jens Petersen, edited by Olegiwit and Fir0002',
@@ -71,10 +73,11 @@ export const SOURCES: Readonly<Record<string, Source>> = {
   britannic: {
     depth: [wiki('HMHS_Britannic')],
     photo: { page: commons('HMHS_Britannic.jpg'), author: 'Allan C. Green', licence: PD },
-    note: 'About 400 ft. The ship is 269 m long.',
+    note: 'About 400 ft. The ship is 269 m long. Of 1,066 on board, 30 died.',
   },
   steinbit: {
     depth: ['https://www.hi.no/hi/temasider/arter/steinbit'],
+    fact: [wiki('Atlantic_wolffish')],
     photo: {
       page: commons('Anarhichas_lupus_head.jpg'),
       author: 'Norm Despres, NOAA',
@@ -84,7 +87,7 @@ export const SOURCES: Readonly<Record<string, Source>> = {
   },
   sjokreps: {
     depth: ['https://www.hi.no/hi/temasider/arter/sjokreps'],
-    fact: ['https://snl.no/sj%C3%B8kreps'],
+    fact: ['https://snl.no/sj%C3%B8kreps', wiki('Nephrops_norvegicus')],
     photo: {
       page: commons('Nephrops_norvegicus.jpg'),
       author: 'Hans Hillewaert',
@@ -97,6 +100,7 @@ export const SOURCES: Readonly<Record<string, Source>> = {
       'https://guinnessworldrecords.com/world-records/deepest-dive-by-a-bird-flying',
       'https://agris.fao.org/search/es/records/65dea4a163b8185d9ca8f13b',
     ],
+    fact: [wiki('Thick-billed_murre')],
     photo: {
       page: commons("A_Br%C3%BCnnich%27s_guillemot_(Uria_lomvia)_with_prey.jpg"),
       author: 'AWeith',
@@ -124,6 +128,7 @@ export const SOURCES: Readonly<Record<string, Source>> = {
   },
   'troll-a': {
     depth: ['https://equinor.industriminne.no/en/troll-a-giant-move-from-fjord-to-field'],
+    fact: [wiki('Troll_A_platform')],
     photo: {
       page: commons('Bes%C3%B8k_Troll_26_(30235200725).jpg'),
       author: 'Tommy Ellingsen, Norsk olje og gass',
@@ -132,7 +137,7 @@ export const SOURCES: Readonly<Record<string, Source>> = {
   },
   rostrevet: {
     depth: [wiki('Lophelia_pertusa')],
-    fact: ['https://snl.no/korallrev'],
+    fact: ['https://snl.no/korallrev', wiki('R%C3%B8st_Reef')],
     photo: {
       page: commons('Lophelia_pertusa_NOAA.jpg'),
       author: 'NOAA Ocean Explorer',
@@ -157,14 +162,19 @@ export const SOURCES: Readonly<Record<string, Source>> = {
   },
   panserknurr: {
     depth: [explorer('homepage/ex2503-35/')],
+    fact: ['https://sanctuaries.noaa.gov/earthisblue/wk220-armored-searobin.html'],
     photo: { page: explorer('homepage/ex2503-35/'), author: NOAA, licence: PD },
   },
   eremittkrabbe: {
     depth: [explorer('ex2503-37/')],
+    fact: [
+      'https://archive.oceanexplorer.noaa.gov/okeanos/explorations/ex1504/logs/sept22/sept22.html',
+    ],
     photo: { page: explorer('ex2503-37/'), author: NOAA, licence: PD },
   },
   keiserpingvin: {
     depth: ['https://www.guinnessworldrecords.com/world-records/deepest-dive-by-a-bird'],
+    fact: [wiki('Emperor_penguin')],
     photo: {
       page: commons('Aptenodytes_forsteri_-Antarctica_-swimming-8.jpg'),
       author: 'Ian Duffy',
@@ -176,6 +186,7 @@ export const SOURCES: Readonly<Record<string, Source>> = {
       'https://guinnessworldrecords.com/world-records/457348-deepest-dive-using-an-atmospheric-diving-suit',
       'https://goatlocker.org/resources/cpo/chiefdiver.htm',
     ],
+    fact: [wiki('Atmospheric_diving_suit')],
     photo: {
       page: commons('Navy_Diver4.jpg'),
       author: 'Chelsea Kennedy, U.S. Navy',
@@ -185,6 +196,7 @@ export const SOURCES: Readonly<Record<string, Source>> = {
   },
   fluefanger: {
     depth: [explorer('multimedia/venus-flytrap-anemone/october-calendar/')],
+    fact: [wiki('Venus_flytrap_sea_anemone')],
     photo: {
       page: explorer(
         'this-beautiful-venus-flytrap-anemone-was-observed-perched-high-on-the-branches-of-a-bamboo-coral-at-a-depth-of-2766-meters-9075-feet-during-dive-12-of-the-2021-north-atlantic-stepping-stones-exped/',
@@ -196,12 +208,18 @@ export const SOURCES: Readonly<Record<string, Source>> = {
   },
   hoggormfisk: {
     depth: [explorer('ex2503-24/')],
-    fact: ['https://no.wikipedia.org/wiki/Hoggormfisk'],
+    fact: [
+      'https://no.wikipedia.org/wiki/Hoggormfisk',
+      'https://www.whoi.edu/ocean-learning-hub/ocean-facts/sloanes-viperfish',
+    ],
     photo: { page: explorer('ex2503-24/'), author: NOAA, licence: PD },
   },
   'nr-1': {
     depth: ['https://man.fas.org/dod-101/sys/ship/nr-1.htm'],
-    fact: ['https://utmsi.utexas.edu/science-and-the-sea/radio-program/nr-1/'],
+    fact: [
+      'https://utmsi.utexas.edu/science-and-the-sea/radio-program/nr-1/',
+      wiki('American_submarine_NR-1'),
+    ],
     photo: {
       page: commons('NR-1_986.jpg'),
       author: 'Peter D. Sundberg, U.S. Navy',
@@ -232,6 +250,7 @@ export const SOURCES: Readonly<Record<string, Source>> = {
   },
   vampyrblekksprut: {
     depth: ['https://www.mbari.org/animal/vampire-squid/'],
+    fact: [wiki('Vampire_squid')],
     photo: {
       page: commons('MBNMS_-_Juvenile_Vampire_Squid_(27667875204).jpg'),
       author: 'National Marine Sanctuaries, NOAA',
@@ -248,7 +267,7 @@ export const SOURCES: Readonly<Record<string, Source>> = {
     depth: [
       explorer('multimedia/okeanos-explorations-ex2107-gallery-media-dive09-isopod/'),
     ],
-    fact: [explorer('facts/isopod.html')],
+    fact: [explorer('facts/isopod.html'), wiki('Giant_isopod')],
     photo: {
       page: explorer('multimedia/okeanos-explorations-ex2107-gallery-media-dive09-isopod/'),
       author: NOAA,
@@ -266,10 +285,12 @@ export const SOURCES: Readonly<Record<string, Source>> = {
   },
   ranglefisk: {
     depth: [explorer('multimedia/batfish/ex1705-batfish/')],
+    fact: [wiki('Ogcocephalidae')],
     photo: { page: explorer('multimedia/batfish/ex1705-batfish/'), author: NOAA, licence: PD },
   },
   sjopolse: {
     depth: [explorer('multimedia/calendar-wallpaper/ex2502-sea-cucumber-1920x1080-1/')],
+    fact: [explorer('?p=25934'), wiki('Enypniastes')],
     photo: {
       page: explorer('multimedia/calendar-wallpaper/ex2502-sea-cucumber-1920x1080-1/'),
       author: NOAA,
@@ -278,10 +299,12 @@ export const SOURCES: Readonly<Record<string, Source>> = {
   },
   sognefjorden: {
     depth: ['https://snl.no/Sognefjorden'],
+    fact: [wiki('Sognefjord')],
     photo: { page: commons('Vangsnes_1.jpg'), author: 'Per Olav Bøyum', licence: 'CC BY 2.0' },
   },
   kolonimanet: {
     depth: [explorer('multimedia/siphonophore-6/ex1703-siphonophore-1920x1080/')],
+    fact: ['https://www.guinnessworldrecords.com/world-records/500063-longest-siphonophore'],
     photo: {
       page: explorer('multimedia/siphonophore-6/ex1703-siphonophore-1920x1080/'),
       author: NOAA,
@@ -290,7 +313,10 @@ export const SOURCES: Readonly<Record<string, Source>> = {
   },
   storfinneblekksprut: {
     depth: [explorer('expedition-feature/okeanos-ex2107-features-bigfin-squid/attachment/5464/')],
-    fact: [wiki('Bigfin_squid')],
+    fact: [
+      wiki('Bigfin_squid'),
+      explorer('okeanos/explorations/ex2107/features/bigfin-squid/bigfin-squid.html'),
+    ],
     photo: {
       page: explorer('expedition-feature/okeanos-ex2107-features-bigfin-squid/attachment/5464/'),
       author: NOAA,
@@ -315,18 +341,20 @@ export const SOURCES: Readonly<Record<string, Source>> = {
   },
   nebbhval: {
     depth: ['https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0092633'],
+    fact: [wiki("Cuvier's_beaked_whale")],
     photo: {
       page: commons('Ziphius_Ligurian_Sea.jpg'),
       author: 'Charles Davies',
       licence: 'CC BY-SA 4.0',
     },
-    note: 'The longest dive lasted 137.5 minutes. It was not the same dive as the deepest.',
+    note: 'The deepest dive is from 2014. The longest, 222 minutes, was another one, reported in 2020.',
   },
   endurance: {
     depth: [
       'https://geographical.co.uk/science-environment/wreck-of-ernest-shackletons-endurance-found',
       'https://www.yachtingworld.com/all-latest-posts/shackletons-endurance-shipwreck-discovered-137147',
     ],
+    fact: [wiki('Endurance_(1912_ship)')],
     photo: {
       page: commons('Endurance_under_full_sail_Frank_Hurley_State_Library_NSW_a090012h.jpg'),
       author: 'Frank Hurley',
@@ -358,6 +386,7 @@ export const SOURCES: Readonly<Record<string, Source>> = {
     depth: [
       'https://www.astronomy.com/space-exploration/amazon-ceos-team-recovers-apollo-11-engines-from-atlantic-ocean/',
     ],
+    fact: [wiki('Rocketdyne_F-1')],
     photo: {
       page: commons('F-1_Engines_Being_Installed.jpg'),
       author: 'NASA Marshall Space Flight Center',
@@ -371,7 +400,7 @@ export const SOURCES: Readonly<Record<string, Source>> = {
   },
   'liberty-bell-7': {
     depth: ['https://ecolloq.gsfc.nasa.gov/archive/2004-Spring/announce.newport.html'],
-    fact: ['https://www.collectspace.com/news/news-072099a.html'],
+    fact: ['https://www.collectspace.com/news/news-072099a.html', wiki('Mercury-Redstone_4')],
     photo: { page: commons('Liberty_Bell_7_1999.jpg'), author: 'NASA', licence: PD },
     note: '16,043 ft.',
   },
@@ -399,8 +428,11 @@ export const SOURCES: Readonly<Record<string, Source>> = {
   },
   challengerdypet: {
     depth: ['https://oceanservice.noaa.gov/facts/oceandepth.html'],
-    fact: [wiki('Trieste_(bathyscaphe)')],
+    fact: [
+      wiki('Trieste_(bathyscaphe)'),
+      'https://www.onr.navy.mil/media-center/news-releases/lucky-day-navy-celebrates-60th-anniversary-deepest-ocean-dive',
+    ],
     photo: { page: commons('Bathyscaphe_Trieste.jpg'), author: 'U.S. Navy', licence: PD },
-    note: 'The photo is of the Trieste, which carried the two who went first.',
+    note: 'The photo is of the Trieste, which carried the two who went first. Its walls were 127 mm.',
   },
 }
