@@ -33,7 +33,7 @@ export interface Passer {
 const MOST = 9
 /** The boat has just stopped, or the screen has just opened. */
 const FIRST_AFTER = 2.5
-const PAUSE = 7
+const PAUSE = 3.5
 /** Whoever swims nearer to the boat than this has to stay over it, or it would meet the boat when the camera turns. */
 const CLEAR = { beside: 4, over: 2.02 }
 /** How far they turn on their way: coming a little closer first, and then leaving. */
