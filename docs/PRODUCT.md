@@ -10,9 +10,10 @@ It is made for one family. This document is the direction, not a contract: chang
 | --- | --- |
 | Shared password, two languages, reading records, books, export | Built and live |
 | Deep Dive home and one-button reading | Built and live |
-| Quick notebook entry, home-screen app, login that renews itself, adding a book from the dive | Built, not released |
+| Quick notebook entry, home-screen app, login that renews itself | Built and live |
 | Daily backup | Running |
-| Discoveries | Planned |
+| The dive's look on every page, the numbers page, adding a book from the dive | Built, not released |
+| Discoveries | Being built |
 | Workshop | Planned |
 | Book covers and stations | Planned |
 | Writing, maths | Later |
