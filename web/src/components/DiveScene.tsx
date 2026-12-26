@@ -88,6 +88,11 @@ export function DiveScene({
   const pictured = useRef(lookKey)
   const keepPicture = useRef<() => void>(() => undefined)
 
+  // On a new device the first depth is seen in words, long before there is a picture.
+  useEffect(() => {
+    if (typeof readStored(SEEN_DEPTH_KEY) !== 'number') writeStored(SEEN_DEPTH_KEY, from)
+  }, [from])
+
   useEffect(() => {
     const element = host.current
     if (!element) return
