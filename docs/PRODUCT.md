@@ -13,7 +13,7 @@ It is made for one family. This document is the direction, not a contract: chang
 | Quick notebook entry, home-screen app, login that renews itself | Built and live |
 | Daily backup | Running |
 | The dive's look on every page, the numbers page, adding a book from the dive | Built, not released |
-| Discoveries | Being built |
+| Discoveries | Being built: 44 finds, their screen and the logbook are ready, not yet connected to the dive |
 | Workshop | Planned |
 | Book covers and stations | Planned |
 | Writing, maths | Later |
