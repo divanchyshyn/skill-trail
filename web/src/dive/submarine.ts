@@ -15,6 +15,7 @@ import { Assembly, box, repaint, shadeEvenly } from './assembly'
 import type { Breathe } from './breathe'
 import { aim, boltCircle, cable, foil, hullForm, pipe, propeller, skin, turned, UP } from './geometry'
 import type { Point, Section } from './geometry'
+import { buildHullLights, createHullLightUniforms, floodBeams, hullLightGlass, HULL_LIGHT_DECLARATIONS, HULL_LIGHT_GLSL } from './hullLights'
 import { hullPaint, hullRelief, liveryOf, sailPaint, sailRelief } from './hullPaint'
 import { addThruster } from './thruster'
 import { addLampBody, beamOf, lampGlass, lampMaterial, PASS_VERTEX } from './lamps'
@@ -379,8 +380,12 @@ export interface Submarine {
   group: Group
   /** Light in the water. The first four belong to the boat; the first two of those also light up surfaces. */
   beams: readonly Beam[]
+  /** The wide lights to both sides and astern. */
+  floods: readonly Beam[]
   textures(): readonly Texture[]
   setLamps(colour: Color): void
+  /** The lamps that light up the boat itself. */
+  setHullLight(colour: Color): void
   setKeyLight(direction: Vector3, colour: Color): void
   turnPropellers(main: number, vertical: number): void
   /**
@@ -401,7 +406,7 @@ function coatOf({ parts, name }: Look): string {
 export async function createSubmarine(water: WaterUniforms, breathe: Breathe): Promise<Submarine> {
   const group = new Group()
   const shop = new Assembly()
-  for (const build of [buildBow, buildSail, buildTail, buildSides, buildAftThrusters, buildLampBodies, buildManipulator]) {
+  for (const build of [buildBow, buildSail, buildTail, buildSides, buildAftThrusters, buildLampBodies, buildHullLights, buildManipulator]) {
     build(shop)
     await breathe()
   }
@@ -421,22 +426,25 @@ export async function createSubmarine(water: WaterUniforms, breathe: Breathe): P
   await surroundings.bake([hull, sail, parts, sideThrusters], breathe, true)
 
   // The colours follow from the look, so `wear` puts them on.
+  const hullLight = createHullLightUniforms()
+  const lit = { uniforms: hullLight, declarations: HULL_LIGHT_DECLARATIONS, light: HULL_LIGHT_GLSL }
   const hullMaterial = new MeshStandardMaterial({ normalMap: await hullRelief(breathe), roughness: 0.4, metalness: 0 })
-  submerge(hullMaterial, water, { key: 'hull', baked: true, colour: GRIME_GLSL })
+  submerge(hullMaterial, water, { ...lit, key: 'hull', baked: true, colour: GRIME_GLSL })
   const sailMaterial = new MeshStandardMaterial({ normalMap: await sailRelief(breathe), roughness: 0.42, metalness: 0 })
-  submerge(sailMaterial, water, { key: 'hull', baked: true, colour: GRIME_GLSL })
+  submerge(sailMaterial, water, { ...lit, key: 'hull', baked: true, colour: GRIME_GLSL })
 
   const cabin = { value: new Color(1, 0.8, 0.56).multiplyScalar(1.5) }
   const partsMaterial = new MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 })
   submerge(partsMaterial, water, {
+    ...lit,
     key: 'parts',
     baked: true,
-    uniforms: { uCabin: cabin },
-    declarations: 'uniform vec3 uCabin;',
+    uniforms: { ...hullLight, uCabin: cabin },
+    declarations: `${HULL_LIGHT_DECLARATIONS}uniform vec3 uCabin;`,
     colour: GRIME_GLSL + CABIN_GLSL,
   })
   const bladeMaterial = new MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 })
-  submerge(bladeMaterial, water, { key: 'blades', baked: true, colour: GRIME_GLSL })
+  submerge(bladeMaterial, water, { ...lit, key: 'blades', baked: true, colour: GRIME_GLSL })
 
   const hullMesh = new Mesh(hull, hullMaterial)
   const partsMesh = new Mesh(parts, partsMaterial)
@@ -467,7 +475,7 @@ export async function createSubmarine(water: WaterUniforms, breathe: Breathe): P
 
   const lampLight = { value: new Color(0, 0, 0) }
   const glassMaterial = lampMaterial(water, lampLight)
-  group.add(new Mesh(mergeGeometries(LAMPS.map(lampGlass)), glassMaterial))
+  group.add(new Mesh(mergeGeometries([...LAMPS.map(lampGlass), hullLightGlass()]), glassMaterial))
 
   const domeUniforms: Record<string, IUniform> = {
     ...water,
@@ -508,6 +516,7 @@ export async function createSubmarine(water: WaterUniforms, breathe: Breathe): P
 
   const ownBeams = LAMPS.map((lamp, i) => beamOf(lamp, group, i < 2 ? 1 : 0.54, i < 2 ? 0.6 : 0.5))
   let beams: readonly Beam[] = ownBeams
+  const floods = floodBeams(group)
   const built = new Map<PartId, MountedPart>()
   const kit = { water, solid: bladeMaterial, glass: glassMaterial, surroundings }
   let worn: readonly PartId[] = []
@@ -521,7 +530,12 @@ export async function createSubmarine(water: WaterUniforms, breathe: Breathe): P
     get beams() {
       return beams
     },
+    floods,
     textures,
+    setHullLight(colour) {
+      hullLight.uHullLight.value.copy(colour)
+      hullLight.uToBoat.value.copy(group.matrixWorld).invert()
+    },
     setLamps(colour) {
       lampLight.value.copy(colour)
     },

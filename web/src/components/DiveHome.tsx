@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 
 import { FindsBar } from '../discoveries/FindsBar'
-import { animalOn, loadPasser, PASSING_ANIMALS } from '../discoveries/passers'
+import { companyOn, JELLIES, SHOALS } from '../discoveries/companions'
+import { animalsOn, PASSING_ANIMALS } from '../discoveries/passers'
 import { formatDuration, formatNumber, pageWord } from '../format'
-import type { BoatFocus, BoatLook, BookStation, Passer } from '../dive'
+import type { BoatFocus, BoatLook, BookStation } from '../dive'
 import type { Copy } from '../i18n'
 import type { Book, Language } from '../types'
 import type { WeekDay } from '../week'
@@ -62,6 +63,9 @@ interface DiveHomeProps {
   onGrownUps: () => void
 }
 
+/** Everyone in the water who has a name. */
+const ALIVE = [...PASSING_ANIMALS, ...SHOALS, ...JELLIES]
+
 export function DiveHome({
   copy,
   language,
@@ -101,25 +105,17 @@ export function DiveHome({
   const [picking, setPicking] = useState(false)
   // The book that was being chosen among the others is finished now.
   if (picking && focus?.on === 'station') setPicking(false)
-  const animal = animalOn(today, depth)
-  const [passer, setPasser] = useState<Passer | null>(null)
+  /** How many animals have passed since the app was opened. They take turns. */
+  const [passed, setPassed] = useState(0)
   const [passing, setPassing] = useState<string | null>(null)
-  const passingBy = PASSING_ANIMALS.find(({ id }) => id === passing)
-
-  useEffect(() => {
-    let changed = false
-    const next = animal ? loadPasser(animal) : Promise.resolve(null)
-    next.then(
-      (loaded) => {
-        if (!changed) setPasser(loaded)
-      },
-      // Without a connection the water is empty.
-      () => undefined,
-    )
-    return () => {
-      changed = true
-    }
-  }, [animal])
+  const [around, setAround] = useState<readonly string[]>([])
+  const animals = animalsOn(today, depth)
+  const passer = animals[passed % animals.length] ?? null
+  const onPass = useCallback((id: string | null) => {
+    setPassing(id)
+    if (id === null) setPassed((count) => count + 1)
+  }, [])
+  const inView = [passing, ...around].flatMap((id) => ALIVE.find((animal) => animal.id === id) ?? [])
 
   function controls() {
     if (openPage?.asking) {
@@ -262,7 +258,9 @@ export function DiveHome({
         onDepth={setShownDepth}
         onArrive={onArrive}
         passer={isBehind ? null : passer}
-        onPass={setPassing}
+        onPass={onPass}
+        company={companyOn(today, depth)}
+        onCompany={setAround}
       />
 
       <header className="dive-top" inert={!active}>
@@ -289,7 +287,15 @@ export function DiveHome({
             {formatNumber(pagesToday, language)} {pageWord(pagesToday, language)} {copy.dive.today}
           </p>
         )}
-        {passingBy && <p className="passing-name">{passingBy.name[language]}</p>}
+        {inView.length > 0 && (
+          <ul className="names-in-view">
+            {inView.map(({ id, name }) => (
+              <li key={id} className={id === passing ? 'passing-name' : undefined}>
+                {name[language]}
+              </li>
+            ))}
+          </ul>
+        )}
       </header>
 
       <div className="dive-controls" inert={!active}>

@@ -3,6 +3,8 @@ import { CameraRig } from './cameraRig'
 import { createBreathe } from './breathe'
 import { apparentSpeed, depthAt, isComplete, planDescent } from './descent'
 import type { Descent } from './descent'
+import { createCompany } from './company'
+import type { Company } from './company'
 import { FrameMeter, nextRenderScale, pixelRatio } from './frameRate'
 import { habitat } from './habitat'
 import { createOpenWater } from './openWater'
@@ -20,7 +22,7 @@ import { createSubmarine } from './submarine'
 import type { Look } from './submarine'
 import { causticTexture, noiseTexture } from './textures'
 import { clamp, lampsNeeded, smoothstep, waterAt } from './water'
-import { createLampUniforms, createWaterUniforms } from './waterShader'
+import { CHASE_LAMP, createLampUniforms, createWaterUniforms } from './waterShader'
 
 export interface DiveOptions {
   /** Where the boat is when the picture appears, in metres. */
@@ -33,6 +35,8 @@ export interface DiveOptions {
   onArrive?: (depth: number) => void
   /** The animal with this id comes into the picture, or null when it has left. */
   onPass?: (id: string | null) => void
+  /** Those of the company that can be seen now, each time that changes. */
+  onCompany?: (ids: readonly string[]) => void
   /** The graphics context was lost and could not be used any more. */
   onFailure?: () => void
 }
@@ -49,6 +53,8 @@ export interface Dive {
   placeAt(depth: number): void
   /** Who swims by from time to time, or nobody. */
   setPasser(passer: Passer | null): void
+  /** Who stays around the boat at this depth. */
+  setCompany(company: Company): void
   /** The research station at this depth, or none. */
   setStation(station: BookStation | null): void
   /** Stands still, and costs nothing, while something else is on the screen. */
@@ -66,7 +72,7 @@ export interface Dive {
 const FADE_OUT = 0.25
 const FADE_IN = 0.7
 /** Between these depths the one shadow-casting light turns from sun into the lamp of the filming vehicle. */
-const NO_SUN_DEPTH = 112
+const NO_SUN_DEPTH = 70
 /** The boat and the camera need water above them, and the bottom below them. */
 const SHALLOWEST = 5
 const DEEPEST = SEABED_DEPTH - 2.9
@@ -146,6 +152,9 @@ async function assemble(
   const passer = createPasser(water, lamps)
   cleanUp.push(() => passer.dispose())
   scene.add(passer.mesh)
+  const company = createCompany(water, lamps)
+  cleanUp.push(() => company.dispose())
+  scene.add(...company.objects)
 
   const station = createStationInWater(habitat, {
     water,
@@ -189,6 +198,7 @@ async function assemble(
   let fade = 1
   let pendingDepth: number | null = null
   let speed = 0
+  let cut = false
   let time = 0
   let last: number | null = null
   let frameRequest = 0
@@ -199,6 +209,7 @@ async function assemble(
   let active = true
   let shownDepth = Math.round(depth)
   let passing: string | null = null
+  let around = ''
   let focus: DiveFocus | null = null
   const meter = new FrameMeter()
   const size = new Vector2()
@@ -261,11 +272,11 @@ async function assemble(
     lampPower += ((lampsOn() ? 1 : 0) - lampPower) * (1 - Math.exp(-seconds * 7))
     if (lampPower < 0.002) lampPower = 0
     const lampLight = lampPower * optics.lampGain
-    const chase = lamps.uLampColour.value.length - 1
     // More lamps on the bow light up a wider and brighter field.
     const extra = submarine.beams.slice(4).reduce((sum, { power, colour }) => (colour ? sum : sum + power), 0)
-    for (let i = 0; i < chase; i += 1) {
-      const beam = submarine.beams.at(i)
+    for (let i = 0; i < lamps.uLampColour.value.length; i += 1) {
+      if (i === CHASE_LAMP) continue
+      const beam = i < CHASE_LAMP ? submarine.beams.at(i) : submarine.floods.at(i - CHASE_LAMP - 1)
       if (!beam) {
         lamps.uLampColour.value[i].setRGB(0, 0, 0)
         continue
@@ -275,7 +286,7 @@ async function assemble(
       const glow = lamps.uLampColour.value[i]
       if (beam.colour) glow.setRGB(...beam.colour)
       else glow.copy(LED)
-      glow.multiplyScalar(130 * beam.power * lampLight)
+      glow.multiplyScalar((i < CHASE_LAMP ? 96 : 12) * beam.power * lampLight)
       lamps.uLampCone.value[i].set(Math.cos(beam.spread), Math.cos(beam.spread / 6))
       if (i >= beams.length) continue
       const light = beams[i]
@@ -288,6 +299,7 @@ async function assemble(
     }
     water.uBeamCentre.value.set(3.6, 0.1, 0).applyMatrix4(boat.matrixWorld)
     water.uBeamGlow.value.copy(LED).multiplyScalar(1.5 * lampLight * (1 + 0.5 * extra))
+    submarine.setHullLight(work.colour.copy(LED).multiplyScalar(2.6 * lampLight))
     submarine.setLamps(work.colour.copy(LED).multiplyScalar(15 * lampPower * (0.35 + 0.65 * optics.lampGain)))
 
     if (drawn < NO_SUN_DEPTH) {
@@ -300,10 +312,10 @@ async function assemble(
       key.color.setRGB(...optics.ambient)
       key.color.r *= optics.fillTint[0]
       key.intensity = 30 * optics.sun
-      lamps.uLampColour.value[chase].setRGB(0, 0, 0)
+      lamps.uLampColour.value[CHASE_LAMP].setRGB(0, 0, 0)
     } else {
       // The filming vehicle carries its lamp up and to the left of the lens, so shadows fall away from the viewer.
-      const arrival = smoothstep(NO_SUN_DEPTH, 260, drawn)
+      const arrival = smoothstep(NO_SUN_DEPTH, 130, drawn)
       work.position.set(-2.9, 2.6, 0.4).applyMatrix4(camera.matrixWorld)
       key.decay = 2
       key.angle = 0.46
@@ -316,10 +328,10 @@ async function assemble(
       const away = key.position.length()
       key.intensity = 2.5 * away * away * arrival
       work.direction.copy(key.target.position).sub(key.position).normalize()
-      lamps.uLampPosition.value[chase].copy(key.position)
-      lamps.uLampDirection.value[chase].copy(work.direction)
-      lamps.uLampColour.value[chase].copy(LED).multiplyScalar(key.intensity * 0.12)
-      lamps.uLampCone.value[chase].set(Math.cos(0.46), Math.cos(0.2))
+      lamps.uLampPosition.value[CHASE_LAMP].copy(key.position)
+      lamps.uLampDirection.value[CHASE_LAMP].copy(work.direction)
+      lamps.uLampColour.value[CHASE_LAMP].copy(LED).multiplyScalar(key.intensity * 0.07)
+      lamps.uLampCone.value[CHASE_LAMP].set(Math.cos(0.46), Math.cos(0.2))
     }
     key.target.updateMatrixWorld()
     work.direction.copy(key.position).sub(key.target.position).normalize()
@@ -327,17 +339,27 @@ async function assemble(
     if (frames % 2 === 0) key.shadow.needsUpdate = true
 
     const resting = plan === null && pendingDepth === null
+    const shown = apparentSpeed(speed)
+    // A cut to another depth leaves everybody behind.
+    const moved = cut ? 1000 : shown * seconds
+    cut = false
     station.update(drawn, seconds, resting, reducedMotion)
     const inView = passer.update(
       { camera, target: rig.target, depth: drawn, resting, still: reducedMotion },
       seconds,
     )
+    const nearby = company.update(
+      { camera, target: rig.target, depth: drawn, resting, rise: moved, still: reducedMotion },
+      seconds,
+    )
     // So close to a station, an animal would only be a blur in front of it.
     if (focus?.on === 'station') passer.mesh.visible = false
+    company.setVisible(!focus)
+    if (nearby.join() !== around) options.onCompany?.(nearby)
+    around = nearby.join()
     if (inView !== passing) options.onPass?.(inView)
     passing = inView
 
-    const shown = apparentSpeed(speed)
     const drift = reducedMotion ? 0.12 : 1
     snow.drift(-0.045 * seconds * drift, (shown - 0.018 * drift) * seconds, 0.02 * seconds * drift)
     camera.getWorldDirection(work.direction)
@@ -376,6 +398,7 @@ async function assemble(
       fade -= seconds / FADE_OUT
       if (fade <= 0) {
         fade = 0
+        cut = Math.abs(pendingDepth - depth) > 5
         depth = pendingDepth
         pendingDepth = null
         speed = 0
@@ -489,6 +512,9 @@ async function assemble(
     },
     setPasser(next) {
       passer.set(next)
+    },
+    setCompany(next) {
+      company.set(next)
     },
     setStation(next) {
       station.set(next)

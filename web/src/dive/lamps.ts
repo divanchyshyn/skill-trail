@@ -1,7 +1,7 @@
 import { ShaderMaterial, Vector3 } from 'three'
 import type { BufferGeometry, Color, Object3D } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { box } from './assembly'
+import { block, box } from './assembly'
 import type { Assembly } from './assembly'
 import { aim, boltCircle, skin, turned } from './geometry'
 import type { Point } from './geometry'
@@ -16,6 +16,8 @@ export interface Lamp {
   size: number
   /** A flat floodlight, half as high as it is wide, instead of a round lamp. */
   panel?: boolean
+  /** One of many, never seen from close by: made of far fewer triangles. */
+  plain?: boolean
 }
 
 /** Light in the water in front of a lamp. */
@@ -36,31 +38,34 @@ export function beamOf(lamp: Lamp, on: Object3D, power: number, spread: number):
   return { on, from: new Vector3(...lamp.at).addScaledVector(towards, 0.03), towards, power, spread }
 }
 
-export function addLampBody(shop: Assembly, { at, towards, size, panel }: Lamp): void {
+export function addLampBody(shop: Assembly, { at, towards, size, panel, plain }: Lamp): void {
   if (panel) {
     const width = 0.2 * size
     const high = width * 0.62
-    const fins = Array.from({ length: 11 }, (_, i) => box([0.06, high * 1.9, 0.006], [-0.075, 0, (i / 10 - 0.5) * width * 1.8], 0.002))
+    const count = plain ? 6 : 11
+    const piece = plain ? block : box
+    const fins = Array.from({ length: count }, (_, i) => piece([0.06, high * 1.9, 0.006], [-0.075, 0, (i / (count - 1) - 0.5) * width * 1.8], 0.002))
     shop.add('frame', aim(mergeGeometries(fins), at, towards))
     shop.add('frame', aim(box([0.05, high * 2, width * 2], [-0.025, 0, 0], 0.014), at, towards))
     shop.add('aluminium', aim(mergeGeometries([
-      box([0.018, 0.022, width * 2.06], [0.006, high, 0], 0.005),
-      box([0.018, 0.022, width * 2.06], [0.006, -high, 0], 0.005),
-      box([0.018, high * 2, 0.022], [0.006, 0, width], 0.005),
-      box([0.018, high * 2, 0.022], [0.006, 0, -width], 0.005),
+      piece([0.018, 0.022, width * 2.06], [0.006, high, 0], 0.005),
+      piece([0.018, 0.022, width * 2.06], [0.006, -high, 0], 0.005),
+      piece([0.018, high * 2, 0.022], [0.006, 0, width], 0.005),
+      piece([0.018, high * 2, 0.022], [0.006, 0, -width], 0.005),
     ]), at, towards))
     return
   }
   const r = 0.095 * size
   const fins: BufferGeometry[] = []
-  for (let i = 0; i < 6; i += 1) {
-    const x = -0.15 + i * 0.019
-    fins.push(turned([[x, 0], [x, r * 0.94], [x + 0.007, r * 0.94], [x + 0.007, 0]], 24))
+  const [count, apart, around] = plain ? [3, 0.045, 14] : [6, 0.019, 24]
+  for (let i = 0; i < count; i += 1) {
+    const x = -0.15 + i * apart
+    fins.push(turned([[x, 0], [x, r * 0.94], [x + 0.007, r * 0.94], [x + 0.007, 0]], around))
   }
   shop.add('frame', aim(mergeGeometries(fins), at, towards))
-  shop.add('frame', aim(turned([[-0.16, 0], [-0.16, r * 0.6], [-0.035, r * 0.6], [-0.035, r], [0.02, r]], 28), at, towards))
-  shop.add('aluminium', aim(turned([[0.0, r * 1.04], [0.028, r * 1.06], [0.036, r * 1.02], [0.036, r * 0.9], [0.015, r * 0.86]], 32), at, towards))
-  shop.add('steel', aim(boltCircle(6, r * 0.98, 0.037, 0.006), at, towards))
+  shop.add('frame', aim(turned([[-0.16, 0], [-0.16, r * 0.6], [-0.035, r * 0.6], [-0.035, r], [0.02, r]], around + 4), at, towards))
+  shop.add('aluminium', aim(turned([[0.0, r * 1.04], [0.028, r * 1.06], [0.036, r * 1.02], [0.036, r * 0.9], [0.015, r * 0.86]], around + 8), at, towards))
+  if (!plain) shop.add('steel', aim(boltCircle(6, r * 0.98, 0.037, 0.006), at, towards))
 }
 
 /** The glass, with coordinates across it for the pattern of light-emitting chips behind. */

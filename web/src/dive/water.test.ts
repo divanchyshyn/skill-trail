@@ -18,19 +18,23 @@ describe('daylight under water', () => {
   })
 
   it('only gets darker on the way down, also after the camera opens up', () => {
-    for (let depth = 15; depth < 600; depth += 5) {
+    for (let depth = 15; depth < 11_000; depth += 5) {
       expect(luminance(depth + 5)).toBeLessThan(luminance(depth))
     }
   })
 
-  it('is blue-green at 15 m, dim blue at 90 m and black at 600 m', () => {
+  it('is blue-green at 15 m, dim blue at 90 m, and still blue where it would be black in truth', () => {
     const shallow = waterAt(15).ambient
     const twilight = waterAt(90).ambient
     expect(shallow[1] / shallow[2]).toBeGreaterThan(0.6)
     expect(twilight[1] / twilight[2]).toBeLessThan(0.5)
-    expect(luminance(90)).toBeLessThan(luminance(15) / 4)
-    expect(luminance(90)).toBeGreaterThan(0.005)
-    expect(Math.max(...waterAt(600).ambient)).toBeLessThan(1 / 4096)
+    expect(luminance(90)).toBeLessThan(luminance(15) / 2)
+    for (const depth of [300, 1000, 4000, 10_900]) {
+      const [red, green, blue] = waterAt(depth).ambient
+      expect(blue).toBeGreaterThan(0.09)
+      expect(red).toBeLessThan(green / 5)
+      expect(green).toBeLessThan(blue / 2)
+    }
   })
 
   it('changes smoothly, without a visible step between neighbouring depths', () => {

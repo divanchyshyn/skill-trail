@@ -20,7 +20,7 @@ Every page read takes a research submarine **10 m deeper** through the real ocea
 | Every finished book | A **research station** with the book's cover stays at that depth |
 | Special depths | Wrecks and record dives, told as engineering |
 
-Between readings the world still moves. Sonar shows a blurred contact up to 30 m below, and a different animal passes behind the boat each day, one that is known to live at that depth. When a page is logged on one device, another device plays the descent the next time it opens.
+Between readings the world still moves. Sonar shows a blurred contact up to 30 m below. A school of fish or krill and one or two kinds of jellyfish stay around the boat, and larger animals, from cod to sperm whale, swim by one after the other. All of them are known to live at that depth, a different one comes first each day, and the names of those in the picture stand at the top. When a page is logged on one device, another device plays the descent the next time it opens.
 
 Later skills use the same world: writing goes up from the surface with aircraft and drones, and maths goes on to space.
 
@@ -46,12 +46,12 @@ Later skills use the same world: writing goes up from the surface with aircraft 
 - **A missed day costs nothing.** Depth, finds and chosen parts stay. When pages are corrected away, the parts stay as well; the next choice then comes when the pages for it have been read. Seven lamps show this week. The strict day streak belongs on the numbers page.
 - **No bad news in the reader's view.** Times are shown plainly, without red or "slower". One switch hides them.
 - **Compare only with yourself.** No rankings, grades, levels or combined score.
-- **Everything is true.** Depths, animals, ships and facts are checked against a source.
+- **Everything is true, except the dark.** Depths, animals, ships and facts are checked against a source. In truth it is black below about 200 m. Here some blue always stays, and the boat carries lamps along its hull and to all sides, so that there is something to see on the whole long way down. It still gets darker with every page.
 - **Finds, stations and depth are calculated, not stored.** Only real choices, such as a mounted part, are saved.
 
 ## Look and language
 
-- **Realistic, not childish.** The feel is the camera feed of a real research dive and a well-built model: true light and depth, correct proportions, instrument panels. No mascots, cartoon shapes, confetti or baby talk.
+- **Realistic, not childish.** The feel is the camera feed of a real research dive and a well-built model: correct proportions, true depths, instrument panels. No mascots, cartoon shapes, confetti or baby talk.
 - Photos are real and free to use. Each image's source and licence is recorded in the repository.
 - Few words, large plain type, short lines, sentence case. Every text in the reader's view can be read aloud.
 - The interface exists in Norwegian Bokmål and American English, never mixed. One saved choice applies to everyone.

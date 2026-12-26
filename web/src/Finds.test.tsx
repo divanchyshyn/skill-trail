@@ -5,7 +5,8 @@ import { TAP_GUARD_MS } from './components/Workspace'
 import type { FakeServer } from './demo/fakeServer'
 import { writeStored } from './device'
 import { SHOWN_FINDS_KEY } from './discoveries/logic'
-import { animalOn, PASSING_ANIMALS } from './discoveries/passers'
+import { companyOn, SHOALS } from './discoveries/companions'
+import { animalsOn, PASSING_ANIMALS } from './discoveries/passers'
 import { fakeDive } from './test/fakeDive'
 import { openApp, press, reloadApp, startClock, stopClock, until, wait } from './test/wholeApp'
 
@@ -38,11 +39,11 @@ beforeEach(() => {
 
 afterEach(stopClock)
 
-describe('the animal of the day', () => {
-  it('is given to the dive, and named only while it can be seen', async () => {
+describe('the animals around the boat', () => {
+  it('are given to the dive, and named only while they can be seen', async () => {
     await openAfter(5)
     await until(() => expect(fakeDive.passer).not.toBeNull())
-    const { id, name } = animalOn('2026-12-21', 50)!
+    const [{ id, name }] = animalsOn('2026-12-21', 50)
     expect(fakeDive.passer!.id).toBe(id)
     expect(screen.queryByText(name.en)).toBeNull()
     act(() => fakeDive.events.onPass?.(id))
@@ -51,13 +52,37 @@ describe('the animal of the day', () => {
     expect(screen.queryByText(name.en)).toBeNull()
   })
 
-  it('is named after the one in the picture, even when another is next', async () => {
+  it('are named after the one in the picture, even when another is next', async () => {
     await openAfter(5)
-    const today = animalOn('2026-12-21', 50)!
+    const [today] = animalsOn('2026-12-21', 50)
     const other = PASSING_ANIMALS.find((animal) => animal !== today)!
     act(() => fakeDive.events.onPass?.(other.id))
     expect(screen.getByText(other.name.en)).toBeVisible()
     expect(screen.queryByText(today.name.en)).toBeNull()
+  })
+
+  it('take turns, and start over when everybody has passed', async () => {
+    await openAfter(5)
+    const all = animalsOn('2026-12-21', 50).map(({ id }) => id)
+    expect(all.length).toBeGreaterThan(3)
+    for (const id of [...all, all[0]]) {
+      expect(fakeDive.passer!.id).toBe(id)
+      act(() => fakeDive.events.onPass?.(id))
+      act(() => fakeDive.events.onPass?.(null))
+    }
+  })
+
+  it('stay around it too, and are named after the one that passes', async () => {
+    await openAfter(5)
+    const company = companyOn('2026-12-21', 50)
+    await until(() => expect(fakeDive.company).toEqual(company))
+    const shoal = SHOALS.find(({ id }) => id === company.shoal!.id)!
+    const [passer] = animalsOn('2026-12-21', 50)
+    act(() => fakeDive.events.onCompany?.([shoal.id]))
+    act(() => fakeDive.events.onPass?.(passer.id))
+    expect(screen.getByText(passer.name.en).closest('ul')).toHaveTextContent(passer.name.en + shoal.name.en)
+    act(() => fakeDive.events.onCompany?.([]))
+    expect(screen.queryByText(shoal.name.en)).toBeNull()
   })
 })
 
