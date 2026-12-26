@@ -15,13 +15,6 @@ export class FrameMeter {
   private windowStart: number | null = null
   private lowest: number | null = null
 
-  reset(): void {
-    this.times = []
-    this.windowsSeen = 0
-    this.windowStart = null
-    this.lowest = null
-  }
-
   push(now: number): void {
     const last = this.times.at(-1)
     if (last !== undefined && now - last > PAUSE_MS) {

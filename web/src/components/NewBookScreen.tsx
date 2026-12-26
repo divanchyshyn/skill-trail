@@ -130,7 +130,7 @@ function CoverQuestion({
       {Array.isArray(found) && <CoverChoices copy={copy} editions={found} change={change} />}
       {change.failed && (
         <p className="reader-problem" role="alert">
-          {copy.covers.notSaved}
+          {copy.common.failed}
         </p>
       )}
       <button

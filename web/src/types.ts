@@ -54,8 +54,6 @@ export interface Submarine {
   offer: string[]
 }
 
-export const PLAIN_SUBMARINE: Submarine = { name: null, parts: [], waiting: 0, offer: [] }
-
 export interface Progress {
   today: string
   summary: ProgressSummary

@@ -1,7 +1,5 @@
 import { METRES_PER_PAGE } from './depth'
-import { sortOldestFirst } from './logbook'
-import type { WaitingReading } from './readingSession'
-import type { Book, Reading } from './types'
+import type { Book, NewReading } from './types'
 
 /** The research station of a finished book. */
 export interface Station {
@@ -14,20 +12,14 @@ export interface Station {
  * A station for every finished book, from the surface down. It stands where the
  * last page of the book was read, up to the day it was finished. A book without
  * such a page has its station where the boat was at the end of that day. Nothing
- * of this is stored, so it follows every correction.
+ * of this is stored, so it follows every correction. The readings are oldest first.
  */
-export function stationsOf(
-  books: readonly Book[],
-  readings: Reading[],
-  waiting: readonly WaitingReading[],
-): Station[] {
+export function stationsOf(books: readonly Book[], readings: readonly NewReading[]): Station[] {
   let depth = 0
-  const steps = [...sortOldestFirst(readings), ...waiting]
-    .sort((left, right) => left.activityDate.localeCompare(right.activityDate))
-    .map(({ bookId, activityDate, pages }) => {
-      depth += pages * METRES_PER_PAGE
-      return { bookId, activityDate, depth }
-    })
+  const steps = readings.map(({ bookId, activityDate, pages }) => {
+    depth += pages * METRES_PER_PAGE
+    return { bookId, activityDate, depth }
+  })
   return books
     .flatMap((book) => {
       const { finishedOn } = book

@@ -33,7 +33,7 @@ export function FinishButton({ copy, finishing, guarded = false }: FinishButtonP
       </button>
       {failed && (
         <p className="reader-problem" role="alert">
-          {copy.stations.failed}
+          {copy.common.failed}
         </p>
       )}
     </>

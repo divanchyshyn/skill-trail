@@ -12,6 +12,7 @@ const en = {
     language: 'Language',
     sessionExpired: 'Your session ended. Sign in again.',
     logoutFailed: 'Could not sign out. Try again.',
+    failed: 'That did not work. Try again.',
     loadFailed: 'Could not load Skill Trail. Try again.',
     languageFailed: 'Could not save the language choice. Try again.',
     skipToContent: 'Skip to content',
@@ -64,7 +65,6 @@ const en = {
     nameQuestion: 'What is the submarine called?',
     named: 'That is what it says on the submarine now.',
     nameInvalid: 'Use at most 24 characters.',
-    failed: 'That did not work. Try again.',
     settingsTitle: 'The submarine',
     open: 'Open the Workshop',
     parts: {
@@ -122,7 +122,6 @@ const en = {
     search: 'Search',
     nothing: 'No cover found. Try fewer words, or the title as it stands on the book.',
     noAnswer: 'The National Library is not answering right now. Try again later.',
-    notSaved: 'That did not work. Try again.',
     source: 'Covers come from the National Library of Norway. Only the title is sent there.',
     pages: 'pages',
     pagesRead: '{read} of {all} pages read',
@@ -134,7 +133,6 @@ const en = {
     next: 'Continue',
     undo: 'Undo',
     back: 'Back',
-    failed: 'That did not work. Try again.',
   },
   notebook: {
     title: 'From the notebook',
@@ -239,6 +237,7 @@ const nb: Copy = {
     language: 'Språk',
     sessionExpired: 'Innloggingen er utløpt. Logg inn igjen.',
     logoutFailed: 'Kunne ikke logge ut. Prøv igjen.',
+    failed: 'Det gikk ikke. Prøv igjen.',
     loadFailed: 'Kunne ikke laste Skill Trail. Prøv igjen.',
     languageFailed: 'Kunne ikke lagre språkvalget. Prøv igjen.',
     skipToContent: 'Hopp til innholdet',
@@ -291,7 +290,6 @@ const nb: Copy = {
     nameQuestion: 'Hva heter ubåten?',
     named: 'Nå står det på ubåten.',
     nameInvalid: 'Bruk høyst 24 tegn.',
-    failed: 'Det gikk ikke. Prøv igjen.',
     settingsTitle: 'Ubåten',
     open: 'Åpne verkstedet',
     parts: {
@@ -349,7 +347,6 @@ const nb: Copy = {
     search: 'Søk',
     nothing: 'Fant ingen forside. Prøv færre ord, eller tittelen slik den står på boka.',
     noAnswer: 'Nasjonalbiblioteket svarer ikke akkurat nå. Prøv igjen senere.',
-    notSaved: 'Det gikk ikke. Prøv igjen.',
     source: 'Forsidene kommer fra Nasjonalbiblioteket. Bare tittelen sendes dit.',
     pages: 'sider',
     pagesRead: '{read} av {all} sider lest',
@@ -361,7 +358,6 @@ const nb: Copy = {
     next: 'Videre',
     undo: 'Angre',
     back: 'Tilbake',
-    failed: 'Det gikk ikke. Prøv igjen.',
   },
   notebook: {
     title: 'Fra notatboka',

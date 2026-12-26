@@ -5,7 +5,7 @@ import { Workspace } from '../components/Workspace'
 import { newBook } from '../demo/fakeServer'
 import { copyFor } from '../i18n'
 import { NO_SESSION } from '../readingSession'
-import { PLAIN_SUBMARINE, type Book, type Language, type Progress } from '../types'
+import type { Book, Language, Progress } from '../types'
 
 export const noProgress: Progress = {
   today: '2026-12-21',
@@ -17,7 +17,7 @@ export const noProgress: Progress = {
     finishedBooks: 0,
   },
   readings: [],
-  submarine: PLAIN_SUBMARINE,
+  submarine: { name: null, parts: [], waiting: 0, offer: [] },
 }
 
 /** Opens the grown-up area with these records. Pages that render this mock './dive'. */

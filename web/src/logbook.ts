@@ -1,9 +1,20 @@
 import { METRES_PER_PAGE } from './depth'
+import type { WaitingReading } from './readingSession'
 import type { Reading } from './types'
 
 export function sortOldestFirst(readings: Reading[]): Reading[] {
   return [...readings].sort(
     (left, right) => left.activityDate.localeCompare(right.activityDate) || left.id - right.id,
+  )
+}
+
+/** The same with the pages still on their way to the server. One of those can be from an earlier day. */
+export function withWaiting(
+  readings: Reading[],
+  waiting: readonly WaitingReading[],
+): (Reading | WaitingReading)[] {
+  return [...sortOldestFirst(readings), ...waiting].sort((left, right) =>
+    left.activityDate.localeCompare(right.activityDate),
   )
 }
 

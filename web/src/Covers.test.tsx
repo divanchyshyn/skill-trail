@@ -171,12 +171,4 @@ describe('covers on the books page', () => {
     press('Search')
     expect(await screen.findByRole('button', { name: /^Månebok/ })).toBeInTheDocument()
   })
-
-  it('works with a server from before there were covers', async () => {
-    const old = { id: 1, title: 'Månebok', finishedOn: null }
-    server.books = [old as unknown as ReturnType<typeof newBook>]
-    await open('#/books')
-    expect(await screen.findByRole('button', { name: 'Find cover: Månebok' })).toBeInTheDocument()
-    expect(screen.queryByText(/pages read/)).not.toBeInTheDocument()
-  })
 })

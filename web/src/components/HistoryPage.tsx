@@ -1,22 +1,14 @@
 import { useMemo, useState } from 'react'
 
 import { ApiError, api } from '../api'
-import { readStored } from '../device'
-import { waterColour } from '../dive/waterColour'
+import { waterBehindWords as water } from '../dive/waterColour'
 import { formatDay, formatDuration, formatNumber, pageWord } from '../format'
 import type { Copy } from '../i18n'
 import { loggedDays, type LoggedReading } from '../logbook'
 import type { Book, Language, NewReading, Reading } from '../types'
-import { PICTURE_KEY } from './DiveScene'
+import { storedPicture } from './DiveScene'
 import { ReadingFields } from './ReadingFields'
 import { Sheet } from './Sheet'
-
-/** Darker than the dive itself, so that words are easy to read in shallow water too. */
-const LIGHT = 0.42
-/** Closer to the surface the camera's picture is grey. */
-const SHALLOWEST = 14
-
-const water = (metres: number) => waterColour(Math.max(SHALLOWEST, metres), LIGHT)
 
 type Message = 'readingUpdated' | 'readingDeleted' | 'readingMissing'
 
@@ -48,7 +40,7 @@ export function HistoryPage({
 
   const days = useMemo(() => loggedDays(readings), [readings])
   const editing = readings.find((reading) => reading.id === editingId)
-  const picture = readStored(PICTURE_KEY)
+  const picture = storedPicture()
 
   function open(reading: Reading) {
     setEditingId(reading.id)
@@ -144,9 +136,7 @@ export function HistoryPage({
             className="way-down-boat"
             style={{ background: water(days[days.length - 1].to) }}
           >
-            {typeof picture === 'string' && picture.startsWith('data:image/') && (
-              <img src={picture} alt="" />
-            )}
+            {picture && <img src={picture} alt="" />}
             <p>{copy.workspace.historyHint}</p>
           </div>
         </div>
