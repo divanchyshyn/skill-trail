@@ -13,22 +13,17 @@ interface CoverSheetProps {
   /** The cover was changed or removed. */
   onChanged: () => Promise<void>
   onClose: () => void
-  onUnauthorized: () => void
 }
 
 /** Finding, changing or removing the cover of a book. */
-export function CoverSheet({ copy, book, onChanged, onClose, onUnauthorized }: CoverSheetProps) {
+export function CoverSheet({ copy, book, onChanged, onClose }: CoverSheetProps) {
   const [title, setTitle] = useState(book.title)
   const [question, setQuestion] = useState({ title: book.title })
   const found = useEditions(question)
-  const change = useCoverChange(
-    book.id,
-    async () => {
-      await onChanged()
-      onClose()
-    },
-    onUnauthorized,
-  )
+  const change = useCoverChange(book.id, async () => {
+    await onChanged()
+    onClose()
+  })
 
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

@@ -29,7 +29,6 @@ export function renderGrownUps({
 }: { progress?: Progress; books?: Book[]; language?: Language; address?: string } = {}) {
   window.history.replaceState(null, '', address)
   const onRefresh = vi.fn(async () => undefined)
-  const onUnauthorized = vi.fn()
   const workspace = (shown: Language) => (
     <Workspace
       copy={copyFor(shown)}
@@ -51,13 +50,11 @@ export function renderGrownUps({
       onLanguageChange={vi.fn()}
       onSignOut={vi.fn(async () => undefined)}
       logoutError={false}
-      onUnauthorized={onUnauthorized}
     />
   )
   const view = render(workspace(language))
   return {
     onRefresh,
-    onUnauthorized,
     changeLanguage: (next: Language) => view.rerender(workspace(next)),
   }
 }

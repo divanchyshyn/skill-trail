@@ -24,7 +24,6 @@ interface GrownUpAreaProps {
   stuckPages: number
   onAddReadings: (readings: NewReading[]) => void
   onRefresh: () => Promise<void>
-  onUnauthorized: () => void
   languagePending: boolean
   languageError: boolean
   onLanguageChange: (language: Language) => void
@@ -49,7 +48,6 @@ export function GrownUpArea({
   stuckPages,
   onAddReadings,
   onRefresh,
-  onUnauthorized,
   languagePending,
   languageError,
   onLanguageChange,
@@ -105,7 +103,6 @@ export function GrownUpArea({
           copy={copy}
           language={language}
           onRefresh={onRefresh}
-          onUnauthorized={onUnauthorized}
         />
       )}
 
@@ -128,7 +125,6 @@ export function GrownUpArea({
           readings={progress.readings}
           today={today}
           onRefresh={onRefresh}
-          onUnauthorized={onUnauthorized}
         />
       )}
 
@@ -145,7 +141,6 @@ export function GrownUpArea({
           logoutError={logoutError}
           onSignOut={onSignOut}
           onWorkshop={() => onNavigate('workshop')}
-          onUnauthorized={onUnauthorized}
         />
       )}
     </AppFrame>

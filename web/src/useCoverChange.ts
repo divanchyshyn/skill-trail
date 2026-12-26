@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-import { ApiError, api } from './api'
+import { api } from './api'
 import type { Edition } from './types'
 
 export interface CoverChange {
@@ -12,11 +12,7 @@ export interface CoverChange {
 }
 
 /** Stores or removes the cover of a book. The change is over when `onChanged` is done. */
-export function useCoverChange(
-  bookId: number,
-  onChanged: () => Promise<void>,
-  onUnauthorized: () => void,
-): CoverChange {
+export function useCoverChange(bookId: number, onChanged: () => Promise<void>): CoverChange {
   const [saving, setSaving] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
 
@@ -28,9 +24,8 @@ export function useCoverChange(
     try {
       await request()
       await onChanged()
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401) onUnauthorized()
-      else setFailed(true)
+    } catch {
+      setFailed(true)
       setSaving(null)
     }
   }

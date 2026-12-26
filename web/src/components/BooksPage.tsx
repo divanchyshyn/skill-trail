@@ -28,7 +28,6 @@ interface BooksPageProps {
   readings: Reading[]
   today: string
   onRefresh: () => Promise<void>
-  onUnauthorized: () => void
 }
 
 export function BooksPage({
@@ -38,7 +37,6 @@ export function BooksPage({
   readings,
   today,
   onRefresh,
-  onUnauthorized,
 }: BooksPageProps) {
   const [title, setTitle] = useState('')
   const [bookError, setBookError] = useState<BookError | null>(null)
@@ -82,10 +80,6 @@ export function BooksPage({
       setBookNotice('bookAdded')
       await onRefresh()
     } catch (requestError) {
-      if (requestError instanceof ApiError && requestError.status === 401) {
-        onUnauthorized()
-        return
-      }
       setBookError(addBookProblem(requestError))
     } finally {
       setSavingBook(false)
@@ -121,10 +115,6 @@ export function BooksPage({
       setBookListNotice('bookTitleUpdated')
       await onRefresh()
     } catch (requestError) {
-      if (requestError instanceof ApiError && requestError.status === 401) {
-        onUnauthorized()
-        return
-      }
       const problem = addBookProblem(requestError)
       setBookListError(problem === 'bookSaveFailed' ? 'bookRenameFailed' : problem)
     } finally {
@@ -175,10 +165,6 @@ export function BooksPage({
       setBookListNotice(book.finishedOn ? 'bookFinishUpdated' : 'bookFinished')
       await onRefresh()
     } catch (requestError) {
-      if (requestError instanceof ApiError && requestError.status === 401) {
-        onUnauthorized()
-        return
-      }
       if (requestError instanceof ApiError && requestError.code === 'validation_error') {
         setBookListError('finishDateInvalid')
       } else {
@@ -202,11 +188,7 @@ export function BooksPage({
       }
       setBookListNotice('bookFinishCleared')
       await onRefresh()
-    } catch (requestError) {
-      if (requestError instanceof ApiError && requestError.status === 401) {
-        onUnauthorized()
-        return
-      }
+    } catch {
       setBookListError('finishClearFailed')
     } finally {
       setClearingFinishId(null)
@@ -431,7 +413,6 @@ export function BooksPage({
           book={coverBook}
           onChanged={onRefresh}
           onClose={() => setCoverBookId(null)}
-          onUnauthorized={onUnauthorized}
         />
       )}
     </div>

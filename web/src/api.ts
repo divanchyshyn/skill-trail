@@ -25,7 +25,18 @@ export class ApiError extends Error {
   }
 }
 
+let sessionEnded: (() => void) | undefined
+
+/** Calls this when the server no longer accepts the session. The answer stops that again. */
+export function onSessionEnded(listener: () => void): () => void {
+  sessionEnded = listener
+  return () => {
+    sessionEnded = undefined
+  }
+}
+
 async function responseError(response: Response): Promise<ApiError> {
+  if (response.status === 401) sessionEnded?.()
   let code = 'request_failed'
   let message = 'The request failed.'
   try {

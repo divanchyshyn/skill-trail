@@ -76,6 +76,21 @@ describe('Skill Trail application', () => {
     expect(screen.getByLabelText('Password')).toBeInTheDocument()
   })
 
+  it.each([
+    ['settings', 'Norsk'],
+    ['settings', 'Download export'],
+    ['books', 'Find cover: Månebok'],
+  ])('asks for the password when the session has ended: %s, %s', async (page, button) => {
+    const server = stubServer()
+    window.history.replaceState(null, '', `#/${page}`)
+    render(<App />)
+    const found = await screen.findByRole('button', { name: button })
+    server.signedIn = false
+    fireEvent.click(found)
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Your session ended. Sign in again.')
+  })
+
   it('keeps the reading screen when the refresh at midnight fails', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-12-21T22:59:45Z'))

@@ -55,7 +55,6 @@ function renderHistory(readings: Reading[] = progress.readings) {
     copy: copyFor('en'),
     language: 'en' as const,
     onRefresh,
-    onUnauthorized: vi.fn(),
   }
   const view = render(<HistoryPage {...props} />)
   return {

@@ -42,8 +42,6 @@ const RETRY_MS = [2_000, 5_000, 15_000, 60_000]
 /** After this long away the records may have changed on another device. */
 const STALE_MS = 60_000
 
-const isUnauthorized = (error: unknown): boolean => error instanceof ApiError && error.status === 401
-
 type Sent = 'all' | 'some-refused' | 'unsure'
 
 /** Sends one page at a time. After a lost answer nobody here knows whether the page was stored. */
@@ -54,8 +52,8 @@ async function sendWaiting(change: ChangeSession): Promise<Sent> {
       const saved = await api.addReading({ requestId, bookId, activityDate, pages, activeSeconds })
       change((session) => markSaved(session, requestId, saved.id))
     } catch (error: unknown) {
-      if (isUnauthorized(error)) throw error
       if (!(error instanceof ApiError) || error.status >= 500) return 'unsure'
+      if (error.status === 401) throw error
       // A refused page must not hold up the others.
       sent = 'some-refused'
     }
@@ -64,7 +62,7 @@ async function sendWaiting(change: ChangeSession): Promise<Sent> {
 }
 
 /** The records from the server together with what this device still has to send. */
-export function useRecords(today: string, onUnauthorized: () => void): Records {
+export function useRecords(today: string): Records {
   const [session, setSession] = useState(loadSession)
   const [records, setRecords] = useState<Loaded | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
@@ -94,12 +92,10 @@ export function useRecords(today: string, onUnauthorized: () => void): Records {
       change((current) => dropWaiting(current, included))
       setRecords({ progress, books })
       setLoadFailed(false)
-    } catch (error: unknown) {
-      if (!mounted.current) return
-      if (isUnauthorized(error)) onUnauthorized()
-      else setLoadFailed(true)
+    } catch {
+      setLoadFailed(true)
     }
-  }, [change, onUnauthorized])
+  }, [change])
 
   // One at a time, so an answer never counts a page that is also counted as waiting.
   const sync = useCallback(() => {
@@ -111,18 +107,13 @@ export function useRecords(today: string, onUnauthorized: () => void): Records {
   const send = useCallback(
     <T,>(request: () => Promise<T>, apply: (current: Loaded, answer: T) => Loaded) => {
       const changed = lane.current.then(async () => {
-        try {
-          const answer = await request()
-          setRecords((current) => current && apply(current, answer))
-        } catch (error: unknown) {
-          if (isUnauthorized(error)) onUnauthorized()
-          throw error
-        }
+        const answer = await request()
+        setRecords((current) => current && apply(current, answer))
       })
       lane.current = changed.catch(() => undefined)
       return changed
     },
-    [onUnauthorized],
+    [],
   )
 
   const changeSubmarine = useCallback(
