@@ -30,10 +30,15 @@ export function fieldOfView(aspect: number): number {
   return aspect < 1 ? 60 : 44
 }
 
-export function distanceFor(halfWidth: number, aspect: number): number {
+/** How far away this much fits across the picture. */
+function reachFor(halfWidth: number, aspect: number): number {
   const halfHeight = Math.tan(MathUtils.degToRad(fieldOfView(aspect) / 2))
   // On a wide screen the height is the limit instead of the width.
-  return clamp(halfWidth / (halfHeight * Math.min(aspect, 0.98)), 5.2, 12)
+  return halfWidth / (halfHeight * Math.min(aspect, 0.98))
+}
+
+export function distanceFor(halfWidth: number, aspect: number): number {
+  return clamp(reachFor(halfWidth, aspect), 5.2, 12)
 }
 
 const LIMIT = { up: 48, down: -32 }
@@ -46,6 +51,18 @@ export function highestAngle(depth: number, distance: number, targetHeight = 0):
   return Math.min(LIMIT.up, MathUtils.radToDeg(Math.asin(room)))
 }
 
+/** What the camera was asked to look at instead of the whole boat. */
+export interface Focus {
+  /** Null keeps the usual view of the boat. */
+  view: (Shot & { target: readonly [x: number, y: number, z: number] }) | null
+  /** How far up the picture the boat moves, as a share of its height, to leave room for buttons. */
+  lift: number
+}
+
+const NO_FOCUS: Focus = { view: null, lift: 0 }
+/** Close enough to see a part well, without standing inside another one. */
+const NEAREST = 3.6
+
 /** Camera on a slow, heavy vehicle. The viewer can swing it around the boat and move it closer. */
 export class CameraRig {
   readonly camera = new PerspectiveCamera(60, 1, 0.15, 90)
@@ -56,6 +73,11 @@ export class CameraRig {
   private wantedZoom = 1
   private readonly pointers = new Map<number, { x: number; y: number }>()
   private pinch = 0
+  private focus = NO_FOCUS
+  /** Where the camera looks from now, on its way to where it should. */
+  private readonly shot = { azimuth: 0, elevation: 0, distance: 0, lift: 0 }
+  private readonly wantedTarget = new Vector3()
+  private settled = false
   private readonly stop: () => void
 
   constructor(surface: HTMLElement) {
@@ -111,19 +133,41 @@ export class CameraRig {
     this.camera.updateProjectionMatrix()
   }
 
+  /** Turns to a part, or back to the whole boat. Turning by hand starts again from there. */
+  look(focus: Focus | null): void {
+    this.focus = focus ?? NO_FOCUS
+    this.wanted = { x: 0, y: 0 }
+    this.wantedZoom = 1
+  }
+
   update(depth: number, seconds: number, time: number, sway: number): void {
     const follow = 1 - Math.exp(-seconds * 5)
     this.swing.x += (this.wanted.x - this.swing.x) * follow
     this.swing.y += (this.wanted.y - this.swing.y) * follow
     this.zoom += (this.wantedZoom - this.zoom) * follow
 
-    const shot = shotAt(depth)
     const aspect = this.camera.aspect
+    const { view, lift } = this.focus
+    const shot = view ?? shotAt(depth)
+    const wide = distanceFor(shot.halfWidth, aspect)
+    const goal = {
+      azimuth: shot.azimuth,
+      elevation: shot.elevation,
+      distance: view ? Math.max(NEAREST, reachFor(shot.halfWidth, aspect)) : wide,
+      lift,
+    }
+    if (view) this.wantedTarget.set(...view.target)
+    else this.wantedTarget.set(0.35, aspect < 1 ? -0.35 : -0.45, 0)
+    // Without motion, or at the very first picture, there is no way to travel.
+    const travel = this.settled && sway > 0 ? 1 - Math.exp(-seconds * 2.6) : 1
+    this.settled = true
+    for (const key of ['azimuth', 'elevation', 'distance', 'lift'] as const) this.shot[key] += (goal[key] - this.shot[key]) * travel
+    this.target.lerp(this.wantedTarget, travel)
+
     const drift = (a: number, b: number): number => (Math.sin(time * a) * 0.6 + Math.sin(time * b + 1.7) * 0.4) * sway
-    const azimuth = MathUtils.degToRad(shot.azimuth + this.swing.x + drift(0.11, 0.23) * 3)
-    const distance = distanceFor(shot.halfWidth, aspect) * this.zoom
-    this.target.set(0.35, aspect < 1 ? -0.35 : -0.45, 0)
-    const wantedElevation = shot.elevation + this.swing.y + drift(0.17, 0.31) * 1.2
+    const azimuth = MathUtils.degToRad(this.shot.azimuth + this.swing.x + drift(0.11, 0.23) * 3)
+    const distance = this.shot.distance * this.zoom
+    const wantedElevation = this.shot.elevation + this.swing.y + drift(0.17, 0.31) * 1.2
     const elevation = MathUtils.degToRad(clamp(wantedElevation, LIMIT.down, highestAngle(depth, distance, this.target.y)))
 
     this.camera.position.set(
@@ -133,6 +177,8 @@ export class CameraRig {
     )
     this.camera.up.set(drift(0.19, 0.41) * 0.012, 1, 0).normalize()
     this.camera.lookAt(this.target)
+    // Looking a little lower puts the boat higher in the picture.
+    this.camera.rotateX(-Math.atan(2 * this.shot.lift * Math.tan(MathUtils.degToRad(this.camera.fov / 2))))
     this.camera.updateMatrixWorld()
   }
 
