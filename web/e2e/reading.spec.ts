@@ -20,8 +20,9 @@ async function useFastClock(page: Page) {
 
 test('a page from Start to the new depth, with a reload in the middle', async ({ page }) => {
   await useFastClock(page)
-  await startWith(page, BOOK, (today) => [{ activityDate: today, pages: 1, activeSeconds: 200 }])
-  await expect(depth(page)).toHaveText('10 m')
+  // From the surface to 10 m there is no find. One would cover Start before the second tap below.
+  await startWith(page, BOOK)
+  await expect(depth(page)).toHaveText('0 m')
 
   await button(page, 'Start').click()
   await expect(page.getByRole('heading', { level: 1, name: BOOK })).toBeVisible()
@@ -36,12 +37,12 @@ test('a page from Start to the new depth, with a reload in the middle', async ({
   await button(page, 'Page done').click()
   await button(page, 'Start').click({ force: true })
   await expect(page.getByRole('timer')).toHaveCount(0)
-  await expect(page.locator('.recent-pages li')).toHaveText(['3:20', /^3:3\d$/])
+  await expect(page.locator('.recent-pages li')).toHaveText([/^3:3\d$/])
   await page.clock.resume()
-  await expect(depth(page)).toHaveText('20 m')
+  await expect(depth(page)).toHaveText('10 m')
   await expect(page.locator('.week-lamp-lit')).toHaveCount(1)
   await page.reload()
-  await expect(depth(page)).toHaveText('20 m')
+  await expect(depth(page)).toHaveText('10 m')
   await expect(page.getByRole('timer')).toHaveCount(0)
 
   // The next page begins by hand.
@@ -51,18 +52,18 @@ test('a page from Start to the new depth, with a reload in the middle', async ({
   await button(page, 'Pause').click()
   await button(page, 'Done for today').click()
   await expect(button(page, 'Start')).toBeVisible()
-  expect((await progress(page)).readings).toHaveLength(2)
+  expect((await progress(page)).readings).toHaveLength(1)
 
   // A page can be corrected afterwards, and the dive follows.
   await openPage(page, 'History')
-  await expect(page.locator('.reading-row')).toHaveCount(2)
+  await expect(page.locator('.reading-row')).toHaveCount(1)
   await page.locator('.reading-row').filter({ hasText: /3:3\d per page/ }).click()
   const editor = page.getByRole('dialog')
   await editor.getByLabel('Whole pages').fill('3')
   await editor.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByText('Reading updated.', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: /To the dive/ }).click()
-  await expect(depth(page)).toHaveText('40 m')
+  await expect(depth(page)).toHaveText('30 m')
 })
 
 test('pages wait on the device until the connection is back', async ({ page, context }) => {
