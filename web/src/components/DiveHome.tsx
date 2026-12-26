@@ -17,11 +17,15 @@ interface DiveHomeProps {
   depth: number
   week: WeekDay[]
   pagesToday: number
+  /** Time per page for the latest pages. The last one is the page just read. */
+  recentPages: { key: string; seconds: number }[]
   books: Book[]
   book: Book | null
   /** A page that is not finished: its time so far, and whether to ask what became of it. */
   openPage: { seconds: number; stoppedByItself: boolean; asking: boolean } | null
   hideClock: boolean
+  /** True for a moment after a finished page, when a tap is a slip. */
+  guarded: boolean
   /** Pages the server did not take yet, when sending them has failed. */
   stuckPages: number
   onRetry: () => void
@@ -41,10 +45,12 @@ export function DiveHome({
   depth,
   week,
   pagesToday,
+  recentPages,
   books,
   book,
   openPage,
   hideClock,
+  guarded,
   stuckPages,
   onRetry,
   onStart,
@@ -117,16 +123,36 @@ export function DiveHome({
     }
     return (
       <>
+        {pagesToday > 0 && !hideClock && (
+          <div className="recent-pages">
+            <h2 id="recent-pages-title">{copy.dive.recentPages}</h2>
+            <ol aria-labelledby="recent-pages-title">
+              {recentPages.map((page) => (
+                <li key={page.key}>{formatDuration(page.seconds)}</li>
+              ))}
+            </ol>
+          </div>
+        )}
         <button
           type="button"
           className="book-button"
           aria-label={`${copy.dive.changeBook}: ${book.title}`}
-          onClick={() => setPicking(true)}
+          aria-disabled={guarded}
+          onClick={() => {
+            if (!guarded) setPicking(true)
+          }}
         >
           <span className="book-button-title">{book.title}</span>
           <span aria-hidden="true">{copy.dive.changeBook}</span>
         </button>
-        <button type="button" className="main-button" onClick={onStart}>
+        <button
+          type="button"
+          className="main-button"
+          aria-disabled={guarded}
+          onClick={() => {
+            if (!guarded) onStart()
+          }}
+        >
           {copy.dive.start}
         </button>
       </>

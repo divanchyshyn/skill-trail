@@ -72,6 +72,10 @@
   transform: scale(0.985);
 }
 
+.main-button[aria-disabled='true'] {
+  background: #a9b8c0;
+}
+
 /* The dive */
 
 .dive-home {
@@ -219,6 +223,42 @@
 .dive-today {
   margin: 0.8rem 0 0;
   font-size: 1rem;
+  font-weight: 600;
+}
+
+/* The page just read, plainly beside the ones before it. */
+.recent-pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.2rem 0.9rem;
+  margin-bottom: -0.4rem;
+  padding: 0 0.2rem;
+  color: rgb(233 241 245 / 80%);
+  text-shadow: 0 0 0.6rem rgb(0 10 18 / 70%);
+}
+
+.recent-pages h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+.recent-pages ol {
+  display: flex;
+  align-items: baseline;
+  gap: 0.9rem;
+  margin: 0;
+  padding: 0;
+  font-size: 1.1rem;
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+}
+
+.recent-pages li:last-child {
+  color: var(--light);
+  font-size: 1.5rem;
   font-weight: 600;
 }
 
@@ -470,42 +510,12 @@
   font-size: 1.5rem;
 }
 
-.recent-pages {
-  color: var(--light-soft);
-  text-align: center;
-}
-
-.reading-screen .recent-pages h2 {
-  margin: 0 0 0.4rem;
-  font-size: 0.95rem;
-  font-weight: 500;
-}
-
-.recent-pages ol {
-  display: flex;
-  justify-content: center;
-  gap: 1.4rem;
-  margin: 0;
-  padding: 0;
-  font-size: 1.35rem;
-  font-variant-numeric: tabular-nums;
-  list-style: none;
-}
-
 .reading-controls {
   display: flex;
   width: 100%;
   max-width: 34rem;
   flex-direction: column;
   gap: 0.7rem;
-}
-
-.page-saved {
-  min-height: 1.6rem;
-  margin: 0;
-  color: var(--light);
-  font-size: 1.1rem;
-  text-align: center;
 }
 
 .page-done-button {
@@ -520,11 +530,6 @@
   border-color: #1b3341;
   color: #8fa5b1;
   background: #0f2430;
-}
-
-.reading-small-buttons {
-  display: flex;
-  justify-content: space-between;
 }
 
 /* A phone on its side: words to the left, buttons to the right. */

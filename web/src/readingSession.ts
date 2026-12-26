@@ -15,14 +15,12 @@ import type { NewReading } from './types'
 /**
  * The reading going on at this device, and finished pages the server has not
  * confirmed yet. Both live in one stored value, so finishing a page (keep it,
- * restart the clock) happens completely or not at all.
+ * stop the clock) happens completely or not at all.
  */
 export interface ReadingSession {
   clock: StopwatchState
   /** The book the clock is running for. */
   bookId: number | null
-  /** Pages finished since Start. */
-  pagesRead: number
   waiting: WaitingReading[]
 }
 
@@ -36,7 +34,6 @@ export interface WaitingReading extends NewReading {
 export const NO_SESSION: ReadingSession = {
   clock: IDLE_STOPWATCH,
   bookId: null,
-  pagesRead: 0,
   waiting: [],
 }
 
@@ -57,18 +54,13 @@ function isWaitingReading(value: unknown): value is WaitingReading {
 export function loadSession(): ReadingSession {
   const stored = readStored(SESSION_KEY)
   if (typeof stored !== 'object' || stored === null) return NO_SESSION
-  const { clock, bookId, pagesRead, waiting } = stored as Record<string, unknown>
+  const { clock, bookId, waiting } = stored as Record<string, unknown>
   const pages = Array.isArray(waiting) ? waiting.filter(isWaitingReading) : []
   const restored = restoreStopwatch(clock)
   if (restored.phase === 'idle' || typeof bookId !== 'number') {
     return { ...NO_SESSION, waiting: pages }
   }
-  return {
-    clock: restored,
-    bookId,
-    pagesRead: typeof pagesRead === 'number' ? pagesRead : 0,
-    waiting: pages,
-  }
+  return { clock: restored, bookId, waiting: pages }
 }
 
 /** Always starts from what is stored, so two open windows do not overwrite each other's pages. */
@@ -84,7 +76,7 @@ export function newRequestId(): string {
 }
 
 export function startReading(session: ReadingSession, bookId: number, now: number): ReadingSession {
-  return { ...session, clock: startStopwatch(now), bookId, pagesRead: 0 }
+  return { ...session, clock: startStopwatch(now), bookId }
 }
 
 export function pauseReading(session: ReadingSession, now: number): ReadingSession {
@@ -97,7 +89,7 @@ export function resumeReading(session: ReadingSession, now: number): ReadingSess
   return { ...session, clock: ranOut ? startStopwatch(now) : resumeStopwatch(session.clock, now) }
 }
 
-/** Keeps one page and starts timing the next. A paused clock stays paused, at zero. */
+/** Keeps the page and puts the clock away. The next page begins with Start. */
 export function finishPage(
   session: ReadingSession,
   now: number,
@@ -112,16 +104,10 @@ export function finishPage(
     activeSeconds: Math.max(1, elapsedWholeSeconds(elapsedMs(session.clock, now))),
     requestId,
   }
-  const fresh = startStopwatch(now)
-  return {
-    ...session,
-    clock: session.clock.phase === 'running' ? fresh : pauseStopwatch(fresh, now),
-    pagesRead: session.pagesRead + 1,
-    waiting: [...session.waiting, page],
-  }
+  return { ...NO_SESSION, waiting: [...session.waiting, page] }
 }
 
-/** Puts the clock away. Waiting pages stay until the server has them. */
+/** Puts the clock away without a page. Waiting pages stay until the server has them. */
 export function endReading(session: ReadingSession): ReadingSession {
   return { ...NO_SESSION, waiting: session.waiting }
 }
