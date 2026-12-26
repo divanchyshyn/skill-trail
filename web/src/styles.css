@@ -842,3 +842,137 @@ a {
     animation-iteration-count: 1 !important;
   }
 }
+
+/* Covers */
+
+.book-row-covered {
+  grid-template-columns: 4.6rem minmax(0, 1fr);
+  align-items: start;
+  column-gap: 1rem;
+}
+
+.book-details {
+  display: grid;
+  gap: 0.6rem;
+}
+
+/* The cover is also the button that changes it. */
+.book-cover {
+  display: grid;
+  min-height: 6.2rem;
+  place-items: center;
+  padding: 0.3rem;
+  border: 1px dashed var(--control-line);
+  border-radius: 0.5rem;
+  color: var(--light-soft);
+  background: transparent;
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.book-cover:has(img) {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+}
+
+.book-cover img,
+.cover-choices img {
+  display: block;
+  max-width: 100%;
+  border-radius: 0.25rem;
+  box-shadow: 0 0.2rem 0.9rem rgb(0 0 0 / 45%);
+}
+
+.book-pages {
+  margin-top: -0.35rem;
+  color: var(--light-soft);
+}
+
+.cover-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
+  gap: 1.1rem 0.8rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cover-choices button {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  align-content: start;
+  gap: 0.15rem;
+  padding: 0.3rem;
+  border: 0;
+  border-radius: 0.6rem;
+  color: var(--light);
+  background: transparent;
+  text-align: left;
+  touch-action: manipulation;
+}
+
+.cover-choices button[aria-pressed='true'] {
+  background: rgb(233 241 245 / 16%);
+}
+
+.cover-choices button[aria-disabled='true']:not([aria-pressed='true']) {
+  opacity: 0.45;
+}
+
+/* All the same height, standing on one line, whatever shape the book has. */
+.cover-choices img {
+  height: 8.5rem;
+  margin-bottom: 0.4rem;
+  object-fit: contain;
+  object-position: left bottom;
+  box-shadow: none;
+}
+
+.cover-choices span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  font-size: 0.95rem;
+  font-weight: 600;
+  -webkit-line-clamp: 2;
+  line-height: 1.25;
+}
+
+.cover-choices small {
+  color: var(--light-soft);
+  font-size: 0.88rem;
+}
+
+.cover-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0.7rem;
+}
+
+.sheet .cover-search .button {
+  width: auto;
+}
+
+/* Tall enough for a row of covers, so the panel does not jump when they come. */
+.cover-result {
+  min-height: 12.5rem;
+}
+
+.cover-result > p,
+.cover-note {
+  margin: 0;
+  color: var(--light-soft);
+}
+
+.cover-note {
+  font-size: 0.92rem;
+}
+
+.cover-actions {
+  display: flex;
+  justify-content: space-between;
+}

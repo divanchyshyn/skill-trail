@@ -125,6 +125,7 @@ export function GrownUpArea({
           copy={copy}
           language={language}
           books={books}
+          readings={progress.readings}
           today={today}
           onRefresh={onRefresh}
           onUnauthorized={onUnauthorized}

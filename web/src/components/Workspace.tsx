@@ -77,6 +77,7 @@ export function Workspace({
 
   const pause = useCallback(() => change((current) => pauseReading(current, Date.now())), [change])
   const { page, navigate, leave } = useRoute(clock.phase === 'running', pause)
+  const leaveNewBook = useCallback(() => leave('new-book'), [leave])
   const [choice, setChoice] = useState(() => restoreChoice(readStored(BOOK_CHOICE_KEY)))
   const [asking, setAsking] = useState(false)
   const [hideClock, setHideClock] = useState(() => readStored(HIDE_CLOCK_KEY) === true)
@@ -316,9 +317,12 @@ export function Workspace({
           onAdded={async (added) => {
             pickBook(added.id)
             await sync()
-            leave('new-book')
           }}
-          onCancel={() => leave('new-book')}
+          onCoverChosen={async () => {
+            await sync()
+            leaveNewBook()
+          }}
+          onClose={leaveNewBook}
           onUnauthorized={onUnauthorized}
         />
       )}

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError, api } from './api'
 import { HistoryPage } from './components/HistoryPage'
+import { newBook } from './demo/fakeServer'
 import { copyFor } from './i18n'
 import { PLAIN_SUBMARINE, type Progress, type Reading } from './types'
 
@@ -49,7 +50,7 @@ function renderHistory(readings: Reading[] = progress.readings) {
   const onRefresh = vi.fn(async () => undefined)
   const props = {
     readings,
-    books: [{ id: 1, title: 'Månebok', finishedOn: null }],
+    books: [newBook(1, 'Månebok')],
     today: '2026-12-21',
     copy: copyFor('en'),
     language: 'en' as const,

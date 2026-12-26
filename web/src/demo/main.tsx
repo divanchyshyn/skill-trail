@@ -5,7 +5,8 @@ import App from '../App'
 import '../styles.css'
 import '../reader.css'
 import { osloDate } from '../useOsloDate'
-import { FakeServer } from './fakeServer'
+import { MADE_UP_EDITIONS } from './editions'
+import { FakeServer, newBook } from './fakeServer'
 
 /**
  * The whole app with made-up records and no server, to try on a phone before a
@@ -18,7 +19,8 @@ const server = new FakeServer()
 const today = Date.now()
 server.language = 'nb'
 server.today = osloDate(new Date(today))
-server.books.push({ id: 2, title: 'Boka om broer', finishedOn: null })
+server.books.push(newBook(2, 'Boka om broer'))
+server.editions = MADE_UP_EDITIONS
 /** Pages on each day back from yesterday, so that some days have none. */
 const PAGES_A_DAY = [3, 2, 4, 1, 2, 0, 3, 2, 2, 0, 0, 1, 3, 2]
 const madeUp: [bookId: number, daysAgo: number, seconds: number][] = []

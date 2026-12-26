@@ -8,6 +8,22 @@ export interface Book {
   id: number
   title: string
   finishedOn: string | null
+  /** The address of its cover on our own server. */
+  cover: string | null
+  /** How many pages the edition with this cover has, if the library knows. */
+  pages: number | null
+}
+
+/** One printing of a book in the National Library's catalogue. */
+export interface Edition {
+  /** The library's name for the picture of its cover. */
+  picture: string
+  title: string
+  author: string | null
+  year: string | null
+  pages: number | null
+  /** The picture itself, in a `data:` address. */
+  preview: string
 }
 
 export interface ProgressSummary {

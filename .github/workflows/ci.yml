@@ -163,6 +163,9 @@ jobs:
       WEB_PORT: "15173"
       PUBLIC_ORIGIN: http://127.0.0.1:15173
       COOKIE_SECURE: "false"
+      # The tests ask a stand-in with made-up books, never the real library.
+      COMPOSE_PROFILES: e2e
+      LIBRARY_ORIGIN: http://library:8090
       E2E_BASE_URL: http://127.0.0.1:15173
       E2E_APP_PASSWORD: SkillTrailApp!2026
     steps:
