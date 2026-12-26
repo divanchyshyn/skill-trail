@@ -9,10 +9,11 @@ use axum::{
     Router,
     http::{Method, StatusCode},
 };
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use chrono::NaiveDate;
 use common::{
-    TestClock, api, app_cookie, create_book, create_reading, json_body, seed_access, test_app,
-    waits_for_a_lock,
+    TestClock, api, app_cookie, create_book, create_reading, jpeg, json_body, seed_access,
+    test_app, waits_for_a_lock,
 };
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
@@ -62,9 +63,19 @@ async fn submarine(pool: &PgPool) -> (Option<String>, Vec<String>) {
         .unwrap()
 }
 
+/// The same records as an app from before there were covers saved them.
+fn sample_v4() -> Value {
+    let mut document = sample();
+    document["formatVersion"] = json!(4);
+    for book in document["books"].as_array_mut().unwrap() {
+        book.as_object_mut().unwrap().remove("cover");
+    }
+    document
+}
+
 /// The same records as an app from before the Workshop saved them.
 fn sample_v3() -> Value {
-    let mut document = sample();
+    let mut document = sample_v4();
     document["formatVersion"] = json!(3);
     document.as_object_mut().unwrap().remove("submarine");
     document
@@ -72,13 +83,16 @@ fn sample_v3() -> Value {
 
 fn sample() -> Value {
     json!({
-        "formatVersion": 4,
+        "formatVersion": 5,
         "exportedAt": "2026-12-21T12:00:00Z",
         "settings": {"language": "nb"},
         "submarine": {"name": "Havfruen", "parts": ["drone", "light-bar"]},
         "books": [
-            {"id": 2, "title": "Månebok", "finishedOn": "2026-12-20"},
-            {"id": 5, "title": "Havbok", "finishedOn": null}
+            {
+                "id": 2, "title": "Månebok", "finishedOn": "2026-12-20",
+                "cover": {"pages": 96, "image": STANDARD.encode(jpeg(1))}
+            },
+            {"id": 5, "title": "Havbok", "finishedOn": null, "cover": null}
         ],
         "readingRecords": [
             {
@@ -136,6 +150,17 @@ async fn an_export_restored_into_an_empty_database_exports_the_same_again(pool: 
     .await;
     assert_eq!(finished.status(), StatusCode::OK);
 
+    // One cover from an edition with a known number of pages, one without.
+    for (book, mark, pages) in [(books[0], 1, Some(96)), (books[3], 2, None)] {
+        sqlx::query("INSERT INTO book_covers (book_id, image, pages) VALUES ($1, $2, $3)")
+            .bind(book)
+            .bind(jpeg(mark))
+            .bind(pages)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+
     // The later day is entered first, and two readings share a day.
     let mut readings = Vec::new();
     for (book, date, pages, seconds) in [
@@ -172,13 +197,16 @@ async fn an_export_restored_into_an_empty_database_exports_the_same_again(pool: 
     assert_eq!(named.status(), StatusCode::OK);
     let progress = api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await;
     let progress = json_body(progress).await;
+    let listed = api(&app, Method::GET, "/api/books", None, Some(&cookie)).await;
+    let listed = json_body(listed).await;
+    assert!(listed[0]["cover"].is_string() && listed[2]["cover"].is_string());
     let before = export(&app, &cookie).await;
 
     sqlx::query("UPDATE submarine SET name = NULL, parts = '{}'")
         .execute(&pool)
         .await
         .unwrap();
-    sqlx::query("TRUNCATE books, reading_records RESTART IDENTITY")
+    sqlx::query("TRUNCATE books, book_covers, reading_records RESTART IDENTITY")
         .execute(&pool)
         .await
         .unwrap();
@@ -206,6 +234,8 @@ async fn an_export_restored_into_an_empty_database_exports_the_same_again(pool: 
     );
     let restored = api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await;
     assert_eq!(json_body(restored).await, progress);
+    let restored = api(&app, Method::GET, "/api/books", None, Some(&cookie)).await;
+    assert_eq!(json_body(restored).await, listed);
 
     // New records continue after the restored ones.
     let new_book = create_book(&app, &cookie, "Ny bok").await["id"]
@@ -233,6 +263,22 @@ async fn an_export_from_before_the_workshop_restores_a_plain_submarine(pool: PgP
     let again = entries(&export(&app, &cookie).await);
     let mut expected = sample();
     expected["submarine"] = json!({"name": null, "parts": []});
+    expected["books"][0]["cover"] = json!(null);
+    let again: Value = serde_json::from_str(&again["skill-trail.json"]).unwrap();
+    assert_eq!(again, expected);
+}
+
+#[sqlx::test]
+async fn an_export_from_before_the_covers_restores_everything_it_has(pool: PgPool) {
+    seed_access(&pool).await;
+    let file = read_export(sample_v4().to_string().as_bytes(), today()).unwrap();
+    restore(&pool, &file.snapshot).await.unwrap();
+
+    let app = test_app(pool.clone(), TestClock::default_test());
+    let cookie = app_cookie(&app).await;
+    let again = entries(&export(&app, &cookie).await);
+    let mut expected = sample();
+    expected["books"][0]["cover"] = json!(null);
     let again: Value = serde_json::from_str(&again["skill-trail.json"]).unwrap();
     assert_eq!(again, expected);
 }
@@ -420,13 +466,13 @@ async fn a_damaged_zip_file_is_refused(pool: PgPool) {
 
 #[test]
 fn unknown_format_versions_are_refused_by_name() {
-    for version in [2, 5] {
+    for version in [2, 6] {
         let error = read_error(&json!({"formatVersion": version, "somethingNew": true}));
         assert!(
             error.contains(&format!("format version {version}")),
             "{error}"
         );
-        assert!(error.contains("versions 3 and 4"), "{error}");
+        assert!(error.contains("versions 3 to 5"), "{error}");
     }
 }
 
@@ -435,6 +481,17 @@ fn only_exactly_the_exported_fields_are_accepted() {
     for (sample, places) in [
         (
             sample(),
+            vec![
+                "",
+                "/settings",
+                "/submarine",
+                "/books/0",
+                "/books/0/cover",
+                "/readingRecords/0",
+            ],
+        ),
+        (
+            sample_v4(),
             vec![
                 "",
                 "/settings",
@@ -465,10 +522,13 @@ fn only_exactly_the_exported_fields_are_accepted() {
         }
     }
 
-    // The old format never had a submarine, so one there was added by hand.
-    let mut mixed = sample();
-    mixed["formatVersion"] = json!(3);
-    assert!(read_error(&mixed).contains("not a valid"));
+    // The old formats never had these, so they were added by hand.
+    let mut with_covers = sample();
+    with_covers["formatVersion"] = json!(4);
+    assert!(read_error(&with_covers).contains("not a valid"));
+    let mut with_a_submarine = sample_v4();
+    with_a_submarine["formatVersion"] = json!(3);
+    assert!(read_error(&with_a_submarine).contains("not a valid"));
 }
 
 #[test]
@@ -506,6 +566,19 @@ fn values_the_app_would_refuse_are_refused_without_quoting_them() {
         ("/books/0/title", json!("Solbok"), "Reading 3"),
         ("/books/0/finishedOn", json!("2026-12-22"), "future"),
         ("/books/0/finishedOn", json!("2026-02-30"), "not a valid"),
+        ("/books/0/cover/image", json!("Hemmelig!"), "not a valid"),
+        (
+            "/books/0/cover/image",
+            json!(STANDARD.encode("<svg/>")),
+            "Book 2: The cover is not a usable JPEG",
+        ),
+        (
+            "/books/0/cover/image",
+            json!(STANDARD.encode(vec![0xff; 128 * 1024 + 1])),
+            "Book 2: The cover is too large",
+        ),
+        ("/books/0/cover/image", json!(null), "not a valid"),
+        ("/books/0/cover/pages", json!(0), "Book 2: The number"),
         ("/readingRecords/0/id", json!(-1), "out of range"),
         (
             "/readingRecords/0/id",

@@ -79,6 +79,22 @@ impl ApiError {
         )
     }
 
+    pub fn cover_not_found() -> Self {
+        Self::new(
+            StatusCode::NOT_FOUND,
+            "cover_not_found",
+            "That book has no cover.",
+        )
+    }
+
+    pub fn library_unavailable() -> Self {
+        Self::new(
+            StatusCode::BAD_GATEWAY,
+            "library_unavailable",
+            "The library did not answer. Please try again later.",
+        )
+    }
+
     pub fn part_not_offered() -> Self {
         Self::new(
             StatusCode::CONFLICT,

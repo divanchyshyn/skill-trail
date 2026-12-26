@@ -13,6 +13,7 @@ use skill_trail::{
     config::{Config, database_url_from_env},
     db,
     domain::oslo_today,
+    library::Library,
     restore,
     state::AppState,
 };
@@ -95,7 +96,12 @@ async fn serve() -> anyhow::Result<()> {
     let listener = TcpListener::bind(&config.bind_addr)
         .await
         .with_context(|| format!("bind {}", config.bind_addr))?;
-    let state = AppState::new(pool, &config.public_origin, config.cookie_secure);
+    let library = match &config.library_origin {
+        Some(origin) => Library::at(origin),
+        None => Library::national(),
+    };
+    let state =
+        AppState::new(pool, &config.public_origin, config.cookie_secure).with_library(library);
 
     tracing::info!(address = %listener.local_addr()?, "Skill Trail API listening");
     axum::serve(listener, app(state, config.static_dir))
@@ -148,8 +154,14 @@ async fn restore_export(file: &str) -> anyhow::Result<()> {
     let pool = connect_database().await?;
     restore::restore(&pool, &export.snapshot).await?;
     println!(
-        "Restored {} books, {} readings and {} parts from the export made at {}.",
+        "Restored {} books, {} covers, {} readings and {} parts from the export made at {}.",
         export.snapshot.books.len(),
+        export
+            .snapshot
+            .books
+            .iter()
+            .filter(|book| book.cover.is_some())
+            .count(),
         export.snapshot.readings.len(),
         export.snapshot.submarine.parts.len(),
         export.exported_at

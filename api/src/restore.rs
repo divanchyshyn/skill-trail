@@ -10,6 +10,7 @@ use sqlx::PgPool;
 use zip::ZipArchive;
 
 use crate::{
+    covers::{validate_cover, validate_page_count},
     domain::{normalize_title, validate_finish_date, validate_reading},
     export::{
         ExportBook, ExportReading, ExportSettings, ExportSnapshot, ExportSubmarine, FORMAT_VERSION,
@@ -45,6 +46,52 @@ struct Document {
     reading_records: Vec<ExportReading>,
 }
 
+/// From before there were covers.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct BookV4 {
+    id: i64,
+    title: String,
+    #[serde(deserialize_with = "Option::deserialize")]
+    finished_on: Option<NaiveDate>,
+}
+
+impl From<BookV4> for ExportBook {
+    fn from(old: BookV4) -> Self {
+        Self {
+            id: old.id,
+            title: old.title,
+            finished_on: old.finished_on,
+            cover: None,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DocumentV4 {
+    #[serde(rename = "formatVersion")]
+    format_version: u32,
+    exported_at: DateTime<Utc>,
+    settings: ExportSettings,
+    submarine: ExportSubmarine,
+    books: Vec<BookV4>,
+    reading_records: Vec<ExportReading>,
+}
+
+impl From<DocumentV4> for Document {
+    fn from(old: DocumentV4) -> Self {
+        Self {
+            _format_version: old.format_version,
+            exported_at: old.exported_at,
+            settings: old.settings,
+            submarine: old.submarine,
+            books: old.books.into_iter().map(ExportBook::from).collect(),
+            reading_records: old.reading_records,
+        }
+    }
+}
+
 /// From before the Workshop, when there was nothing to say about the submarine.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -53,14 +100,14 @@ struct DocumentV3 {
     format_version: u32,
     exported_at: DateTime<Utc>,
     settings: ExportSettings,
-    books: Vec<ExportBook>,
+    books: Vec<BookV4>,
     reading_records: Vec<ExportReading>,
 }
 
-impl From<DocumentV3> for Document {
+impl From<DocumentV3> for DocumentV4 {
     fn from(old: DocumentV3) -> Self {
         Self {
-            _format_version: old.format_version,
+            format_version: old.format_version,
             exported_at: old.exported_at,
             settings: old.settings,
             submarine: ExportSubmarine::default(),
@@ -82,9 +129,10 @@ pub fn read_export(file: &[u8], today: NaiveDate) -> Result<ExportFile> {
     let version = parse::<VersionOnly>(&json)?.format_version;
     let document = match version {
         FORMAT_VERSION => parse::<Document>(&json)?,
-        3 => parse::<DocumentV3>(&json)?.into(),
+        4 => parse::<DocumentV4>(&json)?.into(),
+        3 => DocumentV4::from(parse::<DocumentV3>(&json)?).into(),
         _ => bail!(
-            "The export has format version {version}, but this program only reads versions 3 and {FORMAT_VERSION}."
+            "The export has format version {version}, but this program only reads versions 3 to {FORMAT_VERSION}."
         ),
     };
     check_submarine(&document.submarine)?;
@@ -153,6 +201,11 @@ fn check(books: &[ExportBook], readings: &[ExportReading], today: NaiveDate) -> 
             validate_finish_date(finished_on, today)
                 .map_err(|reason| anyhow!("Book {id}: {reason}"))?;
         }
+        if let Some(cover) = &book.cover {
+            validate_cover(&cover.image)
+                .and_then(|()| validate_page_count(cover.pages))
+                .map_err(|reason| anyhow!("Book {id}: {reason}"))?;
+        }
         ensure!(
             titles.insert(id, title).is_none(),
             "Book {id} is in the file twice."
@@ -200,6 +253,7 @@ pub async fn restore(pool: &PgPool, snapshot: &ExportSnapshot) -> Result<()> {
     let mut transaction = pool.begin().await.context("start the restore")?;
     // Other writers wait until the end, so the app cannot add anything between
     // the check and the commit.
+    // A cover needs its book, so waiting for the books is enough for both.
     sqlx::query("LOCK TABLE books, reading_records, submarine IN SHARE ROW EXCLUSIVE MODE")
         .execute(&mut *transaction)
         .await
@@ -257,6 +311,16 @@ pub async fn restore(pool: &PgPool, snapshot: &ExportSnapshot) -> Result<()> {
         }
         _ => anyhow::Error::new(error).context("restore the books"),
     })?;
+    for book in books {
+        let Some(cover) = &book.cover else { continue };
+        sqlx::query("INSERT INTO book_covers (book_id, image, pages) VALUES ($1, $2, $3)")
+            .bind(book.id)
+            .bind(&cover.image)
+            .bind(cover.pages)
+            .execute(&mut *transaction)
+            .await
+            .context("restore the covers")?;
+    }
 
     let readings = &snapshot.readings;
     sqlx::query(

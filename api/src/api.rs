@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use axum::{
     Json, Router,
-    extract::{DefaultBodyLimit, FromRequest, Path, Request, State},
+    extract::{DefaultBodyLimit, FromRequest, Path, Query, Request, State},
     http::{
         HeaderMap, HeaderValue, Method, StatusCode,
         header::{
@@ -25,12 +25,14 @@ use crate::{
         CurrentSession, SESSION_TTL_DAYS, clear_session_cookie, hash_session_token,
         new_session_token, session_cookie, session_token, verify_password,
     },
+    covers::validate_page_count,
     domain::{
         Language, ReadingProgress, ReadingRow, build_progress, normalize_title, oslo_today,
         validate_finish_date, validate_reading,
     },
     error::ApiError,
     export::{build_archive, load_export_snapshot},
+    library::{Edition, LibraryError, PictureId},
     state::AppState,
     workshop::{Submarine, SubmarineRow, is_part, normalize_name},
 };
@@ -66,6 +68,11 @@ pub fn app(state: AppState, static_dir: Option<PathBuf>) -> Router {
             "/api/books/{id}/finish",
             put(finish_book).delete(clear_book_finish),
         )
+        .route(
+            "/api/books/{id}/cover",
+            get(get_cover).put(choose_cover).delete(remove_cover),
+        )
+        .route("/api/covers/search", post(search_covers))
         .route("/api/readings", post(create_reading))
         .route(
             "/api/readings/{id}",
@@ -124,7 +131,10 @@ async fn request_guard(State(state): State<AppState>, request: Request, next: Ne
         "permissions-policy",
         HeaderValue::from_static("camera=(), microphone=(), geolocation=(), payment=()"),
     );
-    headers.insert(CACHE_CONTROL, HeaderValue::from_static(cache_control));
+    // Only a cover says itself how long it can be kept.
+    headers
+        .entry(CACHE_CONTROL)
+        .or_insert(HeaderValue::from_static(cache_control));
     response
 }
 
@@ -326,23 +336,70 @@ async fn update_language(
     }))
 }
 
-#[derive(FromRow, Serialize)]
+#[derive(FromRow)]
+struct BookRow {
+    id: i64,
+    title: String,
+    finished_on: Option<NaiveDate>,
+    pages: Option<i32>,
+    cover_version: Option<String>,
+}
+
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Book {
     id: i64,
     title: String,
     finished_on: Option<NaiveDate>,
+    /// The address of the cover, which changes when the picture does.
+    cover: Option<String>,
+    /// How many pages the edition with this cover has, if the library knows.
+    pages: Option<i32>,
+}
+
+impl From<BookRow> for Book {
+    fn from(row: BookRow) -> Self {
+        Self {
+            cover: row
+                .cover_version
+                .map(|version| format!("/api/books/{}/cover?v={version}", row.id)),
+            id: row.id,
+            title: row.title,
+            finished_on: row.finished_on,
+            pages: row.pages,
+        }
+    }
+}
+
+async fn load_book(state: &AppState, id: i64) -> Result<Json<Book>, ApiError> {
+    let book = sqlx::query_as::<_, BookRow>(
+        "SELECT b.id, b.title, b.finished_on, c.pages, c.version AS cover_version
+         FROM books b
+         LEFT JOIN book_covers c ON c.book_id = b.id
+         WHERE b.id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(database_error)?
+    .ok_or_else(ApiError::book_not_found)?;
+    Ok(Json(book.into()))
 }
 
 async fn list_books(
     _session: CurrentSession,
     State(state): State<AppState>,
 ) -> Result<Json<Vec<Book>>, ApiError> {
-    let books = sqlx::query_as::<_, Book>("SELECT id, title, finished_on FROM books ORDER BY id")
-        .fetch_all(&state.pool)
-        .await
-        .map_err(database_error)?;
-    Ok(Json(books))
+    let books = sqlx::query_as::<_, BookRow>(
+        "SELECT b.id, b.title, b.finished_on, c.pages, c.version AS cover_version
+         FROM books b
+         LEFT JOIN book_covers c ON c.book_id = b.id
+         ORDER BY b.id",
+    )
+    .fetch_all(&state.pool)
+    .await
+    .map_err(database_error)?;
+    Ok(Json(books.into_iter().map(Book::from).collect()))
 }
 
 #[derive(Deserialize)]
@@ -357,15 +414,12 @@ async fn create_book(
     ApiJson(body): ApiJson<CreateBookRequest>,
 ) -> Result<(StatusCode, Json<Book>), ApiError> {
     let title = normalize_title(&body.title).map_err(ApiError::validation)?;
-    let result = sqlx::query_as::<_, Book>(
-        "INSERT INTO books (title) VALUES ($1)
-             RETURNING id, title, finished_on",
-    )
-    .bind(title)
-    .fetch_one(&state.pool)
-    .await;
+    let result = sqlx::query_scalar::<_, i64>("INSERT INTO books (title) VALUES ($1) RETURNING id")
+        .bind(title)
+        .fetch_one(&state.pool)
+        .await;
     match result {
-        Ok(book) => Ok((StatusCode::CREATED, Json(book))),
+        Ok(id) => Ok((StatusCode::CREATED, load_book(&state, id).await?)),
         Err(error) if is_unique_violation(&error) => Err(ApiError::book_exists()),
         Err(error) => Err(database_error(error)),
     }
@@ -378,17 +432,13 @@ async fn update_book(
     ApiJson(body): ApiJson<CreateBookRequest>,
 ) -> Result<Json<Book>, ApiError> {
     let title = normalize_title(&body.title).map_err(ApiError::validation)?;
-    let result = sqlx::query_as::<_, Book>(
-        "UPDATE books SET title = $2 WHERE id = $1
-         RETURNING id, title, finished_on",
-    )
-    .bind(id)
-    .bind(title)
-    .fetch_optional(&state.pool)
-    .await;
+    let result = sqlx::query("UPDATE books SET title = $2 WHERE id = $1")
+        .bind(id)
+        .bind(title)
+        .execute(&state.pool)
+        .await;
     match result {
-        Ok(Some(book)) => Ok(Json(book)),
-        Ok(None) => Err(ApiError::book_not_found()),
+        Ok(_) => load_book(&state, id).await,
         Err(error) if is_unique_violation(&error) => Err(ApiError::book_exists()),
         Err(error) => Err(database_error(error)),
     }
@@ -408,17 +458,13 @@ async fn finish_book(
 ) -> Result<Json<Book>, ApiError> {
     validate_finish_date(body.finished_on, oslo_today(state.clock.now()))
         .map_err(ApiError::validation)?;
-    let book = sqlx::query_as::<_, Book>(
-        "UPDATE books SET finished_on = $2 WHERE id = $1
-         RETURNING id, title, finished_on",
-    )
-    .bind(id)
-    .bind(body.finished_on)
-    .fetch_optional(&state.pool)
-    .await
-    .map_err(database_error)?
-    .ok_or_else(ApiError::book_not_found)?;
-    Ok(Json(book))
+    sqlx::query("UPDATE books SET finished_on = $2 WHERE id = $1")
+        .bind(id)
+        .bind(body.finished_on)
+        .execute(&state.pool)
+        .await
+        .map_err(database_error)?;
+    load_book(&state, id).await
 }
 
 async fn clear_book_finish(
@@ -426,16 +472,123 @@ async fn clear_book_finish(
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<Json<Book>, ApiError> {
-    let book = sqlx::query_as::<_, Book>(
-        "UPDATE books SET finished_on = NULL WHERE id = $1
-         RETURNING id, title, finished_on",
+    sqlx::query("UPDATE books SET finished_on = NULL WHERE id = $1")
+        .bind(id)
+        .execute(&state.pool)
+        .await
+        .map_err(database_error)?;
+    load_book(&state, id).await
+}
+
+/// The library can be down for a while. That is worth a line in the log, without the title.
+fn library_error(error: LibraryError) -> ApiError {
+    tracing::warn!(%error, "the library did not help");
+    ApiError::library_unavailable()
+}
+
+#[derive(Serialize)]
+struct FoundCovers {
+    editions: Vec<Edition>,
+}
+
+/// Editions to choose a cover from. The title comes in the body, because
+/// addresses end up in logs.
+async fn search_covers(
+    _session: CurrentSession,
+    State(state): State<AppState>,
+    ApiJson(body): ApiJson<CreateBookRequest>,
+) -> Result<Json<FoundCovers>, ApiError> {
+    let title = normalize_title(&body.title).map_err(ApiError::validation)?;
+    let editions = state
+        .library
+        .editions(&title)
+        .await
+        .map_err(library_error)?;
+    Ok(Json(FoundCovers { editions }))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChooseCoverRequest {
+    picture: PictureId,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pages: Option<i32>,
+}
+
+/// Fetches the picture once and keeps it. From then on it comes from here.
+async fn choose_cover(
+    _session: CurrentSession,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    ApiJson(body): ApiJson<ChooseCoverRequest>,
+) -> Result<Json<Book>, ApiError> {
+    validate_page_count(body.pages).map_err(ApiError::validation)?;
+    // No need to ask the library for a book that does not exist.
+    let _ = load_book(&state, id).await?;
+    let image = state
+        .library
+        .picture(&body.picture)
+        .await
+        .map_err(library_error)?;
+    let stored = sqlx::query(
+        "INSERT INTO book_covers (book_id, image, pages) VALUES ($1, $2, $3)
+         ON CONFLICT (book_id) DO UPDATE SET image = EXCLUDED.image, pages = EXCLUDED.pages",
+    )
+    .bind(id)
+    .bind(image)
+    .bind(body.pages)
+    .execute(&state.pool)
+    .await;
+    match stored {
+        Ok(_) => load_book(&state, id).await,
+        Err(error) if is_foreign_key_violation(&error) => Err(ApiError::book_not_found()),
+        Err(error) => Err(database_error(error)),
+    }
+}
+
+async fn remove_cover(
+    _session: CurrentSession,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<Json<Book>, ApiError> {
+    sqlx::query("DELETE FROM book_covers WHERE book_id = $1")
+        .bind(id)
+        .execute(&state.pool)
+        .await
+        .map_err(database_error)?;
+    load_book(&state, id).await
+}
+
+#[derive(Deserialize)]
+struct CoverQuery {
+    v: Option<String>,
+}
+
+async fn get_cover(
+    _session: CurrentSession,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    Query(query): Query<CoverQuery>,
+) -> Result<Response, ApiError> {
+    let (image, version) = sqlx::query_as::<_, (Vec<u8>, String)>(
+        "SELECT image, version FROM book_covers WHERE book_id = $1",
     )
     .bind(id)
     .fetch_optional(&state.pool)
     .await
     .map_err(database_error)?
-    .ok_or_else(ApiError::book_not_found)?;
-    Ok(Json(book))
+    .ok_or_else(ApiError::cover_not_found)?;
+    // An address with the version of this very picture never means another one.
+    let cache = if query.v == Some(version) {
+        "private, max-age=31536000, immutable"
+    } else {
+        "no-store"
+    };
+    Ok((
+        [(CONTENT_TYPE, "image/jpeg"), (CACHE_CONTROL, cache)],
+        image,
+    )
+        .into_response())
 }
 
 #[derive(Deserialize)]

@@ -7,6 +7,8 @@ pub struct Config {
     pub static_dir: Option<PathBuf>,
     pub public_origin: String,
     pub cookie_secure: bool,
+    /// Where to look for covers instead of at the National Library, for tests.
+    pub library_origin: Option<String>,
 }
 
 pub fn database_url_from_env() -> Result<String, String> {
@@ -51,12 +53,17 @@ impl Config {
             return Err("PUBLIC_ORIGIN must be an http(s) origin without a path".to_string());
         }
 
+        let library_origin = env::var("LIBRARY_ORIGIN")
+            .ok()
+            .filter(|value| !value.trim().is_empty());
+
         Ok(Self {
             bind_addr,
             database_url,
             static_dir,
             public_origin,
             cookie_secure: cookie_secure_from_env()?,
+            library_origin,
         })
     }
 }

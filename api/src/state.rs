@@ -7,6 +7,8 @@ use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 use tokio::sync::{Mutex, MutexGuard};
 
+use crate::library::Library;
+
 pub trait Clock: Send + Sync {
     fn now(&self) -> DateTime<Utc>;
 }
@@ -26,6 +28,7 @@ pub struct AppState {
     pub(crate) cookie_secure: bool,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) login_throttle: Arc<LoginThrottle>,
+    pub(crate) library: Library,
 }
 
 impl AppState {
@@ -45,7 +48,13 @@ impl AppState {
             cookie_secure,
             clock,
             login_throttle: Arc::new(LoginThrottle::default()),
+            library: Library::none(),
         }
+    }
+
+    /// Where covers come from. Without this no search leaves the server.
+    pub fn with_library(self, library: Library) -> Self {
+        Self { library, ..self }
     }
 
     pub(crate) fn public_origin(&self) -> &str {
