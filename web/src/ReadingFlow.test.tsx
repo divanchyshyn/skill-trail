@@ -32,6 +32,8 @@ async function reload() {
 }
 
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
+const typeTitle = (title: string) =>
+  fireEvent.change(screen.getByLabelText('What is the book called?'), { target: { value: title } })
 const time = () => screen.getByRole('timer').textContent
 const depth = () =>
   screen.getByRole('heading', { level: 1, name: /Depth/ }).textContent?.replace(/\s+/g, ' ')
@@ -414,7 +416,44 @@ describe('the book', () => {
     await open()
     expect(screen.queryByRole('button', { name: 'Start' })).not.toBeInTheDocument()
     press('Add a book')
-    expect(screen.getByRole('heading', { level: 1, name: 'Books' })).toBeInTheDocument()
+    expect(screen.getByLabelText('What is the book called?')).toHaveFocus()
+    typeTitle('  Havboka ')
+    press('Add book')
+    await wait(100)
+    expect(server.books).toEqual([{ id: 1, title: 'Havboka', finishedOn: null }])
+    expect(screen.getByRole('button', { name: 'Change book: Havboka' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Start' })).toBeInTheDocument()
+  })
+
+  it('is chosen at once when it was added from the dive', async () => {
+    await open()
+    press('Change book: Månebok')
+    press('Add a book')
+    typeTitle('Havboka')
+    press('Add book')
+    await wait(100)
+    press('Start')
+    await finishPageAfter(60)
+    expect(server.readings.at(-1)?.bookId).toBe(4)
+  })
+
+  it('keeps the title when adding it fails, and can be given up', async () => {
+    await open()
+    press('Change book: Månebok')
+    press('Add a book')
+    press('Add book')
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a book title.')
+    typeTitle('Havboka')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    server.trouble = 'offline'
+    press('Add book')
+    await wait()
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not add the book. Try again.')
+    expect(screen.getByLabelText('What is the book called?')).toHaveValue('Havboka')
+    press('Cancel')
+    await wait(100)
+    expect(screen.getByRole('button', { name: 'Change book: Månebok' })).toBeInTheDocument()
+    expect(server.books).toHaveLength(3)
   })
 })
 

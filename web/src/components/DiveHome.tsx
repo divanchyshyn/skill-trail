@@ -100,7 +100,10 @@ export function DiveHome({
             onChooseBook(bookId)
             setPicking(false)
           }}
-          onAddBook={onAddBook}
+          onAddBook={() => {
+            setPicking(false)
+            onAddBook()
+          }}
           onClose={() => setPicking(false)}
         />
       )

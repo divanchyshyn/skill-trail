@@ -74,7 +74,7 @@ To undo a migration, restore the Neon snapshot. This has not been practised, so 
 
 An export holds everything the family would miss, but not the password or deleted readings. `skill-trail backup` makes the file and `skill-trail restore` reads it back; [ARCHITECTURE.md](ARCHITECTURE.md#export) describes both. The **Export** button in the app gives the same file, for a copy of your own.
 
-**State on 2026-12-25: set up; the first nightly run is on 26 December.** The timer was started once by hand and saved a file. A real backup was restored into an empty local copy, and a new backup of that copy was identical. Both kinds of failure were caused on purpose, and both emails arrived. The steps for restoring the live site have not been practised.
+**State on 2026-12-26: running every night.** The first nightly run saved its file at 03:00 with the released version. A real backup was restored into an empty local copy, and a new backup of that copy was identical. Both kinds of failure were caused on purpose, and both emails arrived. The steps for restoring the live site have not been practised.
 
 ### Check a backup
 
@@ -310,6 +310,7 @@ $env:CLOUDSDK_PYTHON = ($py | Select-Object -Last 1).Trim()
 
 | Date | Commit | Revision | Migrations | Workflow run |
 | --- | --- | --- | --- | --- |
+| 2026-12-25 | `7282e5f` | `skill-trail-00017-vib` | none | [51860055907](https://github.com/divanchyshyn/skill-trail/actions/runs/51860055907) |
 | 2026-12-25 | `89f7235` | `skill-trail-00014-hab` | none | [51856411753](https://github.com/divanchyshyn/skill-trail/actions/runs/51856411753) |
 | 2026-12-23 | `156e96d` | `skill-trail-00011-wez` | 4 and 5 | [51317561323](https://github.com/divanchyshyn/skill-trail/actions/runs/51317561323) |
 | 2026-12-23 | `3d15169` | `skill-trail-00008-dil` | none | [51304541371](https://github.com/divanchyshyn/skill-trail/actions/runs/51304541371) |

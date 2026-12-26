@@ -25,6 +25,7 @@ import { weekOf } from '../week'
 import { isGrownUpPage } from '../workspacePages'
 import { DiveHome } from './DiveHome'
 import { GrownUpArea } from './GrownUpArea'
+import { NewBookScreen } from './NewBookScreen'
 import { ReadingScreen } from './ReadingScreen'
 
 export const HIDE_CLOCK_KEY = 'hide-clock'
@@ -65,7 +66,7 @@ export function Workspace({
   const { readings } = progress
 
   const pause = useCallback(() => change((current) => pauseReading(current, Date.now())), [change])
-  const [page, navigate] = useRoute(clock.phase === 'running', pause)
+  const { page, navigate, leave } = useRoute(clock.phase === 'running', pause)
   const [choice, setChoice] = useState(() => restoreChoice(readStored(BOOK_CHOICE_KEY)))
   const [asking, setAsking] = useState(false)
   const [hideClock, setHideClock] = useState(() => readStored(HIDE_CLOCK_KEY) === true)
@@ -216,7 +217,7 @@ export function Workspace({
           onFinishDay={finishDay}
           onAnswer={answer}
           onChooseBook={pickBook}
-          onAddBook={() => navigate('books')}
+          onAddBook={() => navigate('new-book')}
           onGrownUps={() => navigate('history')}
         />
       )}
@@ -236,6 +237,19 @@ export function Workspace({
           onPageDone={() => keepPage()}
           onPause={pause}
           onFinishDay={finishDay}
+        />
+      )}
+
+      {page === 'new-book' && (
+        <NewBookScreen
+          copy={copy}
+          onAdded={async (added) => {
+            pickBook(added.id)
+            await sync()
+            leave('new-book')
+          }}
+          onCancel={() => leave('new-book')}
+          onUnauthorized={onUnauthorized}
         />
       )}
 

@@ -1,15 +1,13 @@
 import { useState, type FormEvent } from 'react'
 
 import { ApiError, api } from '../api'
+import { addBookProblem, bookTitleProblem, type AddBookProblem } from '../bookTitle'
 import { formatDate } from '../format'
 import type { Copy } from '../i18n'
 import type { Book, Language } from '../types'
 
 type BookError =
-  | 'bookTitleRequired'
-  | 'bookTitleInvalid'
-  | 'bookExists'
-  | 'bookSaveFailed'
+  | AddBookProblem
   | 'bookRenameFailed'
   | 'finishDateRequired'
   | 'finishDateFuture'
@@ -22,15 +20,6 @@ type BookNotice =
   | 'bookFinished'
   | 'bookFinishUpdated'
   | 'bookFinishCleared'
-type BookTitleProblem = 'bookTitleRequired' | 'bookTitleInvalid' | null
-
-function bookTitleProblem(title: string): BookTitleProblem {
-  const length = Array.from(title).length
-  if (length === 0) return 'bookTitleRequired'
-  if (length > 200 || /\p{Cc}/u.test(title)) return 'bookTitleInvalid'
-  return null
-}
-
 interface BooksPageProps {
   copy: Copy
   language: Language
@@ -90,16 +79,7 @@ export function BooksPage({
         onUnauthorized()
         return
       }
-      if (requestError instanceof ApiError && requestError.code === 'book_exists') {
-        setBookError('bookExists')
-      } else if (
-        requestError instanceof ApiError &&
-        requestError.code === 'validation_error'
-      ) {
-        setBookError('bookTitleInvalid')
-      } else {
-        setBookError('bookSaveFailed')
-      }
+      setBookError(addBookProblem(requestError))
     } finally {
       setSavingBook(false)
     }
@@ -138,16 +118,8 @@ export function BooksPage({
         onUnauthorized()
         return
       }
-      if (requestError instanceof ApiError && requestError.code === 'book_exists') {
-        setBookListError('bookExists')
-      } else if (
-        requestError instanceof ApiError &&
-        requestError.code === 'validation_error'
-      ) {
-        setBookListError('bookTitleInvalid')
-      } else {
-        setBookListError('bookRenameFailed')
-      }
+      const problem = addBookProblem(requestError)
+      setBookListError(problem === 'bookSaveFailed' ? 'bookRenameFailed' : problem)
     } finally {
       setSavingBookId(null)
     }
