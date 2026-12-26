@@ -13,8 +13,8 @@ It is made for one family. This document is the direction, not a contract: chang
 | Quick notebook entry, home-screen app, login that renews itself | Built and live |
 | Daily backup | Running |
 | The dive's look on every page, the numbers page, adding a book from the dive | Built and live |
-| Discoveries: 44 finds after the descent, the sonar, the logbook and a different animal passing each day | Built, not released |
-| Workshop: 18 parts and a name for the submarine | Built, not released |
+| Discoveries: 44 finds after the descent, the sonar, the logbook and a different animal passing each day | Built and live |
+| Workshop: 18 parts and a name for the submarine | Built and live |
 | Book covers and stations | Planned |
 | Writing, maths | Later |
 
