@@ -12,7 +12,7 @@ use axum::{
     http::{Method, Request, StatusCode, header::CONTENT_TYPE},
     response::Response,
 };
-use common::{ORIGIN, TestClock, api_with_origin, json_body, test_app};
+use common::{ORIGIN, TestClock, api, api_with_origin, json_body, test_app};
 use http_body_util::BodyExt;
 use serde_json::json;
 use skill_trail::{api::app, state::AppState};
@@ -71,13 +71,14 @@ async fn unknown_api_routes_are_never_the_frontend_fallback() {
     let fixture = StaticFixture::new();
     let app = app_with_files(&fixture).await;
 
-    for uri in [
-        "/api",
-        "/api/",
-        "/api/not-a-route",
-        "/api/deeper/still-missing",
+    for (method, uri) in [
+        (Method::GET, "/api"),
+        (Method::GET, "/api/"),
+        (Method::GET, "/api/not-a-route"),
+        (Method::POST, "/api/not-a-route"),
+        (Method::GET, "/api/deeper/still-missing"),
     ] {
-        let response = get(&app, uri).await;
+        let response = api(&app, method, uri, None, None).await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND, "{uri}");
         let content_type = response
             .headers()
