@@ -12,7 +12,8 @@ import { FakeServer } from './fakeServer'
  * release. Nothing is saved: a reload starts over. The address can say how many
  * pages have been read, such as ?pages=120.
  */
-const pages = Number(new URLSearchParams(location.search).get('pages') ?? 37)
+// One page above a find, so that the first page read brings one up.
+const pages = Number(new URLSearchParams(location.search).get('pages') ?? 41)
 const server = new FakeServer()
 const today = Date.now()
 server.language = 'nb'

@@ -1,7 +1,7 @@
 import type { BufferGeometry } from 'three'
 import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
-import { bakeOcclusion } from './occlusion'
+import { createSurroundings } from './occlusion'
 import { aim, boltCircle, cable, foil, hullForm, pipe, propeller, turned } from './geometry'
 
 const body = () =>
@@ -89,7 +89,7 @@ describe('baked contact shadows', () => {
   it('leaves open skin light and hidden skin dark', async () => {
     const inner = turned([[-0.2, 0.05], [0.2, 0.05]], 12)
     const outer = turned([[-0.6, 0.4], [0.6, 0.4]], 24)
-    await bakeOcclusion([inner, outer], async () => undefined)
+    await createSurroundings().bake([inner, outer], async () => undefined, true)
     const mean = (geometry: BufferGeometry): number => {
       const ao = Array.from(geometry.getAttribute('ao').array)
       return ao.reduce((sum, value) => sum + value, 0) / ao.length

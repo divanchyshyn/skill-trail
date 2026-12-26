@@ -14,11 +14,11 @@ interface AppFrameProps {
   action?: ReactNode
   /** Messages about the connection, kept in view with the title. */
   notices?: ReactNode
-  menu: ReactNode
+  menu?: ReactNode
   children: ReactNode
 }
 
-/** The title above, the menu below, and one page between them. */
+/** The title above, the menu below if there is one, and one page between them. */
 export function AppFrame({
   copy,
   title,

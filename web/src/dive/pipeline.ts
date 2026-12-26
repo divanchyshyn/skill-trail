@@ -15,7 +15,7 @@ import {
   Vector2,
   WebGLRenderTarget,
 } from 'three'
-import type { IUniform, PerspectiveCamera, SpotLight, WebGLRenderer } from 'three'
+import type { IUniform, Object3D, PerspectiveCamera, SpotLight, WebGLRenderer } from 'three'
 import { LAMP_GLSL, WATER_GLSL } from './waterShader'
 import type { LampUniforms, WaterUniforms } from './waterShader'
 
@@ -239,8 +239,11 @@ void main() {
 `
 
 export interface Picture {
-  /** Compiles every shader without blocking the page, so the first frame does not freeze. */
-  prepare(scene: Scene, camera: PerspectiveCamera): Promise<void>
+  /**
+   * Compiles shaders without blocking the page, so nothing freezes later: those
+   * of the whole scene and the camera picture, or of one thing about to join it.
+   */
+  prepare(what: Object3D, camera: PerspectiveCamera, joins?: Scene): Promise<void>
   setSize(width: number, height: number): void
   render(scene: Scene, camera: PerspectiveCamera, view: PictureSettings): void
   dispose(): void
@@ -328,15 +331,19 @@ export function createPicture(renderer: WebGLRenderer, water: WaterUniforms, lam
   ]
 
   return {
-    async prepare(scene, camera) {
+    async prepare(what, camera, joins) {
       // Shaders differ by where they draw to, so the target has to be set while compiling.
-      const compile = (what: Scene, through: PerspectiveCamera | OrthographicCamera, to: WebGLRenderTarget | null): Promise<unknown> => {
+      const compile = (object: Object3D, through: PerspectiveCamera | OrthographicCamera, to: WebGLRenderTarget | null, into?: Scene): Promise<unknown> => {
         renderer.setRenderTarget(to)
-        const done = renderer.compileAsync(what, through)
+        const done = renderer.compileAsync(object, through, into)
         renderer.setRenderTarget(null)
         return done
       }
-      const waiting = [compile(scene, camera, main)]
+      if (joins) {
+        await compile(what, camera, main, joins)
+        return
+      }
+      const waiting = [compile(what, camera, main)]
       for (const [material, to] of passes) {
         quad.material = material
         waiting.push(compile(stage, flat, to))

@@ -9,14 +9,22 @@ import {
   TorusGeometry,
   Vector3,
 } from 'three'
-import type { BufferGeometry, IUniform, Texture } from 'three'
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import type { BufferGeometry, IUniform, Object3D, Texture } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { Assembly, box, repaint, shadeEvenly } from './assembly'
 import type { Breathe } from './breathe'
-import { bakeOcclusion } from './occlusion'
 import { aim, boltCircle, cable, foil, hullForm, pipe, propeller, skin, turned } from './geometry'
 import type { Point, Section } from './geometry'
-import { hullPaint, sailPaint } from './hullPaint'
+import { hullPaint, hullRelief, liveryOf, sailPaint, sailRelief } from './hullPaint'
+import { addThruster } from './thruster'
+import { addLampBody, beamOf, lampGlass, lampMaterial, PASS_VERTEX } from './lamps'
+import type { Beam, Lamp } from './lamps'
+import { createSurroundings } from './occlusion'
+import { FITTINGS } from './parts'
+import type { PartId } from './parts'
+import type { Moment } from './parts/fitting'
+import { mountPart } from './parts/mount'
+import type { MountedPart } from './parts/mount'
 import { GRIME_GLSL, submerge, WATER_GLSL } from './waterShader'
 import type { WaterUniforms } from './waterShader'
 
@@ -29,68 +37,6 @@ import type { WaterUniforms } from './waterShader'
  * batteries slung low for stability, thrusters clear of the hull and a skid to
  * land on.
  */
-
-interface Finish {
-  colour: string
-  roughness: number
-  metalness: number
-}
-
-const FINISH = {
-  white: { colour: '#dedbd2', roughness: 0.4, metalness: 0 },
-  orange: { colour: '#c4511c', roughness: 0.42, metalness: 0 },
-  graphite: { colour: '#33393d', roughness: 0.5, metalness: 0 },
-  duct: { colour: '#868d8f', roughness: 0.46, metalness: 0 },
-  frame: { colour: '#1b1e20', roughness: 0.46, metalness: 0.1 },
-  aluminium: { colour: '#a7abae', roughness: 0.4, metalness: 1 },
-  steel: { colour: '#8f8e89', roughness: 0.28, metalness: 1 },
-  bronze: { colour: '#a87d48', roughness: 0.34, metalness: 1 },
-  rubber: { colour: '#0e0f10', roughness: 0.72, metalness: 0 },
-  zinc: { colour: '#8d9191', roughness: 0.8, metalness: 0.5 },
-  hose: { colour: '#8a6a1f', roughness: 0.6, metalness: 0 },
-  lining: { colour: '#a9aaa4', roughness: 0.7, metalness: 0 },
-  seat: { colour: '#4c5358', roughness: 0.85, metalness: 0 },
-} satisfies Record<string, Finish>
-
-type FinishName = keyof typeof FINISH
-
-/** Collects parts by finish and welds them into one mesh, so the whole boat is a few draw calls. */
-class Workshop {
-  private readonly parts: BufferGeometry[] = []
-
-  add(finish: FinishName, ...geometries: BufferGeometry[]): void {
-    const { colour, roughness, metalness } = FINISH[finish]
-    const linear = new Color(colour)
-    for (const source of geometries) {
-      const geometry = source.index ? source : withIndex(source)
-      const count = geometry.getAttribute('position').count
-      const colours = new Float32Array(count * 3)
-      const surfaces = new Float32Array(count * 2)
-      for (let i = 0; i < count; i += 1) {
-        linear.toArray(colours, i * 3)
-        surfaces[i * 2] = roughness
-        surfaces[i * 2 + 1] = metalness
-      }
-      geometry.setAttribute('color', new BufferAttribute(colours, 3))
-      geometry.setAttribute('surf', new BufferAttribute(surfaces, 2))
-      this.parts.push(geometry)
-    }
-  }
-
-  weld(): BufferGeometry {
-    const welded = mergeGeometries(this.parts)
-    this.parts.forEach((part) => part.dispose())
-    return welded
-  }
-}
-
-function withIndex(geometry: BufferGeometry): BufferGeometry {
-  geometry.setIndex(Array.from({ length: geometry.getAttribute('position').count }, (_, i) => i))
-  return geometry
-}
-
-const box = (size: Point, at: Point, radius = 0.015): BufferGeometry =>
-  new RoundedBoxGeometry(size[0], size[1], size[2], 2, Math.min(radius, Math.min(...size) * 0.45)).translate(...at)
 
 const HULL: Section[] = [
   { at: -3.55, centre: 0.2, half: 0.02, up: 0.05, down: 0.02 },
@@ -118,7 +64,7 @@ const TANK: Section[] = [
   { at: 1.13, half: 0.02, up: 0.02, down: 0.02 },
 ]
 
-const LAMPS: readonly { at: Point; towards: Point; size: number }[] = [
+const LAMPS: readonly Lamp[] = [
   { at: [1.5, 0.9, 0.62], towards: [1, -0.58, 0.1], size: 1.12 },
   { at: [1.5, 0.9, -0.62], towards: [1, -0.58, -0.1], size: 1.12 },
   { at: [1.44, -0.5, 1.1], towards: [1, -0.12, 0.05], size: 0.85 },
@@ -128,11 +74,11 @@ const LAMPS: readonly { at: Point; towards: Point; size: number }[] = [
 const THRUSTERS: readonly { at: Point; axis: Point; radius: number; spin: number }[] = [
   { at: [-2.62, 0.12, 0.98], axis: [1, 0, 0], radius: 0.29, spin: 1 },
   { at: [-2.62, 0.12, -0.98], axis: [1, 0, 0], radius: 0.29, spin: -1 },
-  { at: [-0.95, 0.42, 1.22], axis: [0, 1, 0.22], radius: 0.21, spin: -1 },
-  { at: [-0.95, 0.42, -1.22], axis: [0, 1, -0.22], radius: 0.21, spin: 1 },
+  { at: [-0.95, 0.36, 1.18], axis: [0, 1, 0], radius: 0.21, spin: -1 },
+  { at: [-0.95, 0.36, -1.18], axis: [0, 1, 0], radius: 0.21, spin: 1 },
 ]
 
-function buildBow(shop: Workshop): void {
+function buildBow(shop: Assembly): void {
   // Forged ring that clamps the acrylic to the pressure hull.
   shop.add(
     'aluminium',
@@ -194,7 +140,7 @@ function fairwater(): BufferGeometry {
   return geometry
 }
 
-function buildSail(shop: Workshop): void {
+function buildSail(shop: Assembly): void {
   // Hatch with coaming, dogs and handwheel.
   const up: Point = [0, 1, 0]
   shop.add('aluminium', aim(turned([[0, 0.31], [0.05, 0.31], [0.06, 0.3], [0.06, 0.27]], 40), [-0.25, 1.43, 0], up))
@@ -219,19 +165,19 @@ function buildSail(shop: Workshop): void {
   }
 }
 
-function buildTail(shop: Workshop): void {
-  shop.add('orange', foil(0.72, 0.42, 0.72, 0.085, 0.22).translate(-3.05, 0.42, 0))
-  shop.add('orange', foil(0.5, 0.36, 0.42, 0.07, 0.14).rotateX(Math.PI).translate(-3.05, 0.0, 0))
+function buildTail(shop: Assembly): void {
+  shop.add('accent', foil(0.72, 0.42, 0.72, 0.085, 0.22).translate(-3.05, 0.42, 0))
+  shop.add('accent', foil(0.5, 0.36, 0.42, 0.07, 0.14).rotateX(Math.PI).translate(-3.05, 0.0, 0))
   for (const side of [1, -1]) {
     shop.add('white', foil(0.62, 0.4, 0.62, 0.075, 0.12).rotateX((side * Math.PI) / 2).translate(-3.05, 0.16, side * 0.2))
   }
   shop.add('frame', box([0.012, 0.6, 0.075], [-3.35, 0.78, 0], 0.003))
 }
 
-function buildSides(shop: Workshop): void {
+function buildSides(shop: Assembly): void {
   for (const side of [1, -1]) {
     const z = side * 1.02
-    shop.add('white', hullForm(TANK, 56, 32).translate(0, -0.5, z))
+    shop.add('tanks', hullForm(TANK, 56, 32).translate(0, -0.5, z))
     // Straps and vents.
     for (const x of [-1.35, -0.4, 0.5]) {
       shop.add('steel', hullForm([
@@ -270,7 +216,6 @@ function buildSides(shop: Workshop): void {
     shop.add('rubber',
       cable([[-0.74, -0.98, side * 0.72], [-0.5, -0.92, side * 0.7], [-0.1, -0.84, side * 0.78], [0.6, -0.82, side * 0.74], [1.05, -0.72, side * 0.82], [1.3, -0.56, side * 1.08]], 0.013),
       cable([[-1.6, 0.1, side * 0.82], [-2.0, 0.24, side * 0.86], [-2.3, 0.2, side * 0.92], [-2.5, 0.14, side * 0.98]], 0.014),
-      cable([[-0.6, 0.18, side * 0.9], [-0.72, 0.3, side * 1.0], [-0.86, 0.34, side * 1.14], [-0.95, 0.36, side * 1.2]], 0.013),
       cable([[0.9, 0.72, side * 0.52], [1.12, 0.92, side * 0.58], [1.28, 0.98, side * 0.61], [1.36, 0.94, side * 0.62]], 0.011),
     )
     shop.add('hose', cable([[-0.5, -0.8, side * 0.6], [0.2, -0.8, side * 0.66], [0.85, -0.86, side * 0.6], [1.15, -0.78, side * 0.55], [1.3, -0.72, side * 0.5]], 0.012))
@@ -284,27 +229,26 @@ function buildSides(shop: Workshop): void {
   shop.add('frame', pipe([[1.1, -1.3, 0.35], [1.45, -1.14, 0.35]], 0.025), pipe([[1.1, -1.3, -0.35], [1.45, -1.14, -0.35]], 0.025))
 }
 
-function buildThrusters(shop: Workshop): void {
-  for (const { at, axis, radius: r } of THRUSTERS) {
-    const s = r / 0.29
-    // Nozzle with a wing section: it adds thrust and protects the blades.
-    shop.add('duct', aim(turned([
-      [-0.16 * s, r + 0.035 * s], [-0.05 * s, r + 0.062 * s], [0.08 * s, r + 0.07 * s], [0.14 * s, r + 0.058 * s], [0.165 * s, r + 0.036 * s],
-      [0.158 * s, r + 0.018 * s], [0.1 * s, r + 0.006 * s], [0, r + 0.002], [-0.1 * s, r + 0.008 * s], [-0.16 * s, r + 0.026 * s], [-0.16 * s, r + 0.035 * s],
-    ], 44), at, axis))
-    shop.add('aluminium', aim(turned([[-0.46 * s, 0], [-0.455 * s, 0.045 * s], [-0.42 * s, 0.075 * s], [-0.36 * s, 0.085 * s], [-0.12 * s, 0.085 * s], [-0.1 * s, 0.075 * s], [-0.05 * s, 0.07 * s]], 24), at, axis))
-    const vanes = Array.from({ length: 4 }, (_, i) =>
-      foil(0.13 * s, 0.13 * s, r + 0.02 * s, 0.014 * s, 0).translate(-0.13 * s, 0, 0).rotateX((i / 4) * Math.PI * 2 + 0.4),
-    )
-    shop.add('graphite', aim(mergeGeometries(vanes), at, axis))
-  }
+/** The two big ones push the boat ahead. */
+function buildAftThrusters(shop: Assembly): void {
+  for (const { at, axis, radius } of THRUSTERS.slice(0, 2)) addThruster(shop, radius, at, axis, false)
   for (const side of [1, -1]) {
     shop.add('white', foil(0.42, 0.34, 0.42, 0.075, 0).rotateX((side * Math.PI) / 2).translate(-2.58, 0.12, side * 0.36))
-    shop.add('frame', pipe([[-0.95, 0.3, side * 0.86], [-0.95, 0.36, side * 1.02]], 0.04), pipe([[-0.8, 0.12, side * 0.88], [-0.84, 0.36, side * 1.04]], 0.026))
   }
 }
 
-function buildLampBodies(shop: Workshop): void {
+/** The small pair amidships takes the boat up and down. Larger ones from the Workshop take its place. */
+function buildSideThrusters(shop: Assembly): void {
+  for (const { at, axis, radius } of THRUSTERS.slice(2)) {
+    const side = Math.sign(at[2])
+    addThruster(shop, radius, at, axis, true)
+    shop.add('white', foil(0.44, 0.36, 0.2, 0.09, 0).rotateX((side * Math.PI) / 2).translate(at[0], at[1] + 0.02, side * 0.74))
+    shop.add('aluminium', box([0.4, 0.17, 0.05], [at[0], at[1] + 0.02, side * 0.865], 0.03))
+    shop.add('rubber', cable([[-0.6, 0.18, side * 0.88], [-0.7, 0.14, side * 0.95], [-0.84, 0.12, side * 1.08], [-0.95, 0.14, side * 1.16]], 0.013))
+  }
+}
+
+function buildLampBodies(shop: Assembly): void {
   // Tube arch that carries the upper lamps.
   shop.add('frame', pipe([
     [1.2, 0.1, 1.0], [1.36, 0.5, 1.0], [1.4, 0.86, 0.72], [1.42, 1.06, 0.34], [1.42, 1.06, -0.34], [1.4, 0.86, -0.72], [1.36, 0.5, -1.0], [1.2, 0.1, -1.0],
@@ -318,22 +262,14 @@ function buildLampBodies(shop: Workshop): void {
   shop.add('aluminium', aim(turned([[-0.12, 0], [-0.12, 0.04], [-0.11, 0.05], [0.07, 0.05], [0.08, 0.056], [0.1, 0.056], [0.1, 0.042]], 24), [1.47, 1.13, 0.09], [1, -0.2, 0]))
   shop.add('rubber', aim(turned([[0.085, 0.044], [0.094, 0.025], [0.096, 0]], 20), [1.47, 1.13, 0.09], [1, -0.2, 0]))
   shop.add('frame', box([0.12, 0.09, 0.13], [1.46, 1.125, -0.1], 0.02), box([0.05, 0.05, 0.3], [1.42, 1.075, 0], 0.01))
-  for (const { at, towards, size } of LAMPS) {
-    const r = 0.095 * size
-    const fins: BufferGeometry[] = []
-    for (let i = 0; i < 6; i += 1) {
-      const x = -0.15 + i * 0.019
-      fins.push(turned([[x, 0], [x, r * 0.94], [x + 0.007, r * 0.94], [x + 0.007, 0]], 24))
-    }
-    shop.add('frame', aim(mergeGeometries(fins), at, towards))
-    shop.add('frame', aim(turned([[-0.16, 0], [-0.16, r * 0.6], [-0.035, r * 0.6], [-0.035, r], [0.02, r]], 28), at, towards))
-    shop.add('aluminium', aim(turned([[0.0, r * 1.04], [0.028, r * 1.06], [0.036, r * 1.02], [0.036, r * 0.9], [0.015, r * 0.86]], 32), at, towards))
-    shop.add('steel', aim(boltCircle(6, r * 0.98, 0.037, 0.006), at, towards))
-    shop.add('frame', box([0.05, 0.03, r * 2.5], [at[0] - 0.05, at[1] - r * 1.2, at[2]], 0.006))
+  for (const lamp of LAMPS) {
+    const { at, size } = lamp
+    addLampBody(shop, lamp)
+    shop.add('frame', box([0.05, 0.03, 0.2375 * size], [at[0] - 0.05, at[1] - 0.114 * size, at[2]], 0.006))
   }
 }
 
-function buildManipulator(shop: Workshop): void {
+function buildManipulator(shop: Assembly): void {
   const shoulder: Point = [1.18, -0.78, 0.55]
   const elbow: Point = [1.86, -0.62, 0.78]
   const wrist: Point = [2.28, -0.96, 0.6]
@@ -372,41 +308,6 @@ const CABIN_GLSL = /* glsl */ `
     float away = dot(toLight, toLight);
     indoors = uCabin * (0.12 + max(dot(normalize(vLocalNormal), toLight * inversesqrt(away)), 0.0) / (0.3 + away));
   }
-`
-
-const LAMP_FRAGMENT = /* glsl */ `
-varying vec2 vUv;
-varying vec3 vWorld;
-varying vec3 vNormalWorld;
-uniform vec3 uLamp;
-${WATER_GLSL}
-void main() {
-  vec2 p = vUv * 2.0 - 1.0;
-  float r = length(p);
-  vec2 grid = fract((p + 1.0) * 2.5) - 0.5;
-  float die = smoothstep(0.34, 0.18, max(abs(grid.x), abs(grid.y)));
-  vec3 line = vWorld - cameraPosition;
-  float dist = length(line);
-  float facing = max(-dot(line / dist, normalize(vNormalWorld)), 0.0);
-  vec3 unlit = vec3(0.10, 0.11, 0.09) + 0.35 * die * vec3(0.5, 0.42, 0.12);
-  // Brightest when it points straight at the lens; the rim is soft so it does not turn jagged.
-  float power = (0.10 + 1.3 * facing * facing) * mix(1.0, die, 0.35) * smoothstep(1.02, 0.55, r);
-  vec3 colour = unlit * uAmbient + uLamp * power;
-  gl_FragColor = vec4(throughWater(colour, line / dist, dist), 1.0);
-}
-`
-
-const PASS_VERTEX = /* glsl */ `
-varying vec2 vUv;
-varying vec3 vWorld;
-varying vec3 vNormalWorld;
-void main() {
-  vUv = uv;
-  vec4 world = modelMatrix * vec4(position, 1.0);
-  vWorld = world.xyz;
-  vNormalWorld = normalize(mat3(modelMatrix) * normal);
-  gl_Position = projectionMatrix * viewMatrix * world;
-}
 `
 
 /**
@@ -467,21 +368,41 @@ void main() {
 }
 `
 
+/** What the reader has made of the boat. */
+export interface Look {
+  /** Everything from the Workshop that is on it. */
+  parts: readonly PartId[]
+  /** What it is called, or null for its call sign. */
+  name: string | null
+}
+
 export interface Submarine {
   group: Group
-  /** Where the lamps shine from, and which way, in the boat's own frame. The first two light up surfaces, the lower two only the water. */
-  beams: readonly { from: Vector3; towards: Vector3 }[]
-  textures: readonly Texture[]
+  /** Light in the water. The first four belong to the boat; the first two of those also light up surfaces. */
+  beams: readonly Beam[]
+  textures(): readonly Texture[]
   setLamps(colour: Color): void
   setKeyLight(direction: Vector3, colour: Color): void
   turnPropellers(main: number, vertical: number): void
+  /**
+   * Gives the boat this look. New parts are built first, and shown to `prepare`,
+   * so everything appears in one go. Parts that were built once are kept.
+   */
+  wear(look: Look, prepare: (part: Object3D) => Promise<unknown>, breathe: Breathe): Promise<void>
+  /** Moves the parts that move. */
+  update(moment: Moment): void
   dispose(): void
+}
+
+/** A paint job is needed again only when one of these changes. */
+function coatOf({ parts, name }: Look): string {
+  return JSON.stringify([parts.includes('yellow-paint'), parts.includes('bow-stripes'), name])
 }
 
 export async function createSubmarine(water: WaterUniforms, breathe: Breathe): Promise<Submarine> {
   const group = new Group()
-  const shop = new Workshop()
-  for (const build of [buildBow, buildSail, buildTail, buildSides, buildThrusters, buildLampBodies, buildManipulator]) {
+  const shop = new Assembly()
+  for (const build of [buildBow, buildSail, buildTail, buildSides, buildAftThrusters, buildLampBodies, buildManipulator]) {
     build(shop)
     await breathe()
   }
@@ -494,24 +415,16 @@ export async function createSubmarine(water: WaterUniforms, breathe: Breathe): P
   hull.setAttribute('surf', new BufferAttribute(new Float32Array(hullCount * 2).fill(1), 2))
   const sail = fairwater()
   sail.setAttribute('surf', new BufferAttribute(new Float32Array(sail.getAttribute('position').count * 2).fill(1), 2))
-  await bakeOcclusion([hull, sail, parts], breathe)
+  const sideShop = new Assembly()
+  buildSideThrusters(sideShop)
+  const sideThrusters = sideShop.weld()
+  const surroundings = createSurroundings()
+  await surroundings.bake([hull, sail, parts, sideThrusters], breathe, true)
 
-  const paint = await hullPaint(breathe)
-  const hullMaterial = new MeshStandardMaterial({
-    map: paint?.colour ?? null,
-    normalMap: paint?.normal ?? null,
-    roughness: 0.4,
-    metalness: 0,
-  })
+  // The colours follow from the look, so `wear` puts them on.
+  const hullMaterial = new MeshStandardMaterial({ normalMap: await hullRelief(breathe), roughness: 0.4, metalness: 0 })
   submerge(hullMaterial, water, { key: 'hull', baked: true, colour: GRIME_GLSL })
-
-  const sailJob = await sailPaint(breathe)
-  const sailMaterial = new MeshStandardMaterial({
-    map: sailJob?.colour ?? null,
-    normalMap: sailJob?.normal ?? null,
-    roughness: 0.42,
-    metalness: 0,
-  })
+  const sailMaterial = new MeshStandardMaterial({ normalMap: await sailRelief(breathe), roughness: 0.42, metalness: 0 })
   submerge(sailMaterial, water, { key: 'hull', baked: true, colour: GRIME_GLSL })
 
   const cabin = { value: new Color(1, 0.8, 0.56).multiplyScalar(1.5) }
@@ -529,16 +442,17 @@ export async function createSubmarine(water: WaterUniforms, breathe: Breathe): P
   const hullMesh = new Mesh(hull, hullMaterial)
   const partsMesh = new Mesh(parts, partsMaterial)
   const sailMesh = new Mesh(sail, sailMaterial)
-  for (const mesh of [hullMesh, sailMesh, partsMesh]) {
+  const sideMesh = new Mesh(sideThrusters, bladeMaterial)
+  for (const mesh of [hullMesh, sailMesh, partsMesh, sideMesh]) {
     mesh.castShadow = true
     mesh.receiveShadow = true
     group.add(mesh)
   }
 
-  const bronze = new Workshop()
+  const bronze = new Assembly()
   bronze.add('bronze', propeller(5, 1, 0.24, 1.9))
   const blades = bronze.weld()
-  blades.setAttribute('ao', new BufferAttribute(new Float32Array(blades.getAttribute('position').count).fill(0.62), 1))
+  shadeEvenly(blades, 0.62)
   const propellers = THRUSTERS.map(({ at, axis, radius, spin }) => {
     const holder = new Group()
     holder.position.set(...at)
@@ -552,29 +466,9 @@ export async function createSubmarine(water: WaterUniforms, breathe: Breathe): P
     return { mesh, spin }
   })
 
-  const lampUniforms: Record<string, IUniform> = { ...water, uLamp: { value: new Color(0, 0, 0) } }
-  const lampMaterial = new ShaderMaterial({ uniforms: lampUniforms, vertexShader: PASS_VERTEX, fragmentShader: LAMP_FRAGMENT })
-  const lenses = LAMPS.map(({ at, towards, size }) =>
-    aim(
-      skin((u, v, out) => {
-        const r = (1 - u) * 0.084 * size
-        const angle = v * Math.PI * 2
-        out.set(0.022 + u * 0.006, -Math.cos(angle) * r, Math.sin(angle) * r)
-      }, 3, 24),
-      at,
-      towards,
-    ),
-  )
-  // Lens coordinates across the glass, for the pattern of light-emitting chips behind it.
-  lenses.forEach((lens) => {
-    const uv = lens.getAttribute('uv')
-    for (let i = 0; i < uv.count; i += 1) {
-      const r = 1 - uv.getX(i)
-      const angle = uv.getY(i) * Math.PI * 2
-      uv.setXY(i, 0.5 + 0.5 * r * Math.sin(angle), 0.5 - 0.5 * r * Math.cos(angle))
-    }
-  })
-  group.add(new Mesh(mergeGeometries(lenses), lampMaterial))
+  const lampLight = { value: new Color(0, 0, 0) }
+  const glassMaterial = lampMaterial(water, lampLight)
+  group.add(new Mesh(mergeGeometries(LAMPS.map(lampGlass)), glassMaterial))
 
   const domeUniforms: Record<string, IUniform> = {
     ...water,
@@ -613,21 +507,24 @@ export async function createSubmarine(water: WaterUniforms, breathe: Breathe): P
   screens.position.set(1.36, -0.3, 0)
   group.add(screens)
 
-  const beams = LAMPS.map(({ at, towards }) => {
-    const direction = new Vector3(...towards).normalize()
-    return { from: new Vector3(...at).addScaledVector(direction, 0.03), towards: direction }
-  })
+  const ownBeams = LAMPS.map((lamp, i) => beamOf(lamp, group, i < 2 ? 1 : 0.54, i < 2 ? 0.6 : 0.5))
+  let beams: readonly Beam[] = ownBeams
+  const built = new Map<PartId, MountedPart>()
+  const kit = { water, solid: bladeMaterial, glass: glassMaterial, surroundings }
+  let worn: readonly PartId[] = []
+  let coat = ''
 
-  const textures = [hullMaterial.map, hullMaterial.normalMap, sailMaterial.map, sailMaterial.normalMap].filter(
-    (texture) => texture !== null,
-  )
+  const textures = () =>
+    [hullMaterial.map, hullMaterial.normalMap, sailMaterial.map, sailMaterial.normalMap].filter((texture) => texture !== null)
 
   return {
     group,
-    beams,
+    get beams() {
+      return beams
+    },
     textures,
     setLamps(colour) {
-      ;(lampUniforms.uLamp.value as Color).copy(colour)
+      lampLight.value.copy(colour)
     },
     setKeyLight(direction, colour) {
       ;(domeUniforms.uKeyDirection.value as Vector3).copy(direction)
@@ -638,12 +535,44 @@ export async function createSubmarine(water: WaterUniforms, breathe: Breathe): P
         mesh.rotation.x += (index < 2 ? main : vertical) * spin
       })
     },
+    async wear(look, prepare, breathe) {
+      for (const part of look.parts) {
+        if (built.has(part)) continue
+        const fitted = await mountPart(FITTINGS[part], kit, breathe)
+        built.set(part, fitted)
+        await prepare(fitted.group)
+      }
+      const livery = liveryOf({ yellow: look.parts.includes('yellow-paint'), striped: look.parts.includes('bow-stripes') })
+      if (coatOf(look) !== coat) {
+        const [onHull, onSail] = [await hullPaint(breathe, livery, look.name), sailPaint(livery)]
+        for (const [material, map] of [[hullMaterial, onHull], [sailMaterial, onSail]] as const) {
+          material.map?.dispose()
+          // Without a map there would be another shader to compile, but then there was no canvas to paint on either.
+          material.map = map
+        }
+        coat = coatOf(look)
+      }
+      // Nothing waits from here on, so no picture shows a boat that is half changed.
+      ;[parts, sideThrusters, ...[...built.values()].flatMap((part) => part.solids)].forEach((solid) => repaint(solid, livery))
+      worn.forEach((part) => built.get(part)?.group.removeFromParent())
+      worn = look.parts
+      const on = worn.flatMap((part) => built.get(part) ?? [])
+      on.forEach((part) => group.add(part.group))
+      beams = [...ownBeams, ...on.flatMap((part) => part.beams)]
+      const larger = worn.includes('tilt-thrusters')
+      sideMesh.visible = !larger
+      propellers.slice(2).forEach(({ mesh }) => (mesh.visible = !larger))
+    },
+    update(moment) {
+      worn.forEach((part) => built.get(part)?.update(moment))
+    },
     dispose() {
+      built.forEach((part) => part.dispose())
       group.traverse((object) => {
         if (object instanceof Mesh) (object.geometry as BufferGeometry).dispose()
       })
-      textures.forEach((texture) => texture.dispose())
-      ;[hullMaterial, sailMaterial, partsMaterial, bladeMaterial, lampMaterial, domeMaterial, screenMaterial].forEach((material) => material.dispose())
+      textures().forEach((texture) => texture.dispose())
+      ;[hullMaterial, sailMaterial, partsMaterial, bladeMaterial, glassMaterial, domeMaterial, screenMaterial].forEach((material) => material.dispose())
     },
   }
 }

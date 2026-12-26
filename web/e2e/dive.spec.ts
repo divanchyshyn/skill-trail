@@ -28,4 +28,6 @@ test('the 3D dive loads after signing in and plays pages from another device', a
   await page.reload()
   await expect(depth(page)).toHaveText('30 m')
   await expect(depth(page)).toHaveText('40 m', { timeout: 45_000 })
+  // Only when the boat has come to rest.
+  await expect(page.getByRole('dialog', { name: 'Vasa' })).toBeVisible({ timeout: 45_000 })
 })

@@ -77,6 +77,8 @@ test('pages wait on the device until the connection is back', async ({ page, con
   await button(page, 'Start').click()
   await page.clock.fastForward('01:00')
   await button(page, 'Page done').click()
+  // The second page reaches a find, also without a connection.
+  await page.getByRole('dialog').getByRole('button', { name: 'Continue' }).click()
   await expect(page.getByText(/^2 pages have not been sent yet/)).toBeVisible()
   await expect(depth(page)).toHaveText('20 m')
 
