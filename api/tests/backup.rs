@@ -52,6 +52,10 @@ async fn a_backup_is_the_same_file_as_the_export_and_can_be_restored(pool: PgPoo
         .unwrap();
     let reading = create_reading(&app, &cookie, book, "2026-12-20", 2, 480).await;
     assert_eq!(reading.status(), StatusCode::CREATED);
+    sqlx::query("UPDATE submarine SET name = 'Havfruen', parts = ARRAY['drone']")
+        .execute(&pool)
+        .await
+        .unwrap();
     let folder = Folder::new("round-trip");
 
     let path = backup(&pool, &folder.0, now()).await.unwrap();
@@ -70,6 +74,10 @@ async fn a_backup_is_the_same_file_as_the_export_and_can_be_restored(pool: PgPoo
         .execute(&pool)
         .await
         .unwrap();
+    sqlx::query("UPDATE submarine SET name = NULL, parts = '{}'")
+        .execute(&pool)
+        .await
+        .unwrap();
     let file = read_export(&saved, now().date_naive()).unwrap();
     restore(&pool, &file.snapshot).await.unwrap();
     let rows: (i64, i64) = sqlx::query_as(
@@ -79,6 +87,14 @@ async fn a_backup_is_the_same_file_as_the_export_and_can_be_restored(pool: PgPoo
     .await
     .unwrap();
     assert_eq!(rows, (1, 1));
+    let submarine: (String, Vec<String>) = sqlx::query_as("SELECT name, parts FROM submarine")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        submarine,
+        ("Havfruen".to_string(), vec!["drone".to_string()])
+    );
 }
 
 fn json_entry(archive: &[u8]) -> String {

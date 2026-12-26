@@ -17,7 +17,7 @@ use axum::{
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::json;
-use sqlx::FromRow;
+use sqlx::{FromRow, PgConnection};
 use tower_http::services::{ServeDir, ServeFile};
 
 use crate::{
@@ -32,6 +32,7 @@ use crate::{
     error::ApiError,
     export::{build_archive, load_export_snapshot},
     state::AppState,
+    workshop::{Submarine, SubmarineRow, is_part, normalize_name},
 };
 
 #[derive(Clone)]
@@ -71,6 +72,8 @@ pub fn app(state: AppState, static_dir: Option<PathBuf>) -> Router {
             patch(update_reading).delete(delete_reading),
         )
         .route("/api/progress", get(get_progress))
+        .route("/api/submarine/parts", post(choose_part))
+        .route("/api/submarine/name", put(name_submarine))
         .route("/api/export", get(export_data))
         .route("/api", any(api_not_found))
         .route("/api/", any(api_not_found))
@@ -616,13 +619,104 @@ async fn get_progress(
             .fetch_one(&state.pool)
             .await
             .map_err(database_error)?;
+    let submarine =
+        sqlx::query_as::<_, SubmarineRow>("SELECT name, parts FROM submarine WHERE id = 1")
+            .fetch_one(&state.pool)
+            .await
+            .map_err(database_error)?;
     let today = oslo_today(state.clock.now());
-    let mut response = Json(build_progress(today, rows, finished_books)).into_response();
+    let progress = build_progress(today, rows, finished_books, submarine);
+    let mut response = Json(progress).into_response();
     // A failed renewal is logged and tried again next time. It must not hide the records.
     if let Ok(Some(cookie)) = session.renew(&state, &headers).await {
         response.headers_mut().insert(SET_COOKIE, cookie);
     }
     Ok(response)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChoosePartRequest {
+    part: String,
+}
+
+/// Mounts one of the offered parts for good. Sending the same choice again
+/// changes nothing, so a client that lost the answer can simply repeat it.
+async fn choose_part(
+    _session: CurrentSession,
+    State(state): State<AppState>,
+    ApiJson(body): ApiJson<ChoosePartRequest>,
+) -> Result<Json<Submarine>, ApiError> {
+    if !is_part(&body.part) {
+        return Err(ApiError::validation("There is no such part."));
+    }
+    let mut transaction = state.pool.begin().await.map_err(database_error)?;
+    // The lock makes a second device wait and then see this choice, so one
+    // choice cannot be used twice.
+    let mut row = sqlx::query_as::<_, SubmarineRow>(
+        "SELECT name, parts FROM submarine WHERE id = 1 FOR UPDATE",
+    )
+    .fetch_one(&mut *transaction)
+    .await
+    .map_err(database_error)?;
+    let total_pages = total_pages(&mut transaction).await?;
+
+    if !row.parts.contains(&body.part) {
+        let now = Submarine::new(row.clone(), total_pages);
+        if !now.offer.contains(&body.part.as_str()) {
+            return Err(ApiError::part_not_offered());
+        }
+        sqlx::query("UPDATE submarine SET parts = array_append(parts, $1) WHERE id = 1")
+            .bind(&body.part)
+            .execute(&mut *transaction)
+            .await
+            .map_err(database_error)?;
+        row.parts.push(body.part);
+    }
+    transaction.commit().await.map_err(database_error)?;
+    Ok(Json(Submarine::new(row, total_pages)))
+}
+
+async fn total_pages(connection: &mut PgConnection) -> Result<i64, ApiError> {
+    sqlx::query_scalar(
+        "SELECT COALESCE(sum(pages), 0) FROM reading_records WHERE deleted_at IS NULL",
+    )
+    .fetch_one(connection)
+    .await
+    .map_err(database_error)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NameSubmarineRequest {
+    // Without this a forgotten field would take the name away.
+    #[serde(deserialize_with = "Option::deserialize")]
+    name: Option<String>,
+}
+
+/// Gives the submarine a name, or takes it away with null.
+async fn name_submarine(
+    _session: CurrentSession,
+    State(state): State<AppState>,
+    ApiJson(body): ApiJson<NameSubmarineRequest>,
+) -> Result<Json<Submarine>, ApiError> {
+    let name = body
+        .name
+        .as_deref()
+        .map(normalize_name)
+        .transpose()
+        .map_err(ApiError::validation)?;
+    let mut transaction = state.pool.begin().await.map_err(database_error)?;
+    let row = sqlx::query_as::<_, SubmarineRow>(
+        "UPDATE submarine SET name = $1 WHERE id = 1 RETURNING name, parts",
+    )
+    .bind(name)
+    .fetch_one(&mut *transaction)
+    .await
+    .map_err(database_error)?;
+    let total_pages = total_pages(&mut transaction).await?;
+    transaction.commit().await.map_err(database_error)?;
+    Ok(Json(Submarine::new(row, total_pages)))
 }
 
 async fn export_data(
@@ -633,13 +727,7 @@ async fn export_data(
         tracing::error!(%error, "load export snapshot");
         ApiError::internal()
     })?;
-    let archive = build_archive(
-        state.clock.now(),
-        &snapshot.settings,
-        &snapshot.books,
-        &snapshot.readings,
-    )
-    .map_err(|error| {
+    let archive = build_archive(state.clock.now(), &snapshot).map_err(|error| {
         tracing::error!(%error, "build export archive");
         ApiError::internal()
     })?;

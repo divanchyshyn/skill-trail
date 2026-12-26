@@ -148,9 +148,10 @@ async fn restore_export(file: &str) -> anyhow::Result<()> {
     let pool = connect_database().await?;
     restore::restore(&pool, &export.snapshot).await?;
     println!(
-        "Restored {} books and {} readings from the export made at {}.",
+        "Restored {} books, {} readings and {} parts from the export made at {}.",
         export.snapshot.books.len(),
         export.snapshot.readings.len(),
+        export.snapshot.submarine.parts.len(),
         export.exported_at
     );
     Ok(())

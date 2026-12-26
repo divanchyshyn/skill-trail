@@ -101,7 +101,7 @@ Only when the user asks, and only into an empty database. **Nobody opens the sit
      --args='restore,/backups/<FILE>.zip'
    ```
 
-   The log must say `Restored … books and … readings`. If it refuses because the database is not empty, create another empty one and start again at step 1.
+   The log must say `Restored … books, … readings and … parts`. If it refuses because the database is not empty, create another empty one and start again at step 1.
 4. Wait 20 minutes without opening the site, so that its old instance stops. The next visit starts one with the new address. Check the books and the newest readings.
 
 ### Practise a restore
@@ -149,7 +149,7 @@ $steps = "set -e; head -c 24 /dev/urandom | base64 > /tmp/password; skill-trail 
 & $gcloud run jobs logs read $practice $common $region --limit=20
 ```
 
-The log must say `Created the app access password.`, `Restored … books and … readings` and `Backup saved and checked`. Compare the numbers with the app. If it stops halfway, do step 4 and start again: a second try needs a new, empty database.
+The log must say `Created the app access password.`, `Restored … books, … readings and … parts` and `Backup saved and checked`. Compare the numbers with the app. If it stops halfway, do step 4 and start again: a second try needs a new, empty database.
 
 If the live address was changed, nobody opens the site. The user copies the address of the Neon project `Skill Trail` and adds it to `skill-trail-database-url` as the newest version.
 

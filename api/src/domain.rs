@@ -5,6 +5,8 @@ use chrono_tz::Europe::Oslo;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
+use crate::workshop::{Submarine, SubmarineRow};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Language {
@@ -108,6 +110,7 @@ pub struct ProgressResponse {
     pub today: NaiveDate,
     pub summary: ProgressSummary,
     pub readings: Vec<ReadingProgress>,
+    pub submarine: Submarine,
 }
 
 #[derive(Debug, Serialize)]
@@ -154,6 +157,7 @@ pub fn build_progress(
     today: NaiveDate,
     mut rows: Vec<ReadingRow>,
     finished_books: i64,
+    submarine: SubmarineRow,
 ) -> ProgressResponse {
     rows.sort_by_key(|row| (row.activity_date, row.id));
     let total_seconds: i64 = rows.iter().map(|row| i64::from(row.active_seconds)).sum();
@@ -172,6 +176,7 @@ pub fn build_progress(
             finished_books,
         },
         readings,
+        submarine: Submarine::new(submarine, total_pages),
     }
 }
 
@@ -241,6 +246,7 @@ mod tests {
             today,
             vec![reading(2, today, 2, 8 * 60), reading(1, today, 1, 10 * 60)],
             0,
+            SubmarineRow::default(),
         );
 
         assert_eq!(progress.summary.total_seconds, 18 * 60);
@@ -251,12 +257,13 @@ mod tests {
         assert_eq!(progress.readings[0].seconds_per_page, 10.0 * 60.0);
         assert_eq!(progress.readings[1].seconds_per_page, 4.0 * 60.0);
         assert_eq!(progress.summary.current_streak_days, 1);
+        assert_eq!(progress.submarine.waiting, 0);
     }
 
     #[test]
     fn empty_progress_has_zero_totals_and_no_average() {
         let today = date(2026, 12, 21);
-        let progress = build_progress(today, vec![], 0);
+        let progress = build_progress(today, vec![], 0, SubmarineRow::default());
 
         assert_eq!(progress.summary.total_seconds, 0);
         assert_eq!(progress.summary.total_pages, 0);

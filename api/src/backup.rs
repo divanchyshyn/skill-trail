@@ -20,7 +20,7 @@ use crate::{
 /// instead of trusting that the upload worked.
 pub async fn backup(pool: &PgPool, folder: &Path, now: DateTime<Utc>) -> Result<PathBuf> {
     let snapshot = load_export_snapshot(pool).await?;
-    let archive = build_archive(now, &snapshot.settings, &snapshot.books, &snapshot.readings)?;
+    let archive = build_archive(now, &snapshot)?;
 
     let path = folder.join(format!(
         "skill-trail-{}.zip",

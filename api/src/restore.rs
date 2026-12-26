@@ -12,8 +12,10 @@ use zip::ZipArchive;
 use crate::{
     domain::{normalize_title, validate_finish_date, validate_reading},
     export::{
-        ExportBook, ExportReading, ExportSettings, ExportSnapshot, FORMAT_VERSION, JSON_ENTRY,
+        ExportBook, ExportReading, ExportSettings, ExportSnapshot, ExportSubmarine, FORMAT_VERSION,
+        JSON_ENTRY,
     },
+    workshop::{normalize_name, validate_chosen_parts},
 };
 
 // Messages here name records by number and never quote the file: in production
@@ -38,8 +40,34 @@ struct Document {
     _format_version: u32,
     exported_at: DateTime<Utc>,
     settings: ExportSettings,
+    submarine: ExportSubmarine,
     books: Vec<ExportBook>,
     reading_records: Vec<ExportReading>,
+}
+
+/// From before the Workshop, when there was nothing to say about the submarine.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DocumentV3 {
+    #[serde(rename = "formatVersion")]
+    format_version: u32,
+    exported_at: DateTime<Utc>,
+    settings: ExportSettings,
+    books: Vec<ExportBook>,
+    reading_records: Vec<ExportReading>,
+}
+
+impl From<DocumentV3> for Document {
+    fn from(old: DocumentV3) -> Self {
+        Self {
+            _format_version: old.format_version,
+            exported_at: old.exported_at,
+            settings: old.settings,
+            submarine: ExportSubmarine::default(),
+            books: old.books,
+            reading_records: old.reading_records,
+        }
+    }
 }
 
 /// Read and check an export: the ZIP file from the app, or the
@@ -52,17 +80,21 @@ pub fn read_export(file: &[u8], today: NaiveDate) -> Result<ExportFile> {
     };
 
     let version = parse::<VersionOnly>(&json)?.format_version;
-    ensure!(
-        version == FORMAT_VERSION,
-        "The export has format version {version}, but this program only reads version {FORMAT_VERSION}."
-    );
-    let document = parse::<Document>(&json)?;
+    let document = match version {
+        FORMAT_VERSION => parse::<Document>(&json)?,
+        3 => parse::<DocumentV3>(&json)?.into(),
+        _ => bail!(
+            "The export has format version {version}, but this program only reads versions 3 and {FORMAT_VERSION}."
+        ),
+    };
+    check_submarine(&document.submarine)?;
     check(&document.books, &document.reading_records, today)?;
 
     Ok(ExportFile {
         exported_at: document.exported_at,
         snapshot: ExportSnapshot {
             settings: document.settings,
+            submarine: document.submarine,
             books: document.books,
             readings: document.reading_records,
         },
@@ -93,6 +125,17 @@ fn parse<T: DeserializeOwned>(json: &[u8]) -> Result<T> {
             error.column()
         )
     })
+}
+
+fn check_submarine(submarine: &ExportSubmarine) -> Result<()> {
+    if let Some(name) = &submarine.name {
+        let stored = normalize_name(name).map_err(|reason| anyhow!(reason))?;
+        ensure!(
+            stored == *name,
+            "The submarine's name starts or ends with a space."
+        );
+    }
+    validate_chosen_parts(&submarine.parts).map_err(|reason| anyhow!(reason))
 }
 
 fn check(books: &[ExportBook], readings: &[ExportReading], today: NaiveDate) -> Result<()> {
@@ -157,18 +200,22 @@ pub async fn restore(pool: &PgPool, snapshot: &ExportSnapshot) -> Result<()> {
     let mut transaction = pool.begin().await.context("start the restore")?;
     // Other writers wait until the end, so the app cannot add anything between
     // the check and the commit.
-    sqlx::query("LOCK TABLE books, reading_records IN SHARE ROW EXCLUSIVE MODE")
+    sqlx::query("LOCK TABLE books, reading_records, submarine IN SHARE ROW EXCLUSIVE MODE")
         .execute(&mut *transaction)
         .await
-        .context("lock books and readings")?;
+        .context("lock books, readings and the submarine")?;
     let occupied: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM books) OR EXISTS (SELECT 1 FROM reading_records)",
+        "SELECT EXISTS (SELECT 1 FROM books)
+             OR EXISTS (SELECT 1 FROM reading_records)
+             OR EXISTS (SELECT 1 FROM submarine WHERE name IS NOT NULL OR parts <> '{}')",
     )
     .fetch_one(&mut *transaction)
     .await
     .context("check that the database is empty")?;
     if occupied {
-        bail!("The database already contains books or readings; refusing to restore into it.");
+        bail!(
+            "The database already contains books, readings or a changed submarine; refusing to restore into it."
+        );
     }
 
     let settings = sqlx::query("UPDATE app_access SET language = $1 WHERE id = 1")
@@ -181,6 +228,18 @@ pub async fn restore(pool: &PgPool, snapshot: &ExportSnapshot) -> Result<()> {
             "The app password has not been configured. Run `skill-trail access init` first, then restore."
         );
     }
+
+    let submarine = &snapshot.submarine;
+    let changed = sqlx::query("UPDATE submarine SET name = $1, parts = $2 WHERE id = 1")
+        .bind(&submarine.name)
+        .bind(&submarine.parts)
+        .execute(&mut *transaction)
+        .await
+        .context("restore the submarine")?;
+    ensure!(
+        changed.rows_affected() == 1,
+        "The submarine is missing from the database."
+    );
 
     let books = &snapshot.books;
     sqlx::query(
