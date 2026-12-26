@@ -16,7 +16,7 @@ import {
 test.describe.configure({ mode: 'serial' })
 
 function stat(page: Page, label: string) {
-  return page.locator('.stat-card').filter({ hasText: label }).locator('.stat-value')
+  return page.locator('.numbers div').filter({ hasText: label }).locator('dd')
 }
 
 const todayFromServer = async (page: Page) => (await progress(page)).today
@@ -48,7 +48,7 @@ async function addManualReading(
 test('signed-out access is only a private gate', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Velkommen tilbake' })).toBeVisible()
-  await expect(page.locator('.stat-card, .dive-home')).toHaveCount(0)
+  await expect(page.locator('.numbers, .dive-home')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /create|sign up|opprett/i })).toHaveCount(0)
   await expectTouchTargets(page)
 
@@ -107,10 +107,10 @@ test('manual readings persist and the summary uses aggregate arithmetic', async 
     seconds: 0,
   })
   await openPage(page, 'Progress')
-  await expect(stat(page, 'Time spent reading')).toHaveText('10:00')
+  await expect(stat(page, 'Time spent reading')).toHaveText('10 min')
   await expect(stat(page, 'Pages read')).toHaveText('1')
   await expect(stat(page, 'Time per page')).toHaveText('10:00')
-  await expect(stat(page, 'Days in a row')).toHaveText('1 day')
+  await expect(stat(page, 'Days in a row')).toHaveText('1')
 
   await addManualReading(page, {
     book: 'Månebok',
@@ -120,10 +120,10 @@ test('manual readings persist and the summary uses aggregate arithmetic', async 
     seconds: 0,
   })
   await openPage(page, 'Progress')
-  await expect(stat(page, 'Time spent reading')).toHaveText('18:00')
+  await expect(stat(page, 'Time spent reading')).toHaveText('18 min')
   await expect(stat(page, 'Pages read')).toHaveText('3')
   await expect(stat(page, 'Time per page')).toHaveText('6:00')
-  await expect(stat(page, 'Days in a row')).toHaveText('1 day')
+  await expect(stat(page, 'Days in a row')).toHaveText('1')
   await openPage(page, 'History')
   await expect(page.locator('.reading-row')).toHaveCount(2)
   await expect(page.locator('.reading-row').filter({ hasText: '10:00 per page' })).toHaveCount(1)
@@ -132,7 +132,7 @@ test('manual readings persist and the summary uses aggregate arithmetic', async 
   await page.reload()
   await expect(page.getByRole('heading', { level: 1, name: 'History' })).toBeVisible()
   await openPage(page, 'Progress')
-  await expect(stat(page, 'Time spent reading')).toHaveText('18:00')
+  await expect(stat(page, 'Time spent reading')).toHaveText('18 min')
   await openPage(page, 'History')
   const firstReading = page.locator('.reading-row').filter({ hasText: '10:00 per page' })
   await expect(firstReading).toContainText('Månebok')
@@ -155,7 +155,7 @@ test('a streak counts each day once and historical entries can extend it', async
     seconds: 0,
   })
   await openPage(page, 'Progress')
-  await expect(stat(page, 'Days in a row')).toHaveText('2 days')
+  await expect(stat(page, 'Days in a row')).toHaveText('2')
 
   await addManualReading(page, {
     book: 'Månebok',
@@ -165,8 +165,8 @@ test('a streak counts each day once and historical entries can extend it', async
     seconds: 0,
   })
   await openPage(page, 'Progress')
-  await expect(stat(page, 'Days in a row')).toHaveText('3 days')
-  await expect(stat(page, 'Time spent reading')).toHaveText('20:00')
+  await expect(stat(page, 'Days in a row')).toHaveText('3')
+  await expect(stat(page, 'Time spent reading')).toHaveText('20 min')
   await expect(stat(page, 'Pages read')).toHaveText('5')
   await expect(stat(page, 'Time per page')).toHaveText('4:00')
 })
@@ -195,8 +195,9 @@ test('the complete path works at phone, tablet and desktop widths', async ({ pag
     await expect(page.getByRole('heading', { level: 1, name: 'Progress' })).toBeVisible()
     await expectNoHorizontalOverflow(page)
     await expectTouchTargets(page)
+    await expect(page.getByRole('img', { name: `Time per page: ${title}` })).toBeVisible()
     const chartLabelHeights = await page
-      .locator('.chart-scale span, .chart-dates span')
+      .locator('.book-pace text')
       .evaluateAll((elements) =>
         elements.map((element) => element.getBoundingClientRect().height),
       )
@@ -289,7 +290,7 @@ test('the user can download the export archive', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
 })
 
-test('the chart and History stay navigable with many readings', async ({ page }) => {
+test('the numbers and History stay readable with many readings', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 900 })
   await signIn(page)
   const today = await todayFromServer(page)
@@ -324,20 +325,12 @@ test('the chart and History stay navigable with many readings', async ({ page })
   await expect(page.locator('main#main')).toBeFocused()
   await expect(progressHeading).toBeVisible()
   await expect(page).toHaveURL(/#\/progress$/)
-  await expect(page.locator('.chart-point')).toHaveCount(12)
-  await expect(page.locator('.pager-status')).toContainText('Page 1 of')
+  const chart = page.getByRole('img', { name: /^Time per page/ }).first()
+  await expect(chart.locator('.pace-trend')).toHaveCount(1)
   await expectNoHorizontalOverflow(page)
   await expectTouchTargets(page)
-  await page.getByRole('button', { name: 'Older', exact: true }).click()
-  await expect(page.locator('.pager-status')).not.toContainText('Page 1 of')
-  await expect(page.locator('.chart-point')).toHaveCount(12)
-  await page.getByRole('button', { name: '30 days', exact: true }).click()
-  await expect(page.getByRole('button', { name: '30 days', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
-  await expect(page.locator('.pager-status')).toContainText('Page 1 of')
-  await expect(page.locator('.reading-row')).toHaveCount(0)
+  await chart.click()
+  await expect(page.locator('.book-pace').first().locator('strong')).toHaveText(/^\d+:\d\d$/)
 
   await openPage(page, 'History')
   const historyHeading = page.getByRole('heading', { level: 1, name: 'History' })
@@ -349,7 +342,7 @@ test('the chart and History stay navigable with many readings', async ({ page })
   await page.goForward()
   await expect(historyHeading).toBeVisible()
   await expect(historyHeading).toBeFocused()
-  await expect(page.locator('.chart-point')).toHaveCount(0)
+  await expect(chart).toHaveCount(0)
   // The whole way down in one page, opened at the newest reading.
   expect(await page.locator('.reading-row').count()).toBeGreaterThan(26)
   await expect(page.locator('.reading-row').last()).toBeInViewport()

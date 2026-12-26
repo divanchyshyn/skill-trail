@@ -9,6 +9,17 @@ function json(body: unknown, status = 200): Response {
 
 const failure = (status: number, code: string) => json({ error: { code, message: code } }, status)
 
+/** Days in a row with reading, ending today or yesterday. */
+function streak(dates: string[], today: string): number {
+  const read = new Set(dates)
+  const before = (date: string) =>
+    new Date(Date.parse(`${date}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10)
+  let day = read.has(today) ? today : before(today)
+  let count = 0
+  for (; read.has(day); day = before(day)) count += 1
+  return count
+}
+
 type StoredReading = NewReading & { id: number; requestId?: string }
 
 /**
@@ -60,7 +71,10 @@ export class FakeServer {
         totalPages,
         totalSeconds,
         secondsPerPage: totalPages ? totalSeconds / totalPages : null,
-        currentStreakDays: 0,
+        currentStreakDays: streak(
+          this.readings.map((reading) => reading.activityDate),
+          this.today,
+        ),
         finishedBooks: this.books.filter((book) => book.finishedOn).length,
       },
       readings: this.readings.map((reading) => this.view(reading)),

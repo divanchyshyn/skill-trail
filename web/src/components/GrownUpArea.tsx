@@ -1,7 +1,4 @@
-import { useState } from 'react'
-
 import type { Copy } from '../i18n'
-import type { ChartRange } from '../readingHistory'
 import type { Book, Language, NewReading, Progress } from '../types'
 import { menuLabel, type AppPage, type GrownUpPage } from '../workspacePages'
 import { AppFrame } from './AppFrame'
@@ -62,14 +59,6 @@ export function GrownUpArea({
   logoutError,
   onSignOut,
 }: GrownUpAreaProps) {
-  const [chartRange, setChartRange] = useState<ChartRange>('all')
-  const [chartPage, setChartPage] = useState(0)
-
-  function changeRange(next: ChartRange) {
-    setChartRange(next)
-    setChartPage(0)
-  }
-
   const inNotebook = page === 'notebook'
 
   return (
@@ -105,15 +94,7 @@ export function GrownUpArea({
       menu={<WorkspaceNav page={page} copy={copy} onNavigate={onNavigate} />}
     >
       {page === 'progress' && (
-        <ProgressPage
-          progress={progress}
-          language={language}
-          copy={copy}
-          range={chartRange}
-          page={chartPage}
-          onRangeChange={changeRange}
-          onPageChange={setChartPage}
-        />
+        <ProgressPage progress={progress} language={language} copy={copy} />
       )}
 
       {page === 'history' && (
@@ -134,10 +115,7 @@ export function GrownUpArea({
           books={books}
           currentBook={currentBook}
           today={today}
-          onAdd={(readings) => {
-            setChartPage(0)
-            onAddReadings(readings)
-          }}
+          onAdd={onAddReadings}
           onAddBook={() => onNavigate('books')}
         />
       )}

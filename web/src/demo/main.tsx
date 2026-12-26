@@ -26,12 +26,14 @@ for (let daysAgo = 1; madeUp.length < pages; daysAgo += 1) {
     if (madeUp.length === pages) break
     const page = madeUp.length
     const book = page < pages * 0.4 ? 2 : 1
-    madeUp.push([book, daysAgo, Math.round(205 + page * 1.4 + ((page * 53) % 47))])
+    madeUp.push([book, daysAgo, Math.round(196 + page * 1.7 + ((page * page * 17 + page * 29) % 61))])
   }
 }
 for (const [book, daysAgo, seconds] of madeUp.reverse()) {
   server.read(book, osloDate(new Date(today - daysAgo * 86_400_000)), seconds)
 }
+const lastInFirstBook = server.readings.filter((reading) => reading.bookId === 1).at(-1)
+if (lastInFirstBook) server.books[0].finishedOn = lastInFirstBook.activityDate
 window.fetch = server.answer
 
 /** Shows how long the first 3D picture took, which only a real phone can tell. */

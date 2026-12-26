@@ -718,195 +718,119 @@ a {
 
 /* Numbers */
 
-.stats-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-  gap: 0.75rem;
+.numbers {
+  margin: -0.4rem 0 0;
 }
 
-.stat-card {
+.numbers div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--edge);
+}
+
+.numbers dt {
+  color: var(--light-soft);
+  font-size: 1.05rem;
+}
+
+.numbers dd {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+  text-align: right;
+}
+
+.paces {
   display: grid;
-  gap: 0.35rem;
-  padding: 1rem;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
+.paces h2 {
+  font-size: 1.35rem;
+}
+
+.paces > div {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  margin-top: 0.6rem;
+}
+
+.book-pace {
+  min-width: 0;
+  padding: 1rem 0.9rem 0.8rem;
   border-radius: 1rem;
   background: var(--raised);
 }
 
-.stat-value {
-  font-size: 1.7rem;
+.book-pace h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.book-pace p {
+  margin: 0.2rem 0 0.5rem;
+  color: var(--light-soft);
   font-variant-numeric: tabular-nums;
 }
 
-.stat-label {
-  color: var(--light-soft);
+.book-pace strong {
+  color: var(--light);
+  font-weight: 600;
 }
 
-.progress-chart {
+.book-pace svg {
   display: block;
   width: 100%;
-  height: auto;
-  overflow: visible;
+  cursor: crosshair;
+  touch-action: pan-y;
 }
 
-.chart-frame {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 0.65rem;
-  align-items: stretch;
-  margin-top: 1rem;
-}
-
-.chart-scale {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: 0.1rem 0;
-  color: var(--light-soft);
-  font-size: 0.875rem;
+.book-pace text {
+  fill: var(--light-soft);
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  line-height: 1.2;
-  white-space: nowrap;
 }
 
-.chart-dates {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.75rem;
-  grid-column: 2;
-  margin-top: -0.2rem;
-  color: var(--light-soft);
-  font-size: 0.875rem;
-  font-weight: 600;
-  line-height: 1.3;
+.pace-grid {
+  stroke: rgb(214 232 242 / 12%);
 }
 
-.chart-dates-single {
-  justify-content: center;
+.pace-cross {
+  stroke: rgb(214 232 242 / 45%);
 }
 
-.chart-guide {
-  stroke: var(--edge);
+/* The ring in the colour behind keeps dots apart where they meet. */
+.pace-dot {
+  fill: #6f8d9d;
+  stroke: var(--raised);
   stroke-width: 1.5;
-  stroke-dasharray: 3 8;
 }
 
-.chart-line {
+/* Longer than the scale shows. */
+.pace-dot-above {
+  fill: var(--raised);
+  stroke: #6f8d9d;
+}
+
+.pace-trend {
   fill: none;
-  stroke: var(--button);
-  stroke-width: 3;
+  stroke: var(--lamp);
   stroke-linecap: round;
   stroke-linejoin: round;
+  stroke-width: 2;
 }
 
-.chart-point {
-  fill: var(--button);
-  stroke: var(--on-button);
-  stroke-width: 4;
-}
-
-.chart-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin-top: 0.75rem;
-}
-
-.range-switch {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-}
-
-.range-option {
-  min-height: 2.75rem;
-  padding: 0.4rem 0.8rem;
-  border: 1px solid var(--edge);
-  border-radius: 999px;
-  color: var(--light-soft);
-  background: transparent;
-  font-size: 0.88rem;
-  font-weight: 650;
-}
-
-.range-option[aria-pressed="true"] {
-  border-color: var(--button);
-  color: var(--on-button);
-  background: var(--button);
-}
-
-.chart-count {
-  margin: 0;
-  color: var(--light-soft);
-  font-size: 0.9rem;
-  font-weight: 650;
-}
-
-.chart-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.pager {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.65rem;
-  margin-top: 1rem;
-}
-
-.pager-status {
-  color: var(--light-soft);
-  font-size: 0.9rem;
-  font-weight: 650;
-}
-
-.pager-range {
-  margin: 0.45rem 0 0;
-  color: var(--light-soft);
-  font-size: 0.85rem;
-}
-
-.chart-data {
-  margin-top: 0.85rem;
-}
-
-.chart-data summary {
-  display: flex;
-  min-height: 2.75rem;
-  align-items: center;
-  cursor: pointer;
-  font-weight: 650;
-}
-
-.table-scroll {
-  max-width: 100%;
-  overflow-x: auto;
-}
-
-.chart-data table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.88rem;
-}
-
-.chart-data th,
-.chart-data td {
-  padding: 0.45rem 0.5rem;
-  border-bottom: 1px solid var(--edge);
-  text-align: left;
-  vertical-align: top;
-}
-
-.chart-data th {
-  color: var(--light-soft);
-  font-size: 0.78rem;
-  text-transform: uppercase;
+.pace-chosen {
+  fill: var(--light);
+  stroke: var(--raised);
+  stroke-width: 2;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,6 +1,11 @@
 import { METRES_PER_PAGE } from './depth'
-import { sortOldestFirst } from './readingHistory'
 import type { Reading } from './types'
+
+export function sortOldestFirst(readings: Reading[]): Reading[] {
+  return [...readings].sort(
+    (left, right) => left.activityDate.localeCompare(right.activityDate) || left.id - right.id,
+  )
+}
 
 export interface LoggedReading extends Reading {
   /** How deep the boat was when the reading ended. */

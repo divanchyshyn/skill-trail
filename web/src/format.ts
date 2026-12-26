@@ -11,6 +11,14 @@ export function formatDuration(seconds: number): string {
   return `${minutes}:${String(remainder).padStart(2, '0')}`
 }
 
+/** A long time in hours and minutes. The shorter clock form is for single pages. */
+export function formatLongTime(seconds: number, language: Language): string {
+  const minutes = Math.floor(seconds / 60)
+  const hours = Math.floor(minutes / 60)
+  if (hours === 0) return `${minutes} min`
+  return `${formatNumber(hours, language)} ${language === 'nb' ? 't' : 'h'} ${minutes % 60} min`
+}
+
 export function formatNumber(value: number, language: Language): string {
   return new Intl.NumberFormat(localeFor(language)).format(value)
 }
@@ -38,17 +46,7 @@ export function formatDay(isoDate: string, today: string, language: Language): s
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-export function dayWord(count: number, language: Language): string {
-  if (language === 'nb') return count === 1 ? 'dag' : 'dager'
-  return count === 1 ? 'day' : 'days'
-}
-
 export function pageWord(count: number, language: Language): string {
   if (language === 'nb') return count === 1 ? 'side' : 'sider'
   return count === 1 ? 'page' : 'pages'
-}
-
-export function readingWord(count: number, language: Language): string {
-  if (language === 'nb') return count === 1 ? 'lesing' : 'lesinger'
-  return count === 1 ? 'reading' : 'readings'
 }

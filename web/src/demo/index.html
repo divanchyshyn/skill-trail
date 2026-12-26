@@ -27,6 +27,11 @@
         text-align: center;
         pointer-events: none;
       }
+
+      /* Only over the dive: on the other pages it would hide the menu. */
+      body:has(.area) #demo-note {
+        visibility: hidden;
+      }
     </style>
   </head>
   <body>
