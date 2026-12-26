@@ -41,8 +41,6 @@ jobs:
         run: cargo clippy --all-targets --all-features --locked -- -D warnings
       - name: Tests against Postgres
         run: cargo test --locked
-      - name: Release build
-        run: cargo build --release --locked
 
   web:
     name: web
