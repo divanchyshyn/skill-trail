@@ -80,7 +80,11 @@ describe('reading', () => {
       activeSeconds: 230,
     })
     expect(screen.queryByRole('timer')).not.toBeInTheDocument()
-    expect(window.location.hash).not.toBe('#/read')
+    // The browser steps back in its own time.
+    await vi.waitFor(async () => {
+      await wait()
+      expect(window.location.hash).not.toBe('#/read')
+    })
     expect(fakeDive.active).toBe(true)
     expect(fakeDive.sails).toEqual([20])
     expect(latestPages()).toEqual(['3:20', '3:50'])
