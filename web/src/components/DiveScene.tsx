@@ -32,13 +32,15 @@ interface DiveSceneProps {
   active: boolean
   /** The depth to show in words, for every metre of a descent. */
   onDepth: (depth: number) => void
+  /** The boat has come down to this depth, and the reader has seen it. */
+  onArrive: (depth: number) => void
 }
 
 /**
  * The submarine at the current depth. The 3D code is downloaded only here, and
  * everything around it works without it.
  */
-export function DiveScene({ depth, active, onDepth }: DiveSceneProps) {
+export function DiveScene({ depth, active, onDepth, onArrive }: DiveSceneProps) {
   const host = useRef<HTMLDivElement>(null)
   const [from] = useState(() => firstDepth(depth))
   const [picture, setPicture] = useState(() => {
@@ -76,6 +78,7 @@ export function DiveScene({ depth, active, onDepth }: DiveSceneProps) {
           onArrive: (arrived) => {
             writeStored(SEEN_DEPTH_KEY, arrived)
             keepPicture()
+            onArrive(arrived)
           },
           onFailure: () => {
             setScene(null)
@@ -94,7 +97,7 @@ export function DiveScene({ depth, active, onDepth }: DiveSceneProps) {
       mounted?.dispose()
     }
     // Counting a return builds the scene again.
-  }, [returns, onDepth])
+  }, [returns, onDepth, onArrive])
 
   useEffect(() => {
     if (losses === returns || returns === MOST_RETURNS) return
@@ -125,9 +128,11 @@ export function DiveScene({ depth, active, onDepth }: DiveSceneProps) {
 
   useEffect(() => {
     if (!plain || !active) return
+    const deeper = firstDepth(depth) < depth
     writeStored(SEEN_DEPTH_KEY, depth)
     onDepth(depth)
-  }, [plain, active, depth, onDepth])
+    if (deeper) onArrive(depth)
+  }, [plain, active, depth, onDepth, onArrive])
 
   return (
     <div className="dive-scene" aria-hidden="true" style={{ backgroundImage: waterColours(depth) }}>

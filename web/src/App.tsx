@@ -6,6 +6,7 @@ import { PICTURE_KEY, SEEN_DEPTH_KEY } from './components/DiveScene'
 import { Workspace } from './components/Workspace'
 import { BOOK_CHOICE_KEY } from './currentBook'
 import { forgetStored } from './device'
+import { SHOWN_FINDS_KEY } from './discoveries/logic'
 import { copyFor, type Copy } from './i18n'
 import { NOTEBOOK_KEY } from './notebook'
 import { SESSION_KEY } from './readingSession'
@@ -14,7 +15,14 @@ import { useOsloDate } from './useOsloDate'
 import { useRecords } from './useRecords'
 
 /** What this device remembers about the reader. It goes when somebody signs out. */
-const READER_KEYS = [SESSION_KEY, BOOK_CHOICE_KEY, NOTEBOOK_KEY, SEEN_DEPTH_KEY, PICTURE_KEY]
+const READER_KEYS = [
+  SESSION_KEY,
+  BOOK_CHOICE_KEY,
+  NOTEBOOK_KEY,
+  SEEN_DEPTH_KEY,
+  PICTURE_KEY,
+  SHOWN_FINDS_KEY,
+]
 
 function StartScreen({ copy, onRetry }: { copy: Copy; onRetry?: () => void }) {
   return (
