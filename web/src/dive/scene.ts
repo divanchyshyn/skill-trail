@@ -199,6 +199,7 @@ async function assemble(
   let active = true
   let shownDepth = Math.round(depth)
   let passing: string | null = null
+  let focus: DiveFocus | null = null
   const meter = new FrameMeter()
   const size = new Vector2()
 
@@ -331,6 +332,8 @@ async function assemble(
       { camera, target: rig.target, depth: drawn, resting, still: reducedMotion },
       seconds,
     )
+    // So close to a station, an animal would only be a blur in front of it.
+    if (focus?.on === 'station') passer.mesh.visible = false
     if (inView !== passing) options.onPass?.(inView)
     passing = inView
 
@@ -465,7 +468,6 @@ async function assemble(
   await breathe()
   run()
 
-  let focus: DiveFocus | null = null
   const turn = (): void => {
     if (!focus) return rig.look(null)
     const { on, lift } = focus
