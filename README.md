@@ -27,7 +27,7 @@ The last command prepares the database and asks twice for a password of at least
 
 Before restoring, check that the file is the newest one: browsers save a second download as `skill-trail-export (1).zip`. The command prints when the export was made.
 
-These commands are for the local copy only. For the live site, see [docs/OPERATIONS.md](docs/OPERATIONS.md) and, for the password, [docs/ACCOUNT-OPERATIONS.md](docs/ACCOUNT-OPERATIONS.md).
+These commands are for the local copy only. For the live site, see [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
 ## On an Android phone or tablet
 
@@ -35,7 +35,7 @@ Open the app's address in Chrome, sign in, and choose **Add to Home screen** in 
 
 ## Checks
 
-Rust runs in containers, never with Cargo on Windows. The tests use their own database.
+Rust runs in containers, never with Cargo on Windows. The tests use their own database. The code is copied into the containers, so rebuild after changing it.
 
 | Check | Command |
 | --- | --- |
@@ -78,6 +78,5 @@ GitHub runs all of these on every pull request.
 - [docs/PRODUCT.md](docs/PRODUCT.md): what we are building and why
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): how a change is made
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the code works
-- [docs/OPERATIONS.md](docs/OPERATIONS.md): the live site, releases and rollback
-- [docs/ACCOUNT-OPERATIONS.md](docs/ACCOUNT-OPERATIONS.md): setting the password on the live site
+- [docs/OPERATIONS.md](docs/OPERATIONS.md): the live site, releases, rollback, backups and the password
 - [AGENTS.md](AGENTS.md): rules for AI agents
