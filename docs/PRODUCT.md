@@ -15,8 +15,8 @@ It is made for one family. This document is the direction, not a contract: chang
 | The dive's look on every page, the numbers page, adding a book from the dive | Built and live |
 | Discoveries: 44 finds after the descent, the sonar, the logbook and a different animal passing each day | Built and live |
 | Workshop: 18 parts and a name for the submarine | Built and live |
-| Book covers, found by title at the National Library | Built, not released |
-| Research stations for finished books, and finishing a book from the dive | Built, not released |
+| Book covers, found by title at the National Library | Built and live |
+| Research stations for finished books, and finishing a book from the dive | Built and live |
 | Writing, maths | Later |
 
 ## The world: Deep Dive ("Dypdykk")
