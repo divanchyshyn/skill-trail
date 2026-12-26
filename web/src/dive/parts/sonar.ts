@@ -1,10 +1,9 @@
 import { box } from '../assembly'
-import { aim, boltCircle, cable, pipe, turned } from '../geometry'
+import { aim, boltCircle, cable, pipe, turned, UP } from '../geometry'
 import type { Point } from '../geometry'
 import type { Fitting } from './fitting'
 
 /** Finds its way with sound: a head that turns on a post, and a long listening strip along each tank. */
-const UP: Point = [0, 1, 0]
 const POST: Point = [1.62, -0.76, 0.84]
 
 export const sonar: Fitting = {

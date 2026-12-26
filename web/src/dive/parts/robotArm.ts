@@ -1,6 +1,6 @@
 import { box } from '../assembly'
 import type { Assembly } from '../assembly'
-import { aim, boltCircle, cable, pipe, turned } from '../geometry'
+import { aim, boltCircle, cable, pipe, turned, UP } from '../geometry'
 import type { Point } from '../geometry'
 import type { Fitting, MovingPiece } from './fitting'
 
@@ -8,7 +8,6 @@ import type { Fitting, MovingPiece } from './fitting'
  * A work arm like those on deep-sea research boats: seven joints, driven by
  * oil, long enough to reach everything in front of the dome.
  */
-const UP: Point = [0, 1, 0]
 const ACROSS: Point = [0, 0, 1]
 const UPPER = 0.82
 const FORE = 0.66

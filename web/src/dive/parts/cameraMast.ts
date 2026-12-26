@@ -1,11 +1,9 @@
 import { CatmullRomCurve3, SphereGeometry, TubeGeometry, Vector3 } from 'three'
 import { box } from '../assembly'
-import { aim, boltCircle, pipe, turned } from '../geometry'
-import type { Point } from '../geometry'
+import { aim, boltCircle, pipe, turned, UP } from '../geometry'
 import type { Fitting, PartLamp } from './fitting'
 
 const X = 0.72
-const UP: Point = [0, 1, 0]
 
 /** Coiled cable, as on a telephone: it stretches when the mast goes up. */
 function coil(from: number, to: number, radius: number, turns: number): TubeGeometry {

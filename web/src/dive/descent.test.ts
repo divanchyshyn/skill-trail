@@ -20,7 +20,7 @@ describe('descent plan', () => {
     }
   })
 
-  it('takes a watchable amount of time for one page and for a whole notebook', () => {
+  it('takes a watchable amount of time for one page and for a hundred', () => {
     expect(page.durationMs).toBeGreaterThan(3_000)
     expect(page.durationMs).toBeLessThan(6_000)
     expect(planDescent(0, 1_000).durationMs).toBeLessThan(20_000)

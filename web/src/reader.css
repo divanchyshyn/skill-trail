@@ -133,10 +133,6 @@
   line-height: 1;
 }
 
-.dive-top h1:focus-visible {
-  outline: 0;
-}
-
 .dive-label {
   display: block;
   margin-bottom: 0.35rem;
@@ -185,8 +181,6 @@
   display: flex;
   gap: 0.75rem;
   margin: 1rem 0 0;
-  padding: 0;
-  list-style: none;
 }
 
 .week-lamp {
@@ -251,11 +245,8 @@
   display: flex;
   align-items: baseline;
   gap: 0.9rem;
-  margin: 0;
-  padding: 0;
   font-size: 1.1rem;
   font-variant-numeric: tabular-nums;
-  list-style: none;
 }
 
 .recent-pages li:last-child {
@@ -334,10 +325,7 @@
 .book-picker ul {
   display: grid;
   gap: 0.4rem;
-  margin: 0;
-  padding: 0;
   overflow-y: auto;
-  list-style: none;
 }
 
 .book-option {
@@ -440,10 +428,6 @@
   text-shadow: 0 0.1rem 1.2rem rgb(0 10 18 / 60%);
 }
 
-.workshop h1:focus-visible {
-  outline: 0;
-}
-
 .workshop-count {
   margin: 0.35rem 0 0;
   color: rgb(233 241 245 / 82%);
@@ -493,9 +477,6 @@
 .part-list {
   display: grid;
   gap: 0.4rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .part-option {
@@ -607,6 +588,15 @@
   font-size: 1.7rem;
   font-weight: 650;
   line-height: 1.2;
+}
+
+.cover-question {
+  display: flex;
+  width: 100%;
+  max-width: 27rem;
+  flex-direction: column;
+  gap: 1.3rem;
+  margin: min(6dvh, 3rem) auto 0;
 }
 
 .large-field {
@@ -751,10 +741,6 @@
   white-space: nowrap;
 }
 
-.reading-screen .reading-book:focus-visible {
-  outline: 0;
-}
-
 .reading-middle {
   display: grid;
   min-height: 0;
@@ -865,17 +851,4 @@
   .reading-screen {
     padding: 2rem;
   }
-}
-
-.cover-question {
-  display: flex;
-  width: 100%;
-  max-width: 27rem;
-  flex-direction: column;
-  gap: 1.3rem;
-  margin: min(6dvh, 3rem) auto 0;
-}
-
-.cover-question h1:focus {
-  outline: 0;
 }

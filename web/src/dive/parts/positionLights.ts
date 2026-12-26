@@ -1,6 +1,6 @@
 import { Group } from 'three'
 import type { Object3D } from 'three'
-import { aim, pipe, turned } from '../geometry'
+import { aim, pipe, turned, UP } from '../geometry'
 import type { Point } from '../geometry'
 import type { Lamp } from '../lamps'
 import type { WaterUniforms } from '../waterShader'
@@ -60,8 +60,7 @@ export const positionLights: Fitting = {
     }
     for (const side of [1, -1]) shop.add('frame', box([0.12, 0.16, 0.1], [-0.0, 1.3, side * 0.28], 0.02))
     shop.add('frame', pipe([[-3.36, 1.1, 0], [-3.3, 1.02, 0]], 0.014))
-    const up: Point = [0, 1, 0]
-    shop.add('aluminium', aim(turned([[-0.2, 0.05], [-0.18, 0.05], [-0.17, 0.02], [-0.05, 0.02], [-0.045, 0.045], [-0.035, 0.045]], 20), TOP, up), aim(turned([[0.04, 0.045], [0.055, 0.045], [0.07, 0.02], [0.07, 0]], 20), TOP, up))
+    shop.add('aluminium', aim(turned([[-0.2, 0.05], [-0.18, 0.05], [-0.17, 0.02], [-0.05, 0.02], [-0.045, 0.045], [-0.035, 0.045]], 20), TOP, UP), aim(turned([[0.04, 0.045], [0.055, 0.045], [0.07, 0.02], [0.07, 0]], 20), TOP, UP))
   },
   extra: lights,
 }

@@ -105,10 +105,6 @@
   line-height: 1.1;
 }
 
-.find-words h2:focus {
-  outline: 0;
-}
-
 .find-words > p {
   margin: 0.6rem 0 0;
   font-size: clamp(1.35rem, 5.6vw, 1.7rem);
@@ -160,11 +156,6 @@
 .find-log {
   /* The line runs a little further in than on the history page: the finds go deeper. */
   --line: 4.7rem;
-}
-
-.find-log ol {
-  padding: 0;
-  list-style: none;
 }
 
 .find-log-empty {

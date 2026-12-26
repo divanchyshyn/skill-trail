@@ -1,11 +1,10 @@
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { aim, boltCircle, cable, pipe, turned } from '../geometry'
+import { aim, boltCircle, cable, pipe, turned, UP } from '../geometry'
 import { box } from '../assembly'
 import type { Point } from '../geometry'
 import type { Fitting } from './fitting'
 
 /** Works like a gentle vacuum cleaner: small animals go through the hose into one of six jars. */
-const UP: Point = [0, 1, 0]
 const AT: Point = [0.3, -1.24, 1.4]
 const JARS = 6
 

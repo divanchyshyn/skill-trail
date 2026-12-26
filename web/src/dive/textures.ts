@@ -232,9 +232,9 @@ export function snowTexture(cell = 64): Texture {
   return texture
 }
 
-export function canvasTexture(canvas: HTMLCanvasElement, colour: boolean): CanvasTexture {
+export function colourTexture(canvas: HTMLCanvasElement): CanvasTexture {
   const texture = new CanvasTexture(canvas)
-  if (colour) texture.colorSpace = SRGBColorSpace
+  texture.colorSpace = SRGBColorSpace
   texture.anisotropy = 8
   texture.minFilter = LinearMipmapLinearFilter
   return texture

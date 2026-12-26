@@ -19,6 +19,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 export type Point = readonly [x: number, y: number, z: number]
 
+export const UP: Point = [0, 1, 0]
+
 const FORWARD = new Vector3(1, 0, 0)
 
 export const vec = (p: Point): Vector3 => new Vector3(p[0], p[1], p[2])

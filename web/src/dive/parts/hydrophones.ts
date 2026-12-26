@@ -1,5 +1,5 @@
 import { SphereGeometry } from 'three'
-import { aim, cable, pipe, turned } from '../geometry'
+import { aim, cable, pipe, turned, UP } from '../geometry'
 import type { Point } from '../geometry'
 import type { Fitting } from './fitting'
 
@@ -11,7 +11,7 @@ const ENDS: readonly Point[] = [[-0.98, 2.42, 0], [-0.4, 1.72, 0], [-1.27, 1.72,
 export const hydrophones: Fitting = {
   view: { azimuth: 50, elevation: 8, halfWidth: 1.9, target: [-0.6, 1.0, 0] },
   fixed(shop) {
-    shop.add('aluminium', aim(turned([[0, 0.09], [0.02, 0.09], [0.03, 0.045], [0.42, 0.035], [0.44, 0.05]], 24), FOOT, [0, 1, 0]))
+    shop.add('aluminium', aim(turned([[0, 0.09], [0.02, 0.09], [0.03, 0.045], [0.42, 0.035], [0.44, 0.05]], 24), FOOT, UP))
     shop.add('white', new SphereGeometry(0.062, 20, 14).translate(...HUB))
     for (const end of ENDS) {
       const along = end.map((value, i) => value - HUB[i]) as unknown as Point

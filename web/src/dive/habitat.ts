@@ -1,8 +1,8 @@
 import { TorusGeometry, Vector3 } from 'three'
 import { box } from './assembly'
-import { aim, boltCircle, cable, pipe, turned } from './geometry'
+import { aim, boltCircle, cable, pipe, turned, UP } from './geometry'
 import type { Point } from './geometry'
-import { bottle, fine, porthole, ring, UP } from './stationDesign'
+import { bottle, fine, porthole, ring } from './stationDesign'
 import type { Design } from './stationDesign'
 
 const HULL_R = 1.5

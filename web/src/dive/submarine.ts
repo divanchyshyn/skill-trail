@@ -13,7 +13,7 @@ import type { BufferGeometry, IUniform, Object3D, Texture } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Assembly, box, repaint, shadeEvenly } from './assembly'
 import type { Breathe } from './breathe'
-import { aim, boltCircle, cable, foil, hullForm, pipe, propeller, skin, turned } from './geometry'
+import { aim, boltCircle, cable, foil, hullForm, pipe, propeller, skin, turned, UP } from './geometry'
 import type { Point, Section } from './geometry'
 import { hullPaint, hullRelief, liveryOf, sailPaint, sailRelief } from './hullPaint'
 import { addThruster } from './thruster'
@@ -74,8 +74,8 @@ const LAMPS: readonly Lamp[] = [
 const THRUSTERS: readonly { at: Point; axis: Point; radius: number; spin: number }[] = [
   { at: [-2.62, 0.12, 0.98], axis: [1, 0, 0], radius: 0.29, spin: 1 },
   { at: [-2.62, 0.12, -0.98], axis: [1, 0, 0], radius: 0.29, spin: -1 },
-  { at: [-0.95, 0.36, 1.18], axis: [0, 1, 0], radius: 0.21, spin: -1 },
-  { at: [-0.95, 0.36, -1.18], axis: [0, 1, 0], radius: 0.21, spin: 1 },
+  { at: [-0.95, 0.36, 1.18], axis: UP, radius: 0.21, spin: -1 },
+  { at: [-0.95, 0.36, -1.18], axis: UP, radius: 0.21, spin: 1 },
 ]
 
 function buildBow(shop: Assembly): void {
@@ -142,12 +142,11 @@ function fairwater(): BufferGeometry {
 
 function buildSail(shop: Assembly): void {
   // Hatch with coaming, dogs and handwheel.
-  const up: Point = [0, 1, 0]
-  shop.add('aluminium', aim(turned([[0, 0.31], [0.05, 0.31], [0.06, 0.3], [0.06, 0.27]], 40), [-0.25, 1.43, 0], up))
-  shop.add('white', aim(turned([[0.05, 0.285], [0.085, 0.285], [0.1, 0.27], [0.135, 0.16], [0.15, 0]], 40), [-0.25, 1.43, 0], up))
+  shop.add('aluminium', aim(turned([[0, 0.31], [0.05, 0.31], [0.06, 0.3], [0.06, 0.27]], 40), [-0.25, 1.43, 0], UP))
+  shop.add('white', aim(turned([[0.05, 0.285], [0.085, 0.285], [0.1, 0.27], [0.135, 0.16], [0.15, 0]], 40), [-0.25, 1.43, 0], UP))
   shop.add('steel', new TorusGeometry(0.1, 0.011, 8, 28).rotateX(Math.PI / 2).translate(-0.25, 1.65, 0))
   shop.add('steel', pipe([[-0.25, 1.56, 0], [-0.25, 1.65, 0]], 0.014), pipe([[-0.35, 1.65, 0], [-0.15, 1.65, 0]], 0.008), pipe([[-0.25, 1.65, -0.1], [-0.25, 1.65, 0.1]], 0.008))
-  shop.add('aluminium', aim(boltCircle(10, 0.293, 0.062, 0.012), [-0.25, 1.43, 0], up))
+  shop.add('aluminium', aim(boltCircle(10, 0.293, 0.062, 0.012), [-0.25, 1.43, 0], UP))
   shop.add('steel', box([0.09, 0.05, 0.13], [-0.57, 1.5, 0], 0.012))
 
   // Grab rails, antenna, strobe and acoustic transponder.
@@ -156,8 +155,8 @@ function buildSail(shop: Assembly): void {
     shop.add('steel', pipe([[-0.4, 1.2, side * 1.03], [-0.4, 1.12, side * 0.9]], 0.012, 0.05, 8))
   }
   shop.add('rubber', pipe([[-0.86, 1.42, 0.12], [-0.86, 2.02, 0.12]], 0.009, 0.05, 6))
-  shop.add('white', aim(turned([[0, 0.035], [0.1, 0.035], [0.13, 0.025], [0.14, 0]], 16), [-0.88, 1.42, -0.12], up))
-  shop.add('rubber', aim(turned([[0, 0.05], [0.18, 0.05], [0.19, 0.042], [0.22, 0.042], [0.25, 0.02], [0.255, 0]], 20), [-1.32, 0.86, 0], up))
+  shop.add('white', aim(turned([[0, 0.035], [0.1, 0.035], [0.13, 0.025], [0.14, 0]], 16), [-0.88, 1.42, -0.12], UP))
+  shop.add('rubber', aim(turned([[0, 0.05], [0.18, 0.05], [0.19, 0.042], [0.22, 0.042], [0.25, 0.02], [0.255, 0]], 20), [-1.32, 0.86, 0], UP))
   // Lifting eyes on deck.
   for (const x of [-1.75, 0.55]) {
     shop.add('steel', new TorusGeometry(0.06, 0.018, 8, 24).translate(x, x < 0 ? 0.87 : 0.95, 0))
@@ -186,8 +185,8 @@ function buildSides(shop: Assembly): void {
       ], 1, 40).translate(0, -0.5, z))
       shop.add('frame', box([0.09, 0.09, 0.26], [x, -0.36, side * 0.84], 0.015))
     }
-    shop.add('steel', aim(turned([[0, 0.05], [0.03, 0.05], [0.04, 0.03], [0.07, 0.03], [0.075, 0]], 18), [0.1, -0.215, z], [0, 1, 0]))
-    shop.add('steel', aim(turned([[0, 0.05], [0.03, 0.05], [0.04, 0.03], [0.07, 0.03], [0.075, 0]], 18), [-0.9, -0.215, z], [0, 1, 0]))
+    shop.add('steel', aim(turned([[0, 0.05], [0.03, 0.05], [0.04, 0.03], [0.07, 0.03], [0.075, 0]], 18), [0.1, -0.215, z], UP))
+    shop.add('steel', aim(turned([[0, 0.05], [0.03, 0.05], [0.04, 0.03], [0.07, 0.03], [0.075, 0]], 18), [-0.9, -0.215, z], UP))
 
     // Landing skid.
     const skid = side * 0.8
@@ -297,7 +296,7 @@ function buildManipulator(shop: Assembly): void {
   shop.add('frame', box([0.14, 0.05, 0.14], [1.3, -0.76, -0.55], 0.012), box([0.05, 0.16, 0.05], [1.32, -0.68, -0.55], 0.01))
   shop.add('aluminium', aim(turned([[-0.13, 0], [-0.13, 0.05], [-0.12, 0.06], [0.1, 0.06], [0.12, 0.066], [0.14, 0.066], [0.14, 0.05]], 26), [1.4, -0.58, -0.55], [1, -0.12, 0.08]))
   shop.add('rubber', aim(turned([[0.12, 0.052], [0.128, 0.03], [0.13, 0]], 22), [1.4, -0.58, -0.55], [1, -0.12, 0.08]))
-  shop.add('rubber', aim(turned([[0, 0.045], [0.12, 0.045], [0.13, 0.038], [0.19, 0.038], [0.2, 0]], 20), [0.86, 0.86, 0], [0, 1, 0]))
+  shop.add('rubber', aim(turned([[0, 0.045], [0.12, 0.045], [0.13, 0.038], [0.19, 0.038], [0.2, 0]], 20), [0.86, 0.86, 0], UP))
 }
 
 /** A small warm light under the cabin roof, felt only by what is inside the pressure hull. */
