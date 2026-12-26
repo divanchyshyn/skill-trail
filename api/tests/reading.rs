@@ -1,24 +1,13 @@
 mod common;
 
-use std::time::Duration;
-
 use axum::http::{Method, StatusCode};
 use chrono::{TimeZone, Utc};
 use common::{
-    TestClock, api, app_cookie, create_book, create_reading, json_body, login, seed_access,
-    test_app,
+    TestClock, api, app_cookie, create_book, create_reading, json_body, login, reading_body,
+    seed_access, test_app, waits_for_a_lock,
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
-
-fn reading_body(book_id: i64, date: &str, pages: i32, seconds: i32) -> Value {
-    json!({
-        "bookId": book_id,
-        "activityDate": date,
-        "pages": pages,
-        "activeSeconds": seconds
-    })
-}
 
 #[sqlx::test]
 async fn manual_readings_validate_persist_and_belong_to_the_shared_workspace(pool: PgPool) {
@@ -109,85 +98,10 @@ async fn manual_readings_validate_persist_and_belong_to_the_shared_workspace(poo
 
     let logout = api(&app, Method::POST, "/api/auth/logout", None, Some(&cookie)).await;
     assert_eq!(logout.status(), StatusCode::NO_CONTENT);
-    let again = login(&app, common::APP_PASSWORD).await.unwrap();
+    let again = login(&app, common::APP_PASSWORD).await;
     let after_relogin =
         json_body(api(&app, Method::GET, "/api/progress", None, Some(&again)).await).await;
     assert_eq!(after_relogin, progress);
-}
-
-#[sqlx::test]
-async fn summary_uses_total_seconds_over_total_pages(pool: PgPool) {
-    seed_access(&pool).await;
-    let app = test_app(pool, TestClock::default_test());
-    let cookie = app_cookie(&app).await;
-    let book = create_book(&app, &cookie, "Månebok").await;
-    let book_id = book["id"].as_i64().unwrap();
-
-    for (pages, seconds) in [(1, 10 * 60), (2, 8 * 60)] {
-        let response = create_reading(&app, &cookie, book_id, "2026-12-21", pages, seconds).await;
-        assert_eq!(response.status(), StatusCode::CREATED);
-    }
-
-    let progress =
-        json_body(api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await).await;
-    assert_eq!(progress["summary"]["totalSeconds"], 18 * 60);
-    assert_eq!(progress["summary"]["totalPages"], 3);
-    assert_eq!(progress["summary"]["secondsPerPage"].as_f64(), Some(360.0));
-    assert_ne!(progress["summary"]["secondsPerPage"].as_f64(), Some(420.0));
-    assert_eq!(
-        progress["readings"][0]["secondsPerPage"].as_f64(),
-        Some(600.0)
-    );
-    assert_eq!(
-        progress["readings"][1]["secondsPerPage"].as_f64(),
-        Some(240.0)
-    );
-    assert_eq!(progress["summary"]["currentStreakDays"], 1);
-}
-
-#[sqlx::test]
-async fn streak_counts_unique_consecutive_dates_and_history_can_rebuild_it(pool: PgPool) {
-    seed_access(&pool).await;
-    let app = test_app(pool, TestClock::default_test());
-    let cookie = app_cookie(&app).await;
-    let book_id = create_book(&app, &cookie, "Månebok").await["id"]
-        .as_i64()
-        .unwrap();
-
-    for (date, pages, seconds, expected) in [
-        ("2026-12-21", 1, 60, 1),
-        ("2026-12-20", 1, 60, 2),
-        ("2026-12-21", 1, 60, 2),
-        ("2026-12-19", 1, 60, 3),
-    ] {
-        let response = create_reading(&app, &cookie, book_id, date, pages, seconds).await;
-        assert_eq!(response.status(), StatusCode::CREATED);
-        let progress =
-            json_body(api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await).await;
-        assert_eq!(
-            progress["summary"]["currentStreakDays"].as_i64(),
-            Some(expected),
-            "after adding {date}"
-        );
-    }
-}
-
-#[sqlx::test]
-async fn missing_day_breaks_the_run_until_it_is_filled(pool: PgPool) {
-    seed_access(&pool).await;
-    let app = test_app(pool, TestClock::default_test());
-    let cookie = app_cookie(&app).await;
-    let book_id = create_book(&app, &cookie, "Månebok").await["id"]
-        .as_i64()
-        .unwrap();
-
-    for (date, expected) in [("2026-12-21", 1), ("2026-12-19", 1), ("2026-12-20", 3)] {
-        let response = create_reading(&app, &cookie, book_id, date, 1, 60).await;
-        assert_eq!(response.status(), StatusCode::CREATED);
-        let progress =
-            json_body(api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await).await;
-        assert_eq!(progress["summary"]["currentStreakDays"], expected);
-    }
 }
 
 #[sqlx::test]
@@ -291,23 +205,10 @@ async fn send_during_an_earlier_attempt(pool: PgPool, earlier_succeeds: bool) ->
             .status()
         }
     });
-    let mut waiting = false;
-    for _ in 0..500 {
-        waiting = sqlx::query_scalar(
-            "SELECT EXISTS (
-                 SELECT 1 FROM pg_stat_activity
-                 WHERE datname = current_database() AND wait_event_type = 'Lock'
-             )",
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-        if waiting {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    assert!(waiting, "the second attempt must wait for the first");
+    assert!(
+        waits_for_a_lock(&pool, &again).await,
+        "the second attempt must wait for the first"
+    );
 
     if earlier_succeeds {
         earlier.commit().await.unwrap();

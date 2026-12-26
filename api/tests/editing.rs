@@ -2,19 +2,11 @@ mod common;
 
 use axum::http::{Method, StatusCode};
 use common::{
-    TestClock, api, app_cookie, create_book, create_reading, json_body, seed_access, test_app,
+    TestClock, api, app_cookie, create_book, create_reading, json_body, reading_body, seed_access,
+    test_app,
 };
-use serde_json::{Value, json};
+use serde_json::json;
 use sqlx::PgPool;
-
-fn reading_body(book_id: i64, date: &str, pages: i32, seconds: i32) -> Value {
-    json!({
-        "bookId": book_id,
-        "activityDate": date,
-        "pages": pages,
-        "activeSeconds": seconds
-    })
-}
 
 #[sqlx::test]
 async fn readings_can_be_corrected_and_soft_deleted_and_database_can_restore_them(pool: PgPool) {

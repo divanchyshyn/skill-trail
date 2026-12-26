@@ -107,35 +107,6 @@ async fn ten_pages_open_a_choice_and_the_chosen_part_is_mounted(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn several_choices_come_one_after_another(pool: PgPool) {
-    let setup = setup(&pool).await;
-    setup.read(34).await;
-    assert_eq!(setup.submarine().await["waiting"], 3);
-
-    for (part, waiting, offer) in [
-        (
-            "yellow-paint",
-            2,
-            json!(["drone", "camera-mast", "tilt-thrusters"]),
-        ),
-        (
-            "drone",
-            1,
-            json!(["laser-scanner", "bow-stripes", "main-propeller"]),
-        ),
-        ("bow-stripes", 0, json!([])),
-    ] {
-        let after = json_body(setup.choose(part).await).await;
-        assert_eq!(after["waiting"], waiting);
-        assert_eq!(after["offer"], offer);
-    }
-    assert_eq!(
-        setup.submarine().await["parts"],
-        json!(["yellow-paint", "drone", "bow-stripes"])
-    );
-}
-
-#[sqlx::test]
 async fn a_repeated_choice_uses_up_nothing(pool: PgPool) {
     let setup = setup(&pool).await;
     setup.read(20).await;

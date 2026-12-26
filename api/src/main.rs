@@ -114,18 +114,7 @@ async fn serve() -> anyhow::Result<()> {
 async fn access_init(from_stdin: bool) -> anyhow::Result<()> {
     let pool = connect_database().await?;
     db::migrate(&pool).await?;
-
-    let password = if from_stdin {
-        io::stdin()
-            .lock()
-            .lines()
-            .next()
-            .transpose()?
-            .ok_or_else(|| anyhow::anyhow!("stdin must contain the new password"))?
-    } else {
-        prompt_new_password("App password")?
-    };
-
+    let password = new_password("App password", from_stdin)?;
     db::initialize_access(&pool, &password).await?;
     println!("Created the app access password.");
     Ok(())
@@ -133,16 +122,7 @@ async fn access_init(from_stdin: bool) -> anyhow::Result<()> {
 
 async fn reset_password(from_stdin: bool) -> anyhow::Result<()> {
     let pool = connect_database().await?;
-    let password = if from_stdin {
-        io::stdin()
-            .lock()
-            .lines()
-            .next()
-            .transpose()?
-            .ok_or_else(|| anyhow::anyhow!("stdin must contain the new password"))?
-    } else {
-        prompt_new_password("New password")?
-    };
+    let password = new_password("New password", from_stdin)?;
     db::reset_password(&pool, &password).await?;
     println!("Password updated and all existing sessions were signed out.");
     Ok(())
@@ -169,7 +149,16 @@ async fn restore_export(file: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn prompt_new_password(label: &str) -> anyhow::Result<String> {
+/// One line from standard input, or typed twice without showing it.
+fn new_password(label: &str, from_stdin: bool) -> anyhow::Result<String> {
+    if from_stdin {
+        return io::stdin()
+            .lock()
+            .lines()
+            .next()
+            .transpose()?
+            .context("stdin must contain the new password");
+    }
     let first = rpassword::prompt_password(format!("{label}: "))?;
     let second = rpassword::prompt_password(format!("Repeat {label}: "))?;
     if first != second {
