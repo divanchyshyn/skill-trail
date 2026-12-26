@@ -53,7 +53,9 @@ vec3 waterRadiance(vec3 dir) {
   vec3 tint = mix(vec3(0.55, 0.80, 1.0), vec3(1.25, 1.12, 1.0), smoothstep(-0.7, 0.9, up));
   float towardsSun = max(dot(dir, uSunDirection), 0.0);
   float lobe = 0.55 * pow(towardsSun, 5.0) + 1.1 * pow(towardsSun, 28.0);
-  return uAmbient * tint * (exp(1.55 * up - 0.1) + uSunGlow * lobe);
+  // The blue that stays in the deep comes from all around, more than daylight does.
+  float fall = mix(1.55, 0.9, smoothstep(40.0, 160.0, uDepth));
+  return uAmbient * tint * (exp(fall * up - 0.1) + uSunGlow * lobe);
 }
 
 vec3 throughWater(vec3 colour, vec3 dir, float dist) {
@@ -80,6 +82,8 @@ export interface WaterMaterialOptions {
   colour?: string
   /** Extra GLSL that may change the shading normal. */
   relief?: string
+  /** Extra GLSL that may add to the light that falls on it: irradiance and radiance. */
+  light?: string
   /** Extra GLSL that may change the finished picture. */
   finish?: string
   /** Declarations needed by `colour` and `relief`. */
@@ -213,7 +217,8 @@ export function submerge(
         vec3 seen = mix(fill, waterRadiance(mirrored), gloss * gloss);
         radiance += seen * horizon;
         vec3 lobe = normalize(toBeam);
-        radiance += uBeamGlow * 0.5 * pow(max(dot(mirrored, lobe), 0.0), 2.0 + 14.0 * gloss) * horizon / (1.0 + beamDistance);`,
+        radiance += uBeamGlow * 0.5 * pow(max(dot(mirrored, lobe), 0.0), 2.0 + 14.0 * gloss) * horizon / (1.0 + beamDistance);
+        ${options.light ?? ''}`,
       )
       .replace(
         '#include <opaque_fragment>',
@@ -239,9 +244,10 @@ export const GRIME_GLSL = /* glsl */ `
   roughShift += 0.20 * dirt + 0.10 * (fine.r - 0.5);
 `
 
-export const LAMP_COUNT = 8
+/** Four lamps on the bow and room for three on parts, the one on the filming vehicle, then the floodlights along the boat. */
+export const CHASE_LAMP = 7
+export const LAMP_COUNT = 11
 
-/** Four lamps on the boat, room for three on its parts, then the one on the filming vehicle. */
 export interface LampUniforms {
   [name: string]: IUniform
   uLampPosition: IUniform<Vector3[]>
@@ -263,6 +269,7 @@ export function createLampUniforms(): LampUniforms {
 
 export const LAMP_GLSL = /* glsl */ `
 #define LAMP_COUNT ${LAMP_COUNT}
+#define CHASE_LAMP ${CHASE_LAMP}
 uniform vec3 uLampPosition[LAMP_COUNT];
 uniform vec3 uLampDirection[LAMP_COUNT];
 uniform vec3 uLampColour[LAMP_COUNT];

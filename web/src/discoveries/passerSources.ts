@@ -1,11 +1,12 @@
-/** Where each passing animal's outline and depths come from. Read by people and tests, not by the app. */
+/** Where the depths and the shape of each passing animal come from. Read by people and tests, not by the app. */
 export interface PasserSource {
   /** The deepest and shallowest metres the source gives. */
   known: readonly [from: number, to: number]
   depth: string
-  outline: string
-  author: string
-  licence: 'CC0 1.0' | 'Public domain'
+  /** A drawing from the side that the 3D body follows in its proportions, and who made it. */
+  outline?: string
+  author?: string
+  licence?: 'CC0 1.0' | 'Public domain'
   note?: string
 }
 
@@ -13,7 +14,6 @@ const fishbase = (name: string) => `https://www.fishbase.se/summary/${name}.html
 const wikipedia = (name: string) => `https://en.wikipedia.org/wiki/${name}`
 const phylopic = (id: string) => `https://www.phylopic.org/images/${id}`
 
-/** Every outline was cropped, turned with the head to the right and redrawn with fewer points. */
 export const PASSER_SOURCES: Record<string, PasserSource> = {
   nise: {
     known: [0, 220],
@@ -92,6 +92,11 @@ export const PASSER_SOURCES: Record<string, PasserSource> = {
     author: 'Not named',
     licence: 'CC0 1.0',
     note: 'No Norwegian name was found. This is the Danish one, which means the same as the English.',
+  },
+  dumboblekksprut: {
+    known: [1000, 7000],
+    depth: wikipedia('Grimpoteuthis'),
+    note: 'The whole genus. Most are 20 to 30 cm, some much larger (https://www.boem.gov/node/36401). It follows no drawing. The name is not in Norwegian dictionaries; it is the Danish one (https://lex.dk/dybhavets_biologi) in Norwegian spelling.',
   },
   maanefisk: {
     known: [30, 1515],

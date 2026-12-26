@@ -5,7 +5,9 @@
  *
  * Daylight follows Beer-Lambert: each colour fades exponentially, red first and
  * blue last. The camera then opens up as it gets darker, the way a real one
- * does, but only so far: past about 200 m there is nothing left to amplify.
+ * does. In truth it would be black below about 200 m. Here some blue always
+ * stays, a little less for every metre, so that the boat and the life around it
+ * can be seen all the way down.
  */
 
 export type Rgb = readonly [red: number, green: number, blue: number]
@@ -32,10 +34,13 @@ export interface WaterOptics {
 
 /** Fraction of daylight lost per metre of depth, for clear northern sea water. */
 const DAYLIGHT_LOSS: Rgb = [0.21, 0.044, 0.034]
-/** The camera stops opening up here; deeper water simply goes black. */
+/** The camera stops opening up here. */
 const MAX_CAMERA_GAIN = 13
+/** The blue that takes over from the daylight, and the share of it that is left at the very bottom. */
+const DEEP_BLUE: Rgb = [0.007, 0.068, 0.148]
+const LEAST_BLUE = 0.65
 
-export const LAMP_DEPTH = 40
+export const LAMP_DEPTH = 30
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
@@ -64,11 +69,16 @@ export function waterAt(depth: number): WaterOptics {
   const metres = Math.max(0, depth)
   const light = daylight(metres)
   const gain = cameraGain(metres) * 0.21
+  const blue = smoothstep(20, 130, metres) * (LEAST_BLUE + (1 - LEAST_BLUE) * Math.exp(-metres / 1400))
   // Clearer water in the deep: less plankton and silt than near the surface.
   const clarity = smoothstep(20, 300, metres)
 
   return {
-    ambient: [light[0] * gain, light[1] * gain, light[2] * gain],
+    ambient: [
+      light[0] * gain + DEEP_BLUE[0] * blue,
+      light[1] * gain + DEEP_BLUE[1] * blue,
+      light[2] * gain + DEEP_BLUE[2] * blue,
+    ],
     fillTint: [Math.min(8, 2.2 * Math.exp(0.095 * metres)), 1.5, 1.22],
     extinction: [
       0.095 - 0.025 * clarity,
@@ -77,7 +87,7 @@ export function waterAt(depth: number): WaterOptics {
     ],
     sun: Math.exp(-metres / 24),
     shafts: Math.exp(-metres / 20) * (1 - smoothstep(60, 110, metres)),
-    lampGain: 0.3 + 0.7 * smoothstep(20, 140, metres),
+    lampGain: 0.3 + 0.7 * smoothstep(20, 90, metres),
     noise: 0.25 + 0.75 * smoothstep(30, 250, metres),
   }
 }

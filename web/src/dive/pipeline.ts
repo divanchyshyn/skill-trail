@@ -113,8 +113,9 @@ void main() {
       if (cone <= 0.0) continue;
       // Silt is never spread evenly.
       float murk = 0.65 + 0.7 * textureLod(uCaustics, p.xz * 0.05 + p.y * 0.07 + uTime * 0.004, 4.0).r * 4.0 * 0.5;
-      float open = i == LAMP_COUNT - 1 ? inOpen(p) : 1.0;
-      float glare = i == LAMP_COUNT - 1 ? smoothstep(0.5, 3.0, d) : 1.0;
+      float open = i == CHASE_LAMP ? inOpen(p) : 1.0;
+      // A reflector sends its light far ahead instead of spreading it just in front of the glass.
+      float glare = i == CHASE_LAMP ? smoothstep(0.5, 3.0, d) : 1.9 * d * d / ((d + 0.6) * (d + 0.6));
       beam += cone * murk * open * glare * exp(-uExtinction * (d + t));
     }
     sum += beam * uLampColour[i] * (to - from) / (away * float(STEPS)) * uScatter;

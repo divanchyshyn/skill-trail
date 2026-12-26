@@ -1,4 +1,4 @@
-import { BufferAttribute, Color } from 'three'
+import { BoxGeometry, BufferAttribute, Color } from 'three'
 import type { BufferGeometry } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -102,3 +102,6 @@ export function shadeEvenly(geometry: BufferGeometry, open = 0.8): void {
 
 export const box = (size: Point, at: Point, radius = 0.015): BufferGeometry =>
   new RoundedBoxGeometry(size[0], size[1], size[2], 2, Math.min(radius, Math.min(...size) * 0.45)).translate(...at)
+
+/** With sharp corners and far fewer triangles, for small pieces that nobody sees from close by. */
+export const block = (size: Point, at: Point): BufferGeometry => new BoxGeometry(...size).translate(...at)
