@@ -236,9 +236,9 @@ export const GRIME_GLSL = /* glsl */ `
   roughShift += 0.20 * dirt + 0.10 * (fine.r - 0.5);
 `
 
-export const LAMP_COUNT = 5
+export const LAMP_COUNT = 8
 
-/** Four lamps on the boat, then the one on the filming vehicle. */
+/** Four lamps on the boat, room for three on its parts, then the one on the filming vehicle. */
 export interface LampUniforms {
   [name: string]: IUniform
   uLampPosition: IUniform<Vector3[]>
