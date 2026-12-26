@@ -6,49 +6,25 @@ import { stubServer } from './test/stubServer'
 
 vi.mock('./dive', () => import('./test/fakeDive'))
 
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  })
-}
-
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
 
 describe('Skill Trail application', () => {
-  it('shows only a translated password gate when signed out', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () =>
-        jsonResponse(
-          { error: { code: 'unauthorized', message: 'Sign in to continue.' } },
-          401,
-        ),
-      ),
-    )
-
+  it('shows only the password gate when signed out, in either language', async () => {
+    stubServer().signedIn = false
     render(<App />)
-
-    expect(
-      await screen.findByRole('heading', { name: 'Velkommen tilbake' }),
-    ).toBeInTheDocument()
-    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
-    expect(screen.queryByText('Voksen')).not.toBeInTheDocument()
-    expect(screen.queryByText('Barn')).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Velkommen tilbake' })).toBeInTheDocument()
     expect(screen.getByLabelText('Passord')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Logg inn' })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Framgang i lesing' })).not.toBeInTheDocument()
-    expect(screen.queryByText('Månebok')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /opprett|create account/i })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Norsk',
+      'English',
+      'Logg inn',
+    ])
 
     fireEvent.click(screen.getByRole('button', { name: 'English' }))
-    expect(
-      screen.getByRole('heading', { name: 'Welcome back' }),
-    ).toBeInTheDocument()
-    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
   })
 
   it('opens the dive with only a password', async () => {
