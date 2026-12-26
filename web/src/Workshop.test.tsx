@@ -127,6 +127,24 @@ describe('choosing a part', () => {
     expect(onBoat()).toEqual(['robot-arm'])
   })
 
+  it('renews the stored picture of the boat soon after leaving', async () => {
+    server.read(1, '2026-12-20', 1800, 10)
+    await open()
+    act(() => fakeDive.events.onReady?.())
+    await press('New part for the submarine')
+    await press('Yellow paint')
+    await press('Mount it')
+    await press('To the dive')
+    await vi.waitFor(async () => {
+      await wait()
+      expect(button('Start')).toBeInTheDocument()
+    })
+    const bare = localStorage.getItem('skill-trail.picture')
+    expect(bare).toContain(btoa('[]'))
+    await wait(1_000)
+    expect(localStorage.getItem('skill-trail.picture')).toContain(btoa('["yellow-paint"]'))
+  })
+
   it('leaves a part that was only looked at when the choice is put off', async () => {
     server.read(1, '2026-12-20', 1800, 10)
     await open()

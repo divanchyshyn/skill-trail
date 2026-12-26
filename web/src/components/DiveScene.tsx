@@ -13,8 +13,8 @@ const PICTURE_WIDTH = 480
 /** A phone may take the graphics away from a page in the background. How often to ask for them back. */
 const MOST_RETURNS = 3
 const RETURN_MS = 1_500
-/** Long enough for the camera to be back at its usual place. */
-const PICTURE_DELAY_MS = 3_000
+/** When the camera is almost back from the Workshop, for a reader in a hurry, and when it surely is. */
+const PICTURE_DELAYS_MS = [800, 3_000]
 
 /** Where a visit starts: at the depth seen last, or at the true one if pages were removed. */
 export function firstDepth(depth: number): number {
@@ -150,14 +150,16 @@ export function DiveScene({ depth, active, look, focus, onDepth }: DiveSceneProp
     scene?.setFocus(JSON.parse(focusKey) as BoatFocus | null)
   }, [scene, focusKey])
 
-  // The next visit starts with a picture of the boat as it is now.
+  // The next visit, and the way down in History, show a picture of the boat as it is now.
   useEffect(() => {
     if (!scene || !active || focusKey !== 'null' || pictured.current === lookKey) return
-    const timer = window.setTimeout(() => {
-      pictured.current = lookKey
-      keepPicture.current()
-    }, PICTURE_DELAY_MS)
-    return () => window.clearTimeout(timer)
+    const timers = PICTURE_DELAYS_MS.map((delay, index) =>
+      window.setTimeout(() => {
+        if (index === PICTURE_DELAYS_MS.length - 1) pictured.current = lookKey
+        keepPicture.current()
+      }, delay),
+    )
+    return () => timers.forEach((timer) => window.clearTimeout(timer))
   }, [scene, active, focusKey, lookKey])
 
   useEffect(() => {

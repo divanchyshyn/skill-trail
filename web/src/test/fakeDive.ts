@@ -42,7 +42,8 @@ export function mountDive(_host: HTMLElement, depth: number, events: DiveEvents 
     setFocus: (focus) => {
       fakeDive.focus = focus
     },
-    snapshot: () => 'data:image/webp;base64,AAAA',
+    // Names what the boat wears, so that a test can tell an old picture from a new one.
+    snapshot: () => `data:image/webp;base64,${btoa(JSON.stringify(fakeDive.looks.at(-1)?.parts ?? []))}`,
     dispose: () => undefined,
   }
 }
