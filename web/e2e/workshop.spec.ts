@@ -1,10 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import {
-  call,
   depth,
   expectNoHorizontalOverflow,
   expectTouchTargets,
+  metres,
   openPage,
   progress,
   startWith,
@@ -16,23 +16,23 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const newPart = (page: Page) => button(page, 'New part for the submarine')
 const offer = (page: Page) => page.getByRole('list', { name: 'Choose a part' }).getByRole('button')
 
-/** What is chosen stays chosen, also between tests, so count on from there. */
-async function startWithPages(page: Page, afterLastChoice: number) {
-  const { bookId, today } = await startWith(page, BOOK)
-  const mounted = (await progress(page)).submarine.parts
-  const pages = 10 * mounted.length + afterLastChoice
-  await call(page, 'POST', '/api/readings', { bookId, activityDate: today, pages, activeSeconds: 60 * pages })
-  await page.reload()
-  await expect(depth(page)).toHaveText(`${pages * 10} m`)
+/** Starts with this many pages since the last choice. */
+async function startWithPages(page: Page, sinceLastChoice: number) {
+  const { mounted } = await startWith(page, BOOK, (today, parts) => {
+    const pages = 10 * parts + sinceLastChoice
+    return [{ activityDate: today, pages, activeSeconds: 60 * pages }]
+  })
+  const pages = 10 * mounted.length + sinceLastChoice
+  await expect(depth(page)).toHaveText(metres(pages))
   return { mounted, pages }
 }
 
-/** Reads one page, from Start until the boat is at the new depth. */
-async function readPage(page: Page, newDepth: number) {
+/** Reads one page, from Start until the boat is at the depth of this many. */
+async function readPage(page: Page, pages: number) {
   await button(page, 'Start').click()
   await page.clock.fastForward('02:00')
   await button(page, 'Page done').click()
-  await expect(depth(page)).toHaveText(`${newDepth} m`)
+  await expect(depth(page)).toHaveText(metres(pages))
 }
 
 test('the tenth page brings a choice, and what is chosen stays through a correction', async ({ page }) => {
@@ -40,12 +40,12 @@ test('the tenth page brings a choice, and what is chosen stays through a correct
   const { mounted, pages } = await startWithPages(page, 9)
   await expect(newPart(page)).toHaveCount(0)
 
-  await readPage(page, pages * 10 + 10)
+  await readPage(page, pages + 1)
   await expect(newPart(page)).toBeVisible()
   await page.clock.fastForward('00:03')
 
   // Nobody has to choose now: reading goes on as always.
-  await readPage(page, pages * 10 + 20)
+  await readPage(page, pages + 2)
   await page.clock.fastForward('00:03')
   await newPart(page).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Choose a part' })).toBeVisible()
@@ -79,8 +79,8 @@ test('the tenth page brings a choice, and what is chosen stays through a correct
   }
   expect((await progress(page)).submarine).toMatchObject({ parts: submarine.parts, waiting: 0 })
   await page.getByRole('button', { name: /To the dive/ }).click()
-  await expect(depth(page)).toHaveText(`${pages * 10} m`)
-  await readPage(page, pages * 10 + 10)
+  await expect(depth(page)).toHaveText(metres(pages))
+  await readPage(page, pages + 1)
   await expect(newPart(page)).toHaveCount(0)
   expect((await progress(page)).submarine).toMatchObject({ parts: submarine.parts, waiting: 0 })
 })
