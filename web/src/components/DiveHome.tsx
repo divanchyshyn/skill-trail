@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
+import type { Passer } from '../dive'
 import { FindsBar } from '../discoveries/FindsBar'
+import { animalOn, loadPasser, PASSING_ANIMALS } from '../discoveries/passers'
 import { formatDuration, formatNumber, pageWord } from '../format'
 import type { Copy } from '../i18n'
 import type { Book, Language } from '../types'
@@ -16,6 +18,7 @@ interface DiveHomeProps {
   /** False while another screen covers this one. The boat waits where it is. */
   active: boolean
   depth: number
+  today: string
   week: WeekDay[]
   pagesToday: number
   /** Time per page for the latest pages. The last one is the page just read. */
@@ -49,6 +52,7 @@ export function DiveHome({
   language,
   active,
   depth,
+  today,
   week,
   pagesToday,
   recentPages,
@@ -72,6 +76,25 @@ export function DiveHome({
 }: DiveHomeProps) {
   const [shownDepth, setShownDepth] = useState(() => firstDepth(depth))
   const [picking, setPicking] = useState(false)
+  const animal = animalOn(today, depth)
+  const [passer, setPasser] = useState<Passer | null>(null)
+  const [passing, setPassing] = useState<string | null>(null)
+  const passingBy = PASSING_ANIMALS.find(({ id }) => id === passing)
+
+  useEffect(() => {
+    let changed = false
+    const next = animal ? loadPasser(animal) : Promise.resolve(null)
+    next.then(
+      (loaded) => {
+        if (!changed) setPasser(loaded)
+      },
+      // Without a connection the water is empty.
+      () => undefined,
+    )
+    return () => {
+      changed = true
+    }
+  }, [animal])
 
   function controls() {
     if (openPage?.asking) {
@@ -177,7 +200,14 @@ export function DiveHome({
 
   return (
     <main className={active ? 'dive-home' : 'dive-home dive-home-covered'} inert={!active}>
-      <DiveScene depth={depth} active={active} onDepth={setShownDepth} onArrive={onArrive} />
+      <DiveScene
+        depth={depth}
+        active={active}
+        onDepth={setShownDepth}
+        onArrive={onArrive}
+        passer={passer}
+        onPass={setPassing}
+      />
 
       <header className="dive-top">
         <h1 id="workspace-dive-title" tabIndex={-1}>
@@ -203,6 +233,7 @@ export function DiveHome({
             {formatNumber(pagesToday, language)} {pageWord(pagesToday, language)} {copy.dive.today}
           </p>
         )}
+        {passingBy && <p className="passing-name">{passingBy.name[language]}</p>}
       </header>
 
       <div className="dive-controls">

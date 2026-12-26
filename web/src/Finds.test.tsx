@@ -5,6 +5,7 @@ import App from './App'
 import { TAP_GUARD_MS } from './components/Workspace'
 import { writeStored } from './device'
 import { SHOWN_FINDS_KEY } from './discoveries/logic'
+import { animalOn, PASSING_ANIMALS } from './discoveries/passers'
 import { fakeDive } from './test/fakeDive'
 import { stubServer } from './test/stubServer'
 
@@ -54,6 +55,32 @@ afterEach(async () => {
   vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+})
+
+describe('the animal of the day', () => {
+  it('is given to the dive, and named only while it can be seen', async () => {
+    await openAfter(5)
+    await vi.waitFor(async () => {
+      await wait()
+      expect(fakeDive.passer).not.toBeNull()
+    })
+    const { id, name } = animalOn('2026-12-21', 50)!
+    expect(fakeDive.passer!.id).toBe(id)
+    expect(screen.queryByText(name.en)).toBeNull()
+    act(() => fakeDive.events.onPass?.(id))
+    expect(screen.getByText(name.en)).toBeVisible()
+    act(() => fakeDive.events.onPass?.(null))
+    expect(screen.queryByText(name.en)).toBeNull()
+  })
+
+  it('is named after the one in the picture, even when another is next', async () => {
+    await openAfter(5)
+    const today = animalOn('2026-12-21', 50)!
+    const other = PASSING_ANIMALS.find((animal) => animal !== today)!
+    act(() => fakeDive.events.onPass?.(other.id))
+    expect(screen.getByText(other.name.en)).toBeVisible()
+    expect(screen.queryByText(today.name.en)).toBeNull()
+  })
 })
 
 describe('finds on the way down', () => {

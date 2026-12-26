@@ -98,6 +98,6 @@ It never contains the password hash, sessions or deleted readings. New kinds of 
 - Lines typed on the notebook page (`web/src/notebook.ts`) are kept on the device too, and go to the server as waiting pages.
 - Signing out removes what the device remembers about reading. The choice to hide the clock stays.
 - `web/src/dive/` draws the submarine with three.js. `web/src/components/DiveScene.tsx` downloads it after sign-in, only for the dive. It is built in short slices so the page stays responsive; until it is ready, or without WebGL, the last picture or plain water is shown.
-- `web/src/discoveries/` holds the finds: their catalogue, photos, screens and own texts. What is found follows from the depth and is never stored; only which finds this device has shown is kept, in local storage. `sources.ts` records where every depth, fact and photo comes from, and tests check that none is missing.
+- `web/src/discoveries/` holds the finds: their catalogue, photos, screens and own texts. What is found follows from the depth and is never stored; only which finds this device has shown is kept, in local storage. `sources.ts` records where every depth, fact and photo comes from, and tests check that none is missing. `passers.ts` and `passerSources.ts` do the same for the animals that swim by, one for each day; `web/src/dive/passer.ts` draws them.
 - `web/src/i18n.ts` holds both languages with the same shape. Server messages are never shown directly.
 - `web/src/useOsloDate.ts` refreshes the date at midnight in Oslo and when the page returns to view.

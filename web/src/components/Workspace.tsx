@@ -220,6 +220,7 @@ export function Workspace({
           language={language}
           active={page === 'dive' && !find}
           depth={depth}
+          today={today}
           week={week}
           pagesToday={pagesToday}
           recentPages={recentPages}
