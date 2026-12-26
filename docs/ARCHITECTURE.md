@@ -28,7 +28,7 @@ The database repeats the important rules: valid language, non-empty titles, posi
 
 - One shared password opens everything. There are no roles. The password is set and reset with the `skill-trail access` commands, never over HTTP.
 - The session token lives only in an `HttpOnly`, `SameSite=Lax` cookie. A password reset signs everyone out.
-- Using the app renews the login: `GET /api/progress` moves the expiry and the cookie to 30 days ahead, at most once a day. A device that is not used for 30 days has to sign in again. There is no other limit: only signing out or a new password ends the login on a device in use.
+- Using the app renews the login: `GET /api/progress` moves the expiry and the cookie to 30 days ahead, at most once a day. A device that is not used for 30 days has to sign in again. There is no other limit: only signing out or a new password ends the login on a device in use. `web/src/api.ts` notices when the server no longer accepts a session and tells the app once, which then asks for the password.
 - Five wrong passwords in a row block login for 30 seconds. The counter is held in memory, which is enough with a single instance.
 - Every change must come from the configured origin. The content security policy allows scripts, images and connections from the app's own origin only, and camera and microphone are turned off.
 

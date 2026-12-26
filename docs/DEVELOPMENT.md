@@ -2,7 +2,7 @@
 
 ## The short version
 
-1. Update `main`, then create a branch: `feat/…`, `fix/…`, `docs/…` or `chore/…`.
+1. Update `main`, then create a branch: `feat/…`, `fix/…`, `refactor/…`, `docs/…` or `chore/…`.
 2. Make the smallest change that works, with tests.
 3. Run the checks that matter for it and read your own diff.
 4. Open a pull request and wait for the five checks.
@@ -20,6 +20,7 @@ The user does not need to approve each merge, but can ask to hold any of them. A
 
 - New behaviour comes with tests, and a bug fix with a test that would have caught it.
 - Database tests run against a real Postgres. Browser tests cover the main path at phone, tablet and desktop width.
+- Before adding a test, look whether another already proves the same. Rules are tested where they are written; one test through the API or the app shows that they are used.
 - Tests cannot judge looks. Show the user the result. `pnpm --dir web build:demo` builds the whole app with made-up records into one file, `web/dist/demo/index.html`. It needs no server and loads nothing, so it can go on a private page and be opened on a phone.
 - Update a document only when it would otherwise be wrong. Do not write history into docs; Git has it.
 

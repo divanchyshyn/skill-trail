@@ -1,6 +1,6 @@
 # Operations
 
-How the live site runs, how to release and how to go back. Setting the site's password is separate: [ACCOUNT-OPERATIONS.md](ACCOUNT-OPERATIONS.md).
+How the live site runs, how to release, how to go back, and how to set the password.
 
 ## The live site
 
@@ -70,6 +70,83 @@ Then check the site and `/api/health`.
 
 To undo a migration, restore the Neon snapshot. This has not been practised, so make a plan first.
 
+## Set or reset the password
+
+Only when the user asks, and never as a test. Nobody but the user sees the password. They type it into their own window; it travels in a secret that exists for a few minutes, and a job with the image that is already live reads it. Nothing is built or deployed.
+
+There are two commands. `reset-password` changes the password and signs every device out; the records and the language stay. `init` is for a new, empty database and refuses when there is a password already. During a [restore](#restore-the-live-site), nobody signs in or tries the password until the restore is finished.
+
+**1. The agent prepares.** Set the values from [Manual release](#manual-release) first, and stay in one window.
+
+```powershell
+$mode = 'reset-password'   # or 'init', for a new and empty database
+$name = 'skill-trail-access'
+$accountsSa = 'skill-trail-accounts@skill-trail-prod.iam.gserviceaccount.com'
+$common = "--project=$env:ST_GCP_PROJECT"
+$region = "--region=$env:ST_GCP_REGION"
+$service = & $gcloud run services describe $env:ST_SERVICE $common $region --format=json | Out-String | ConvertFrom-Json
+$live = @($service.status.traffic | Where-Object { $_.percent -eq 100 })
+if ($live.Count -ne 1) { throw 'There is not exactly one live revision.' }
+$image = (& $gcloud run revisions describe $live[0].revisionName $common $region --format='value(status.imageDigest)' | Out-String).Trim()
+if ($image -notmatch '@sha256:[0-9a-f]{64}$') { throw 'The live image was not found.' }
+Write-Output "$($live[0].revisionName)`n$image"
+```
+
+The revision must be in the [release history](#release-history).
+
+**2. The user types the password** in a PowerShell window of their own. It needs 8 to 256 characters on one line.
+
+```powershell
+$gcloud = Join-Path $env:LOCALAPPDATA 'Google\Cloud SDK\google-cloud-sdk\bin\gcloud.cmd'
+$file = Join-Path $env:TEMP "skill-trail-$([guid]::NewGuid()).txt"
+try {
+    $first, $second = 'New password', 'The same again' | ForEach-Object {
+        [Net.NetworkCredential]::new('', (Read-Host $_ -AsSecureString)).Password
+    }
+    if ($first -cne $second) { throw 'The two are not the same. Nothing was changed.' }
+    if ($first.Length -lt 8) { throw 'It is too short. Nothing was changed.' }
+    [IO.File]::WriteAllText($file, $first)
+    & $gcloud secrets create skill-trail-access --data-file=$file `
+      --replication-policy=user-managed --locations=europe-north1 --project=skill-trail-prod
+} finally {
+    Remove-Item $file -Force -ErrorAction SilentlyContinue
+    Remove-Variable first, second -ErrorAction SilentlyContinue
+}
+```
+
+It must say `Created version [1] of the secret`. If it says that the secret already exists, something was left behind: do step 4, then start again.
+
+**3. The agent runs the job, once.** Only the account for password jobs may read the new secret. That account has no key and no role in the project, and can otherwise read only the database address; [how it was set up](https://github.com/divanchyshyn/skill-trail/blob/bb2394800599fb7aa4cbc155870222e33d92c405/docs/ACCOUNT-OPERATIONS.md) is in the history.
+
+```powershell
+& $gcloud secrets add-iam-policy-binding $name $common `
+  --member="serviceAccount:$accountsSa" --role=roles/secretmanager.secretAccessor
+if ($LASTEXITCODE -ne 0) { throw 'Go to step 4.' }
+$command = "exec skill-trail access $mode --stdin < /mnt/access/password"
+& $gcloud run jobs create $name $common $region `
+  --image=$image --command=/bin/sh "--args=-c,$command" `
+  --tasks=1 --parallelism=1 --max-retries=0 --task-timeout=300s --cpu=1 --memory=512Mi `
+  --service-account=$accountsSa `
+  "--set-secrets=DATABASE_URL=skill-trail-database-url:latest,/mnt/access/password=${name}:1"
+if ($LASTEXITCODE -ne 0) { throw 'Go to step 4.' }
+& $gcloud run jobs execute $name $common $region --wait
+& $gcloud run jobs logs read $name $common $region --limit=20
+```
+
+The run must end with `has successfully completed`, and the log must have a line **with the time of this run**: `Password updated and all existing sessions were signed out.` or, for `init`, `Created the app access password.` The log also shows earlier runs of the same day. If one of the two is missing, do not run the job again: the change may have been made just before it stopped. Do step 4 and let the user try the new password. If that does not work, start again from step 1.
+
+**4. Clean up, whatever happened.** Deleting the secret destroys the password in it. The first command shows whether the job is still running; if so, stop it with `& $gcloud run jobs executions cancel <NAME> $common $region`.
+
+```powershell
+& $gcloud run jobs executions list --job=$name $common $region
+& $gcloud secrets delete $name $common --quiet
+& $gcloud run jobs delete $name $common $region --quiet
+& $gcloud secrets list $common --filter="name~$name" --format='value(name)'
+& $gcloud run jobs list $common $region --filter="metadata.name=$name" --format='value(metadata.name)'
+```
+
+The last two commands must show nothing. Then the user signs in with the new password.
+
 ## Backup and restore
 
 An export holds everything the family would miss, but not the password or deleted readings. `skill-trail backup` makes the file and `skill-trail restore` reads it back; [ARCHITECTURE.md](ARCHITECTURE.md#export) describes both. The **Export** button in the app gives the same file, for a copy of your own.
@@ -91,7 +168,7 @@ Restore it into an empty local copy with the command in the [README](../README.m
 Only when the user asks, and only into an empty database. **Nobody opens the site until step 4 is done:** it can start on the new, empty database at any moment, and what is entered on the old one is lost.
 
 1. Keep the damaged database. In Neon, the user creates a new, empty one in Frankfurt and adds its address, copied with **Connection pooling** switched off, as a new version of the secret `skill-trail-database-url`.
-2. Run the migration job, then set the password with [ACCOUNT-OPERATIONS.md](ACCOUNT-OPERATIONS.md).
+2. Run the migration job, then [set the password](#set-or-reset-the-password) with `init`.
 3. Pick a file and restore it with the backup job, using the values from [Manual release](#manual-release):
 
    ```powershell
@@ -323,8 +400,6 @@ $env:CLOUDSDK_PYTHON = ($py | Select-Object -Last 1).Trim()
 
 On 2026-12-25 a release of `3d4e7e7` ([51854543442](https://github.com/divanchyshyn/skill-trail/actions/runs/51854543442)) applied **migration 6** and then stopped, because `main` had changed meanwhile. The next release went live without a new migration.
 
-Migration 7 only adds a table. `skill-trail-00020-mub` runs on the changed database and keeps the submarine's parts and name, so it can be used for rollback. This was tried locally with the code of both versions.
-
-Migration 8 also only adds a table. `skill-trail-00023-mac` runs on the changed database and leaves the covers in place, so it can be used for rollback. This was tried locally too. While it runs, backups contain no covers, and it cannot restore a backup made by a newer version.
+Migrations 7 and 8 only add tables, so `skill-trail-00020-mub` and `skill-trail-00023-mac` work with the changed database and can be used for rollback. This was tried locally. While one of them runs, backups contain no covers, and it cannot restore a backup made by a newer version.
 
 Migration 4 replaced the old accounts with one shared password, so **revisions before `skill-trail-00011-wez` cannot be used for rollback**. Detailed records of the first releases and the domain setup are in the [earlier version of this document](https://github.com/divanchyshyn/skill-trail/blob/156e96d39abee5f4063c212285366449f5b35530/docs/OPERATIONS.md#dated-deployment-records).

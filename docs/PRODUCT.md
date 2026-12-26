@@ -6,18 +6,7 @@ It is made for one family. This document is the direction, not a contract: chang
 
 ## Where we are
 
-| Part | State |
-| --- | --- |
-| Shared password, two languages, reading records, books, export | Built and live |
-| Deep Dive home and one-button reading | Built and live |
-| Quick notebook entry, home-screen app, login that renews itself | Built and live |
-| Daily backup | Running |
-| The dive's look on every page, the numbers page, adding a book from the dive | Built and live |
-| Discoveries: 44 finds after the descent, the sonar, the logbook and a different animal passing each day | Built and live |
-| Workshop: 18 parts and a name for the submarine | Built and live |
-| Book covers, found by title at the National Library | Built and live |
-| Research stations for finished books, and finishing a book from the dive | Built and live |
-| Writing, maths | Later |
+Everything described below is built and live unless it says otherwise, and a backup is made every night. Writing and maths come later.
 
 ## The world: Deep Dive ("Dypdykk")
 
@@ -85,7 +74,7 @@ History, books, numbers, export and settings sit behind a small button, in the s
 - Store only what the app uses: readings, books, the reader's choices in the app, the language and the password hash. No names, birth dates or locations.
 - Data stays in Europe. Nothing is shared or public. One thing leaves the server: when somebody looks for a cover, the title goes to the National Library of Norway, without anything about who asks.
 - Deleting a reading hides it; it can still be recovered in the database.
-- The export contains all active data. Before the app is used for real, the export must be restorable and backups automatic.
+- The export contains all active data. It can be restored, and a backup is made every night.
 
 ## Not doing
 

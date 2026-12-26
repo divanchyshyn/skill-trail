@@ -38,17 +38,6 @@ One Rust service serves both the built frontend and `/api/*`. Production is Clou
 
 ## Commands
 
-Run these from the repository root. [README.md](README.md) covers first-time setup and the browser tests.
+[README.md](README.md) has them all: running the app, the checks and the browser tests. Run them from the repository root. Source is copied into the images, so rebuild after changing it: `docker compose up -d --build`.
 
-| What | Command |
-| --- | --- |
-| Start locally | `docker compose up -d --build`, then open <http://127.0.0.1:5173/> |
-| Apply new migrations locally | `docker compose run --rm api skill-trail migrate` |
-| API format | `docker compose run --rm --no-deps api cargo fmt --all --check` |
-| API lint | `docker compose run --rm --no-deps api cargo clippy --all-targets --all-features --locked -- -D warnings` |
-| API tests | `docker compose --profile test run --rm api-test cargo test --locked` |
-| Web checks | `docker compose run --rm --no-deps web pnpm typecheck` (also `lint`, `test`, `build`) |
-| Release image | `docker build --target runtime -t skill-trail:local .` |
-| Release script tests | `node --test .github/scripts/release/*.test.mjs` |
-
-Source is copied into the images, so rebuild after changing it. Report what you actually ran and what you could not check.
+Report what you actually ran and what you could not check.
