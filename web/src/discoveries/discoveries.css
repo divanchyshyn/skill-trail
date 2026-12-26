@@ -6,7 +6,6 @@
   inset: 0;
   color: var(--light);
   background: var(--night);
-  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
 }
 
 .find-photo {
@@ -207,6 +206,8 @@
 /* The logbook: the way down, with the surface above and the boat below. */
 
 .find-log {
+  /* Where the line runs, a little further in than on the history page: the finds go deeper. */
+  --line: 4.6rem;
   position: fixed;
   z-index: 9;
   inset: 0;
@@ -214,7 +215,6 @@
   overscroll-behavior: contain;
   color: var(--light);
   background: var(--night);
-  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
 }
 
 .find-log ol {
@@ -234,7 +234,7 @@
 .find-log-surface span,
 .find-log-depth {
   display: inline-block;
-  width: 4.6rem;
+  width: var(--line);
   color: rgb(233 241 245 / 88%);
   font-variant-numeric: tabular-nums;
 }
@@ -249,7 +249,7 @@
   display: grid;
   width: 100%;
   max-width: 44rem;
-  grid-template-columns: 4.6rem 1fr;
+  grid-template-columns: var(--line) 1fr;
   align-items: center;
   padding: 0.55rem 1.1rem;
   border: 0;
@@ -264,7 +264,7 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 5.05rem;
+  left: calc(1.1rem + var(--line) - 0.65rem);
   width: 1px;
   background: rgb(233 241 245 / 38%);
   content: '';
@@ -273,7 +273,7 @@
 .find-log button::after {
   position: absolute;
   top: 50%;
-  left: 4.7rem;
+  left: calc(1.1rem + var(--line) - 1rem);
   width: 0.75rem;
   height: 1.5px;
   background: var(--light);

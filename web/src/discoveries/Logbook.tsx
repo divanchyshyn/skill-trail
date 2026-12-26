@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 
-import { waterAt } from '../dive/water'
+import { waterColour } from '../dive/waterColour'
 import { formatNumber } from '../format'
 import type { Language } from '../types'
 import './discoveries.css'
@@ -16,15 +16,13 @@ interface LogbookProps {
   onOpen: (find: Find) => void
 }
 
-/** The dive's own colour of the water at this depth, a little darker so words stay readable. */
-function water(metres: number): string {
-  const rgb = waterAt(Math.max(14, metres)).ambient.map((light) =>
-    Math.round(255 * Math.min(1, light * 0.42) ** (1 / 2.2)),
-  )
-  return `rgb(${rgb.join(' ')})`
-}
+/** As dark as the water on the history page, where the same way down is drawn. */
+const water = (metres: number) => waterColour(Math.max(14, metres), 0.42)
 
-/** Everything passed so far, with the surface above. It opens at the boat and scrolls up. */
+/**
+ * Everything passed so far, in pictures. The way down is the history page's: the
+ * surface above and the boat below. It opens at the boat and scrolls up.
+ */
 export function Logbook({ depth, language, shown, onOpen }: LogbookProps) {
   const texts = findTexts(language)
   const list = useRef<HTMLDivElement>(null)
