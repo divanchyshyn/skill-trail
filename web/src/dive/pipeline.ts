@@ -181,7 +181,6 @@ uniform float uAspect;
 uniform float uFrame;
 uniform float uNoiseLevel;
 uniform float uFade;
-uniform float uExposure;
 
 float hash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
@@ -223,7 +222,7 @@ void main() {
   colour += texture(uGlare, at).rgb * 0.11;
 
   colour *= 1.0 - 0.95 * rim;
-  colour = film(colour * uExposure) * uFade;
+  colour = film(colour) * uFade;
   colour = mix(12.92 * colour, 1.055 * pow(colour, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, colour));
 
   vec2 seed = gl_FragCoord.xy + 61.7 * mod(uFrame, 64.0);
@@ -253,7 +252,6 @@ export interface PictureSettings {
   shafts: number
   noise: number
   fade: number
-  exposure: number
   keyLight: SpotLight
 }
 
@@ -307,7 +305,6 @@ export function createPicture(renderer: WebGLRenderer, water: WaterUniforms, lam
     uFrame: { value: 0 },
     uNoiseLevel: { value: 0 },
     uFade: { value: 1 },
-    uExposure: { value: 1 },
   })
   const quad = new Mesh(screen, picturePass)
   quad.frustumCulled = false
@@ -400,7 +397,6 @@ export function createPicture(renderer: WebGLRenderer, water: WaterUniforms, lam
       p.uFrame.value = frame
       p.uNoiseLevel.value = view.noise
       p.uFade.value = view.fade
-      p.uExposure.value = view.exposure
       run(picturePass, null)
     },
     dispose() {

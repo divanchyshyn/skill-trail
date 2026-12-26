@@ -1,11 +1,10 @@
 import { TorusGeometry } from 'three'
 import { box } from '../assembly'
-import { aim, pipe, turned } from '../geometry'
+import { aim, pipe, turned, UP } from '../geometry'
 import type { Point } from '../geometry'
 import type { Fitting, MovingPiece } from './fitting'
 
 /** Grey bottles with a lid at each end. They are open on the way down and snap shut to bring water home. */
-const UP: Point = [0, 1, 0]
 const ROW = [0.4, 0.56, 0.72, 0.88] as const
 const Y = -0.38
 const Z = 1.43

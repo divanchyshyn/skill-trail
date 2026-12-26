@@ -394,7 +394,6 @@ async function assemble(
       shafts: optics.shafts,
       noise: optics.noise,
       fade: smoothstep(0, 1, fade),
-      exposure: 1,
       keyLight: key,
     })
   }

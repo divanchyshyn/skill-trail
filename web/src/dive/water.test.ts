@@ -61,7 +61,7 @@ describe('daylight under water', () => {
 })
 
 describe('lamps', () => {
-  it('come on between the first and second stop', () => {
+  it('come on where the daylight ends', () => {
     expect(lampsNeeded(15)).toBe(false)
     expect(lampsNeeded(90)).toBe(true)
     expect(lampsNeeded(600)).toBe(true)

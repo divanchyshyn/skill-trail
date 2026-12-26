@@ -1,14 +1,13 @@
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { TorusGeometry } from 'three'
 import { box } from '../assembly'
-import { aim, boltCircle, cable, pipe, turned } from '../geometry'
+import { aim, boltCircle, cable, pipe, turned, UP } from '../geometry'
 import type { Point } from '../geometry'
 import type { Fitting } from './fitting'
 
 /** A hollow drill on a rail. It cuts long, thin samples out of the seabed. */
 const X = 1.14
 const Z = 1.46
-const UP: Point = [0, 1, 0]
 const TOP = 0.42
 const LOW = -1.34
 

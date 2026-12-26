@@ -1,14 +1,13 @@
 import { BufferAttribute, BufferGeometry, CatmullRomCurve3, DynamicDrawUsage, Mesh, MeshStandardMaterial, SphereGeometry, TorusGeometry, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { box } from '../assembly'
-import { aim, boltCircle, cable, pipe, propeller, turned } from '../geometry'
+import { aim, boltCircle, cable, pipe, propeller, turned, UP } from '../geometry'
 import type { Point } from '../geometry'
 import { submerge } from '../waterShader'
 import type { WaterUniforms } from '../waterShader'
 import type { Extra, Fitting, PartLamp } from './fitting'
 
 /** A small remotely operated vehicle on a yellow cable, with its winch on the aft deck. */
-const UP: Point = [0, 1, 0]
 const WINCH: Point = [-2.15, 1.02, 0]
 const LENGTHWISE = 48
 const AROUND = 5

@@ -1,10 +1,9 @@
 import type { BufferGeometry, Vector3 } from 'three'
 import type { Assembly } from './assembly'
-import { aim, boltCircle, turned } from './geometry'
+import { aim, boltCircle, turned, UP } from './geometry'
 import type { Point } from './geometry'
 import type { Lamp } from './lamps'
 
-export const UP: Point = [0, 1, 0]
 export const ring = (x0: number, x1: number, from: number, to: number, segments = 64): BufferGeometry =>
   turned([[x0, from], [x0, to], [x1, to], [x1, from]], segments)
 

@@ -1,7 +1,7 @@
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RGBAFormat } from 'three'
 import type { Texture } from 'three'
 import type { Breathe } from './breathe'
-import { canvasTexture, normalsFromHeight, randomFrom } from './textures'
+import { colourTexture, normalsFromHeight, randomFrom } from './textures'
 
 /**
  * Paint, panel gaps, fasteners, stencils and wear for the main body.
@@ -62,7 +62,7 @@ function context(width: number, height: number): Paint | null {
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
-  return canvas.getContext('2d', { willReadFrequently: false })
+  return canvas.getContext('2d')
 }
 
 /** Runs the same drawing for both sides of the boat, so lettering reads correctly on each. */
@@ -167,7 +167,7 @@ export function sailPaint(livery: Livery): Texture | null {
     colour.fillStyle = streak
     colour.fillRect(random() * width, rows * from, 2 + random() * 11, rows * length)
   }
-  return canvasTexture(colour.canvas, true)
+  return colourTexture(colour.canvas)
 }
 
 const SIZE = 2048
@@ -368,5 +368,5 @@ export async function hullPaint(breathe: Breathe, livery: Livery, name: string |
     }
   })
   await breathe()
-  return canvasTexture(colour.canvas, true)
+  return colourTexture(colour.canvas)
 }

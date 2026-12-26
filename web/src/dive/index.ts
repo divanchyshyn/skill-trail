@@ -142,8 +142,8 @@ export function mountDive(host: HTMLElement, depth: number, events: DiveEvents =
     setFocus: (focus) =>
       ask((ready) => {
         const on = focus?.on ?? null
-        const known = on === 'name' || on === 'station' || (on !== null && isPart(on)) ? on : null
-        ready.setFocus(focus && { on: known, lift: focus.lift })
+        const place = on === 'name' || on === 'station' || (on !== null && isPart(on)) ? on : null
+        ready.setFocus(focus && { on: place, lift: focus.lift })
       }),
     snapshot: (width) => dive?.snapshot(width) ?? null,
     dispose: clear,
