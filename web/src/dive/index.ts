@@ -1,5 +1,6 @@
 import './dive.css'
 import { createDive } from './scene'
+import { isPart } from './parts'
 import type { Passer } from './passer'
 import type { Dive } from './scene'
 
@@ -16,22 +17,37 @@ export interface DiveEvents {
   onFailure?(): void
 }
 
+/** What the boat wears, as the server knows it. Parts that this version cannot draw are left out. */
+export interface BoatLook {
+  parts: readonly string[]
+  name: string | null
+}
+
 export interface MountedDive {
   sailTo(depth: number): void
   placeAt(depth: number): void
   /** Who swims by from time to time, or nobody. */
   setPasser(passer: Passer | null): void
   setActive(active: boolean): void
+  /** Changes parts, paint and name. Resolves when the boat looks like that, or when there is no picture. */
+  setLook(look: BoatLook): Promise<void>
+  /**
+   * Turns the camera to a part, or to the whole boat for `part: null`, and moves
+   * the boat up the picture by a share of its height. Null goes back to normal.
+   */
+  setFocus(focus: { part: string | null; lift: number } | null): void
   /** The current picture as a small image, or null when there is none. */
   snapshot(width: number): string | null
   dispose(): void
 }
 
+const known = ({ parts, name }: BoatLook) => ({ parts: parts.filter(isPart), name })
+
 /**
  * Puts the 3D picture into an element that has a size, with the boat at this
  * depth. Everything asked of it before the picture is ready happens once it is.
  */
-export function mountDive(host: HTMLElement, depth: number, events: DiveEvents = {}): MountedDive {
+export function mountDive(host: HTMLElement, depth: number, events: DiveEvents = {}, look?: BoatLook): MountedDive {
   const root = document.createElement('div')
   root.className = 'dive'
   host.append(root)
@@ -66,6 +82,7 @@ export function mountDive(host: HTMLElement, depth: number, events: DiveEvents =
     root,
     {
       depth,
+      look: look && known(look),
       reducedMotion: motion.matches,
       onDepth: (next) => events.onDepth?.(next),
       onArrive: (next) => events.onArrive?.(next),
@@ -100,6 +117,22 @@ export function mountDive(host: HTMLElement, depth: number, events: DiveEvents =
       active = next
       dive?.setActive(next)
     },
+    setLook: (look) =>
+      new Promise((resolve) => {
+        const change = (ready: Dive): void => {
+          ready.setLook(known(look)).then(resolve, (error: unknown) => {
+            if (!wanted.signal.aborted) console.warn('The boat could not be changed.', error)
+            resolve()
+          })
+        }
+        if (wanted.signal.aborted) resolve()
+        else {
+          wanted.signal.addEventListener('abort', () => resolve())
+          ask(change)
+        }
+      }),
+    setFocus: (focus) =>
+      ask((ready) => ready.setFocus(focus && { part: focus.part !== null && isPart(focus.part) ? focus.part : null, lift: focus.lift })),
     snapshot: (width) => dive?.snapshot(width) ?? null,
     dispose: clear,
   }

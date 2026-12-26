@@ -20,22 +20,24 @@ function directions(count: number): Vector3[] {
   })
 }
 
-export async function bakeOcclusion(geometries: readonly BufferGeometry[], breathe: Breathe): Promise<void> {
-  const min = new Vector3(Infinity, Infinity, Infinity)
-  const max = new Vector3(-Infinity, -Infinity, -Infinity)
-  for (const geometry of geometries) {
-    geometry.computeBoundingBox()
-    if (geometry.boundingBox) {
-      min.min(geometry.boundingBox.min)
-      max.max(geometry.boundingBox.max)
-    }
-  }
-  min.subScalar(CELL * 2)
-  max.addScalar(CELL * 2)
-  const nx = Math.ceil((max.x - min.x) / CELL)
-  const ny = Math.ceil((max.y - min.y) / CELL)
-  const nz = Math.ceil((max.z - min.z) / CELL)
-  const filled = new Uint8Array(nx * ny * nz)
+/** Room for the boat and everything that can be mounted on it, in metres. */
+const MIN = new Vector3(-4.8, -1.7, -2.5)
+const MAX = new Vector3(3.4, 2.4, 2.5)
+
+export interface Surroundings {
+  /**
+   * Notes on each of these shapes how much open water it can see, past the
+   * others and past everything that stays.
+   */
+  bake(geometries: readonly BufferGeometry[], breathe: Breathe, stays: boolean): Promise<void>
+}
+
+export function createSurroundings(): Surroundings {
+  const min = MIN
+  const nx = Math.ceil((MAX.x - MIN.x) / CELL)
+  const ny = Math.ceil((MAX.y - MIN.y) / CELL)
+  const nz = Math.ceil((MAX.z - MIN.z) / CELL)
+  const standing = new Uint8Array(nx * ny * nz)
   const cellOf = (x: number, y: number, z: number): number => {
     const ix = Math.floor((x - min.x) / CELL)
     const iy = Math.floor((y - min.y) / CELL)
@@ -44,81 +46,86 @@ export async function bakeOcclusion(geometries: readonly BufferGeometry[], breat
     return (iz * ny + iy) * nx + ix
   }
 
-  const a = new Vector3()
-  const b = new Vector3()
-  const c = new Vector3()
-  for (const geometry of geometries) {
-    const position = geometry.getAttribute('position')
-    const index = geometry.index
-    if (!index) continue
-    for (let i = 0; i < index.count; i += 3) {
-      a.fromBufferAttribute(position, index.getX(i))
-      b.fromBufferAttribute(position, index.getX(i + 1))
-      c.fromBufferAttribute(position, index.getX(i + 2))
-      const longest = Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a))
-      const divisions = Math.min(60, Math.max(1, Math.ceil(longest / (CELL * 0.8))))
-      for (let s = 0; s <= divisions; s += 1) {
-        for (let t = 0; t <= divisions - s; t += 1) {
-          const u = s / divisions
-          const v = t / divisions
-          const w = 1 - u - v
-          const cell = cellOf(a.x * w + b.x * u + c.x * v, a.y * w + b.y * u + c.y * v, a.z * w + b.z * u + c.z * v)
-          if (cell >= 0) filled[cell] = 1
-        }
-      }
-      if (i % 600 === 0) await breathe()
-    }
-  }
-
-  // Every place a ray looks at, as an offset in blocks, so the loop below only has to add.
-  const rays = directions(26)
-  const offsets = new Float32Array(rays.length * STEPS * 3)
-  rays.forEach((ray, r) => {
-    for (let step = 1; step <= STEPS; step += 1) {
-      const reach = step + 0.35 * step * (step / STEPS)
-      ray.toArray(offsets, (r * STEPS + step - 1) * 3)
-      for (let axis = 0; axis < 3; axis += 1) offsets[(r * STEPS + step - 1) * 3 + axis] *= reach
-    }
-  })
-  for (const geometry of geometries) {
-    const position = geometry.getAttribute('position').array
-    const normal = geometry.getAttribute('normal').array
-    const count = geometry.getAttribute('position').count
-    const ao = new Float32Array(count)
-    for (let i = 0; i < count; i += 1) {
-      const mx = normal[i * 3]
-      const my = normal[i * 3 + 1]
-      const mz = normal[i * 3 + 2]
-      const px = (position[i * 3] - min.x) / CELL + mx * 1.5
-      const py = (position[i * 3 + 1] - min.y) / CELL + my * 1.5
-      const pz = (position[i * 3 + 2] - min.z) / CELL + mz * 1.5
-      let open = 0
-      let total = 0
-      for (let r = 0; r < rays.length; r += 1) {
-        const ray = rays[r]
-        const facing = ray.x * mx + ray.y * my + ray.z * mz
-        if (facing < 0.08) continue
-        // Most light comes from above, so what blocks the view upwards counts more.
-        const weight = facing * (1 + 0.6 * ray.y)
-        total += weight
-        let visible = 1
-        for (let step = 0; step < STEPS; step += 1) {
-          const at = (r * STEPS + step) * 3
-          const ix = Math.floor(px + offsets[at])
-          const iy = Math.floor(py + offsets[at + 1])
-          const iz = Math.floor(pz + offsets[at + 2])
-          // Once outside the grid there is only open water ahead.
-          if (ix < 0 || iy < 0 || iz < 0 || ix >= nx || iy >= ny || iz >= nz) break
-          if (filled[(iz * ny + iy) * nx + ix]) {
-            visible = (0.75 * step) / STEPS
-            break
+  return {
+    async bake(geometries, breathe, stays) {
+      const filled = stays ? standing : standing.slice()
+      const a = new Vector3()
+      const b = new Vector3()
+      const c = new Vector3()
+      for (const geometry of geometries) {
+        const position = geometry.getAttribute('position')
+        const index = geometry.index
+        if (!index) continue
+        for (let i = 0; i < index.count; i += 3) {
+          a.fromBufferAttribute(position, index.getX(i))
+          b.fromBufferAttribute(position, index.getX(i + 1))
+          c.fromBufferAttribute(position, index.getX(i + 2))
+          const longest = Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a))
+          const divisions = Math.min(60, Math.max(1, Math.ceil(longest / (CELL * 0.8))))
+          for (let s = 0; s <= divisions; s += 1) {
+            for (let t = 0; t <= divisions - s; t += 1) {
+              const u = s / divisions
+              const v = t / divisions
+              const w = 1 - u - v
+              const cell = cellOf(a.x * w + b.x * u + c.x * v, a.y * w + b.y * u + c.y * v, a.z * w + b.z * u + c.z * v)
+              if (cell >= 0) filled[cell] = 1
+            }
           }
+          if (i % 600 === 0) await breathe()
         }
-        open += weight * visible
       }
-      ao[i] = total > 0 ? Math.pow(open / total, 0.85) : 1
-      if (i % 200 === 0) await breathe()
-    }
-    geometry.setAttribute('ao', new BufferAttribute(ao, 1))
+
+      // Every place a ray looks at, as an offset in blocks, so the loop below only has to add.
+      const rays = directions(26)
+      const offsets = new Float32Array(rays.length * STEPS * 3)
+      rays.forEach((ray, r) => {
+        for (let step = 1; step <= STEPS; step += 1) {
+          const reach = step + 0.35 * step * (step / STEPS)
+          ray.toArray(offsets, (r * STEPS + step - 1) * 3)
+          for (let axis = 0; axis < 3; axis += 1) offsets[(r * STEPS + step - 1) * 3 + axis] *= reach
+        }
+      })
+      for (const geometry of geometries) {
+        const position = geometry.getAttribute('position').array
+        const normal = geometry.getAttribute('normal').array
+        const count = geometry.getAttribute('position').count
+        const ao = new Float32Array(count)
+        for (let i = 0; i < count; i += 1) {
+          const mx = normal[i * 3]
+          const my = normal[i * 3 + 1]
+          const mz = normal[i * 3 + 2]
+          const px = (position[i * 3] - min.x) / CELL + mx * 1.5
+          const py = (position[i * 3 + 1] - min.y) / CELL + my * 1.5
+          const pz = (position[i * 3 + 2] - min.z) / CELL + mz * 1.5
+          let open = 0
+          let total = 0
+          for (let r = 0; r < rays.length; r += 1) {
+            const ray = rays[r]
+            const facing = ray.x * mx + ray.y * my + ray.z * mz
+            if (facing < 0.08) continue
+            // Most light comes from above, so what blocks the view upwards counts more.
+            const weight = facing * (1 + 0.6 * ray.y)
+            total += weight
+            let visible = 1
+            for (let step = 0; step < STEPS; step += 1) {
+              const at = (r * STEPS + step) * 3
+              const ix = Math.floor(px + offsets[at])
+              const iy = Math.floor(py + offsets[at + 1])
+              const iz = Math.floor(pz + offsets[at + 2])
+              // Once outside the grid there is only open water ahead.
+              if (ix < 0 || iy < 0 || iz < 0 || ix >= nx || iy >= ny || iz >= nz) break
+              if (filled[(iz * ny + iy) * nx + ix]) {
+                visible = (0.75 * step) / STEPS
+                break
+              }
+            }
+            open += weight * visible
+          }
+          ao[i] = total > 0 ? Math.pow(open / total, 0.85) : 1
+          if (i % 200 === 0) await breathe()
+        }
+        geometry.setAttribute('ao', new BufferAttribute(ao, 1))
+      }
+    },
   }
 }

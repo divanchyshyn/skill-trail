@@ -6,12 +6,15 @@ import type { Descent } from './descent'
 import { FrameMeter, nextRenderScale, pixelRatio } from './frameRate'
 import { createOpenWater } from './openWater'
 import { createSnow } from './particles'
+import { FITTINGS } from './parts'
+import type { PartId } from './parts'
 import { createPasser } from './passer'
 import type { Passer } from './passer'
 import { createPicture } from './pipeline'
 import { createSeabed, SEABED_DEPTH } from './seabed'
 import type { Seabed } from './seabed'
 import { createSubmarine } from './submarine'
+import type { Look } from './submarine'
 import { causticTexture, noiseTexture } from './textures'
 import { clamp, lampsNeeded, smoothstep, waterAt } from './water'
 import { createLampUniforms, createWaterUniforms } from './waterShader'
@@ -19,6 +22,7 @@ import { createLampUniforms, createWaterUniforms } from './waterShader'
 export interface DiveOptions {
   /** Where the boat is when the picture appears, in metres. */
   depth: number
+  look?: Look
   reducedMotion?: boolean
   /** Called for every whole metre on the way. */
   onDepth?: (depth: number) => void
@@ -40,6 +44,10 @@ export interface Dive {
   /** Stands still, and costs nothing, while something else is on the screen. */
   setActive(active: boolean): void
   setReducedMotion(reduced: boolean): void
+  /** Changes parts, paint and name. Resolves when they are in the picture; if it is asked again meanwhile, only the last look counts. */
+  setLook(look: Look): Promise<void>
+  /** Turns the camera to a part, or back to the whole boat. */
+  setFocus(focus: { part: PartId | null; lift: number } | null): void
   /** The picture as it is now, as a small image in a data address. */
   snapshot(width: number): string
   dispose(): void
@@ -113,6 +121,9 @@ async function assemble(
   scene.add(openWater.mesh)
   const submarine = await createSubmarine(water, breathe)
   cleanUp.push(() => submarine.dispose())
+  let worn = options.look ?? { parts: [], name: null }
+  // The shaders of everything on the boat are compiled together further down.
+  await submarine.wear(worn, async () => undefined, breathe)
   const boat = new Group()
   boat.add(submarine.group)
   scene.add(boat)
@@ -209,6 +220,7 @@ async function assemble(
     const pitch = -0.055 * smoothstep(0.3, 3, speed) + 0.012 * Math.sin(time * 0.31) * calm
     boat.position.set(0.05 * Math.sin(time * 0.21) * calm, 0.05 * Math.sin(time * 0.37 + 1) * calm, 0)
     boat.rotation.set(0.014 * Math.sin(time * 0.27 + 2) * calm, 0.012 * Math.sin(time * 0.13) * calm, pitch)
+    submarine.update({ time: time * calm, seconds: seconds * calm, sinking: speed, light: lampPower })
     boat.updateMatrixWorld()
     submarine.turnPropellers(seconds * 3.2 * calm, seconds * (1.5 + 12 * smoothstep(0, 3, Math.abs(speed))) * calm)
 
@@ -227,25 +239,35 @@ async function assemble(
     lampPower += ((lampsOn() ? 1 : 0) - lampPower) * (1 - Math.exp(-seconds * 7))
     if (lampPower < 0.002) lampPower = 0
     const lampLight = lampPower * optics.lampGain
-    submarine.beams.forEach(({ from, towards }, i) => {
-      const position = lamps.uLampPosition.value[i].copy(from).applyMatrix4(boat.matrixWorld)
-      const direction = lamps.uLampDirection.value[i].copy(towards).transformDirection(boat.matrixWorld)
-      const upper = i < beams.length
-      lamps.uLampColour.value[i].copy(LED).multiplyScalar((upper ? 130 : 70) * lampLight)
-      lamps.uLampCone.value[i].set(Math.cos(upper ? 0.6 : 0.5), Math.cos(0.1))
-      if (!upper) return
+    const chase = lamps.uLampColour.value.length - 1
+    // More lamps on the bow light up a wider and brighter field.
+    const extra = submarine.beams.slice(4).reduce((sum, { power, colour }) => (colour ? sum : sum + power), 0)
+    for (let i = 0; i < chase; i += 1) {
+      const beam = submarine.beams.at(i)
+      if (!beam) {
+        lamps.uLampColour.value[i].setRGB(0, 0, 0)
+        continue
+      }
+      const position = lamps.uLampPosition.value[i].copy(beam.from).applyMatrix4(beam.on.matrixWorld)
+      const direction = lamps.uLampDirection.value[i].copy(beam.towards).transformDirection(beam.on.matrixWorld)
+      const glow = lamps.uLampColour.value[i]
+      if (beam.colour) glow.setRGB(...beam.colour)
+      else glow.copy(LED)
+      glow.multiplyScalar(130 * beam.power * lampLight)
+      lamps.uLampCone.value[i].set(Math.cos(beam.spread), Math.cos(beam.spread / 6))
+      if (i >= beams.length) continue
       const light = beams[i]
       light.position.copy(position)
       light.target.position.copy(position).add(direction)
       light.target.updateMatrixWorld()
-      light.intensity = 430 * lampLight
+      light.angle = 0.66 + 0.14 * extra
+      light.intensity = 430 * lampLight * (1 + 0.5 * extra)
       light.color.copy(LED)
-    })
+    }
     water.uBeamCentre.value.set(3.6, 0.1, 0).applyMatrix4(boat.matrixWorld)
-    water.uBeamGlow.value.copy(LED).multiplyScalar(1.5 * lampLight)
+    water.uBeamGlow.value.copy(LED).multiplyScalar(1.5 * lampLight * (1 + 0.5 * extra))
     submarine.setLamps(work.colour.copy(LED).multiplyScalar(15 * lampPower * (0.35 + 0.65 * optics.lampGain)))
 
-    const chase = lamps.uLampColour.value.length - 1
     if (drawn < NO_SUN_DEPTH) {
       key.decay = 0
       key.angle = 0.17
@@ -264,7 +286,8 @@ async function assemble(
       key.decay = 2
       key.angle = 0.46
       key.position.copy(work.position)
-      key.target.position.set(0.1, -0.3, 0)
+      // It lights whatever the camera looks at.
+      key.target.position.copy(rig.target)
       key.shadow.camera.near = 2
       key.shadow.camera.far = 30
       key.color.copy(LED)
@@ -412,13 +435,16 @@ async function assemble(
   arrange(0)
   await picture.prepare(scene, camera)
   await breathe()
-  for (const texture of submarine.textures) {
+  for (const texture of submarine.textures()) {
     renderer.initTexture(texture)
     await breathe()
   }
   draw()
   await breathe()
   run()
+
+  let wanted = worn
+  let dressing: Promise<void> | null = null
 
   return {
     sailTo(next) {
@@ -445,6 +471,24 @@ async function assemble(
     setReducedMotion(reduced) {
       reducedMotion = reduced
       if (reduced && plan) planMs = plan.durationMs
+    },
+    setLook(look) {
+      wanted = look
+      dressing ??= (async () => {
+        try {
+          while (worn !== wanted) {
+            const next = wanted
+            await submarine.wear(next, (part) => picture.prepare(part, camera, scene), breathe)
+            worn = next
+          }
+        } finally {
+          dressing = null
+        }
+      })()
+      return dressing
+    },
+    setFocus(focus) {
+      rig.look(focus && { view: focus.part && FITTINGS[focus.part].view, lift: focus.lift })
     },
     snapshot(width) {
       // A drawing buffer keeps its content only until the browser shows it, so draw and copy in one go.
