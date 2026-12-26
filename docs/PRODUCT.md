@@ -13,8 +13,7 @@ It is made for one family. This document is the direction, not a contract: chang
 | Quick notebook entry, home-screen app, login that renews itself | Built and live |
 | Daily backup | Running |
 | The dive's look on every page, the numbers page, adding a book from the dive | Built, not released |
-| Discoveries: 44 finds after the descent, the sonar and the logbook | Built, not released |
-| A different animal passing each day | Being built |
+| Discoveries: 44 finds after the descent, the sonar, the logbook and a different animal passing each day | Built, not released |
 | Workshop | Planned |
 | Book covers and stations | Planned |
 | Writing, maths | Later |
@@ -31,7 +30,7 @@ Every page read takes a research submarine **10 m deeper** through the real ocea
 | Every finished book | A **research station** with the book's cover stays at that depth |
 | Special depths | Wrecks and record dives, told as engineering |
 
-Between readings the world still moves. Sonar shows a blurred contact up to 30 m below, and a different animal passes each day. When a page is logged on one device, another device plays the descent the next time it opens.
+Between readings the world still moves. Sonar shows a blurred contact up to 30 m below, and a different animal passes behind the boat each day, one that is known to live at that depth. When a page is logged on one device, another device plays the descent the next time it opens.
 
 Later skills use the same world: writing goes up from the surface with aircraft and drones, and maths goes on to space.
 

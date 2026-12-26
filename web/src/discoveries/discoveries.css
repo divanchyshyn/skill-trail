@@ -243,6 +243,29 @@
   font-style: normal;
 }
 
+/* The name of the animal that swims by, only while it can be seen. */
+
+.passing-name {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  /* What the week leaves free on a narrow phone. */
+  max-width: 8.5rem;
+  text-align: right;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.25;
+  opacity: 0.9;
+  text-shadow: 0 0 0.6rem rgb(0 10 18 / 70%);
+  animation: passing-in 900ms ease;
+}
+
+@keyframes passing-in {
+  from {
+    opacity: 0;
+  }
+}
+
 /* Under the boat: the sonar to the left, the last picture to the right. */
 
 .finds-bar {
@@ -381,6 +404,13 @@
 }
 
 @media (orientation: landscape) and (max-height: 32rem) {
+  .passing-name {
+    position: static;
+    max-width: none;
+    margin-top: 0.6rem;
+    text-align: left;
+  }
+
   .find-buttons {
     margin-top: 1rem;
   }

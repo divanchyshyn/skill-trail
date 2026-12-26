@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { readStored, writeStored } from '../device'
-import type { MountedDive } from '../dive'
+import type { MountedDive, Passer } from '../dive'
 import { waterColour } from '../dive/waterColour'
 
 /** The depth the reader last saw on this device. Pages logged since then play as a descent. */
@@ -34,13 +34,16 @@ interface DiveSceneProps {
   onDepth: (depth: number) => void
   /** The boat has come down to this depth, and the reader has seen it. */
   onArrive: (depth: number) => void
+  /** Who swims by from time to time, or nobody. */
+  passer: Passer | null
+  onPass: (id: string | null) => void
 }
 
 /**
  * The submarine at the current depth. The 3D code is downloaded only here, and
  * everything around it works without it.
  */
-export function DiveScene({ depth, active, onDepth, onArrive }: DiveSceneProps) {
+export function DiveScene({ depth, active, onDepth, onArrive, passer, onPass }: DiveSceneProps) {
   const host = useRef<HTMLDivElement>(null)
   const [from] = useState(() => firstDepth(depth))
   const [picture, setPicture] = useState(() => {
@@ -80,7 +83,9 @@ export function DiveScene({ depth, active, onDepth, onArrive }: DiveSceneProps) 
             keepPicture()
             onArrive(arrived)
           },
+          onPass,
           onFailure: () => {
+            onPass(null)
             setScene(null)
             setPlain(true)
             if (worked) setLosses((count) => count + 1)
@@ -97,7 +102,7 @@ export function DiveScene({ depth, active, onDepth, onArrive }: DiveSceneProps) 
       mounted?.dispose()
     }
     // Counting a return builds the scene again.
-  }, [returns, onDepth, onArrive])
+  }, [returns, onDepth, onArrive, onPass])
 
   useEffect(() => {
     if (losses === returns || returns === MOST_RETURNS) return
@@ -113,6 +118,8 @@ export function DiveScene({ depth, active, onDepth, onArrive }: DiveSceneProps) 
       document.removeEventListener('visibilitychange', comeBack)
     }
   }, [losses, returns])
+
+  useEffect(() => scene?.setPasser(passer), [scene, passer])
 
   useEffect(() => {
     scene?.setActive(active)

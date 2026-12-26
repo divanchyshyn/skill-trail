@@ -6,6 +6,8 @@ import type { Descent } from './descent'
 import { FrameMeter, nextRenderScale, pixelRatio } from './frameRate'
 import { createOpenWater } from './openWater'
 import { createSnow } from './particles'
+import { createPasser } from './passer'
+import type { Passer } from './passer'
 import { createPicture } from './pipeline'
 import { createSeabed, SEABED_DEPTH } from './seabed'
 import type { Seabed } from './seabed'
@@ -22,6 +24,8 @@ export interface DiveOptions {
   onDepth?: (depth: number) => void
   /** The boat has come to rest at the depth it was sent to. */
   onArrive?: (depth: number) => void
+  /** The animal with this id comes into the picture, or null when it has left. */
+  onPass?: (id: string | null) => void
   /** The graphics context was lost and could not be used any more. */
   onFailure?: () => void
 }
@@ -31,6 +35,8 @@ export interface Dive {
   sailTo(depth: number): void
   /** Cuts to it. */
   placeAt(depth: number): void
+  /** Who swims by from time to time, or nobody. */
+  setPasser(passer: Passer | null): void
   /** Stands still, and costs nothing, while something else is on the screen. */
   setActive(active: boolean): void
   setReducedMotion(reduced: boolean): void
@@ -116,6 +122,9 @@ async function assemble(
   const snow = createSnow(water, lamps)
   cleanUp.push(() => snow.dispose())
   scene.add(snow.points)
+  const passer = createPasser(water, lamps)
+  cleanUp.push(() => passer.dispose())
+  scene.add(passer.mesh)
 
   // One shadow-casting light plays two parts: the sun near the surface, the
   // filming vehicle's lamp in the deep. In between it is off.
@@ -157,6 +166,7 @@ async function assemble(
   let disposed = false
   let active = true
   let shownDepth = Math.round(depth)
+  let passing: string | null = null
   const meter = new FrameMeter()
   const size = new Vector2()
 
@@ -270,6 +280,14 @@ async function assemble(
     work.direction.copy(key.position).sub(key.target.position).normalize()
     submarine.setKeyLight(work.direction, work.colour.copy(key.color).multiplyScalar(Math.min(3, key.intensity)))
     if (frames % 2 === 0) key.shadow.needsUpdate = true
+
+    const resting = plan === null && pendingDepth === null
+    const inView = passer.update(
+      { camera, target: rig.target, depth: drawn, resting, still: reducedMotion },
+      seconds,
+    )
+    if (inView !== passing) options.onPass?.(inView)
+    passing = inView
 
     const shown = apparentSpeed(speed)
     const drift = reducedMotion ? 0.12 : 1
@@ -411,6 +429,9 @@ async function assemble(
     placeAt(next) {
       plan = null
       pendingDepth = next
+    },
+    setPasser(next) {
+      passer.set(next)
     },
     setActive(next) {
       active = next
