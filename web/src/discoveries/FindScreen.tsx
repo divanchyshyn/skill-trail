@@ -20,7 +20,7 @@ interface FindScreenProps {
 }
 
 /**
- * What the submarine's camera sees: the picture, its name and one true sentence.
+ * What the submarine's camera sees: the picture, its name and a few true sentences.
  * Escape and the phone's back button close it too.
  */
 export function FindScreen({ find, language, again = false, onClose }: FindScreenProps) {

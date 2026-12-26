@@ -1,5 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 
+import { osloDate } from '../src/useOsloDate'
+
 export const APP_PASSWORD = process.env.E2E_APP_PASSWORD ?? 'SkillTrailApp!2026'
 
 export interface SeededReading {
@@ -51,7 +53,10 @@ export async function startWith(
 ): Promise<{ bookId: number; today: string; mounted: string[] }> {
   await signIn(page)
   await call(page, 'PATCH', '/api/settings/language', { language: 'en' })
-  const { today, readings: old, submarine } = await progress(page)
+  const { readings: old, submarine } = await progress(page)
+  // The day in the page, which dates the pages read there. The server can already be at the next
+  // one: many tests set the clock in the page back, and that crosses midnight just after it.
+  const today = osloDate(new Date(await page.evaluate(() => Date.now())))
   for (const reading of old) await call(page, 'DELETE', `/api/readings/${reading.id}`)
   const books = await call<{ id: number; title: string; finishedOn: string | null }[]>(
     page,
@@ -63,11 +68,13 @@ export async function startWith(
   for (const reading of readings(today, submarine.parts.length)) {
     await call(page, 'POST', '/api/readings', { bookId, ...reading })
   }
+  // Away from the app first. A page that is still loading would write its depth back.
+  await page.goto('/api/health')
   await page.evaluate((chosen) => {
     localStorage.clear()
     localStorage.setItem('skill-trail.book', JSON.stringify(chosen))
   }, { bookId, after: { activityDate: today, id: Number.MAX_SAFE_INTEGER } })
-  await page.reload()
+  await page.goto('/')
   await expect(page.getByRole('button', { name: 'Start' })).toBeVisible()
   return { bookId, today, mounted: submarine.parts }
 }
