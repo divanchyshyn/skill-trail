@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-import { ApiError, api } from '../api'
+import { api } from '../api'
 import type { Copy } from '../i18n'
 import type { Language } from '../types'
 import { LanguageSwitch } from './LanguageSwitch'
@@ -19,7 +19,6 @@ interface SettingsPageProps {
   logoutError: boolean
   onSignOut: () => void
   onWorkshop: () => void
-  onUnauthorized: () => void
 }
 
 export function SettingsPage({
@@ -34,7 +33,6 @@ export function SettingsPage({
   logoutError,
   onSignOut,
   onWorkshop,
-  onUnauthorized,
 }: SettingsPageProps) {
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState(false)
@@ -64,11 +62,7 @@ export function SettingsPage({
         }, EXPORT_URL_LIFETIME_MS)
       }
       setExportNotice(true)
-    } catch (requestError) {
-      if (requestError instanceof ApiError && requestError.status === 401) {
-        onUnauthorized()
-        return
-      }
+    } catch {
       setExportError(true)
     } finally {
       setExporting(false)

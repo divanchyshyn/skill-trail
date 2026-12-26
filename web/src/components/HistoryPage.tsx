@@ -27,7 +27,6 @@ interface HistoryPageProps {
   copy: Copy
   language: Language
   onRefresh: () => Promise<void>
-  onUnauthorized: () => void
 }
 
 /**
@@ -41,7 +40,6 @@ export function HistoryPage({
   copy,
   language,
   onRefresh,
-  onUnauthorized,
 }: HistoryPageProps) {
   const [editingId, setEditingId] = useState<number | null>(null)
   const [deleting, setDeleting] = useState(false)
@@ -83,8 +81,7 @@ export function HistoryPage({
       await api.deleteReading(reading.id)
       await done('readingDeleted')
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) onUnauthorized()
-      else if (error instanceof ApiError && error.status === 404) await done('readingMissing')
+      if (error instanceof ApiError && error.status === 404) await done('readingMissing')
       else setDeleteFailed(true)
     } finally {
       setDeleting(false)
@@ -177,7 +174,6 @@ export function HistoryPage({
             today={today}
             reading={editing}
             onSubmit={(next) => save(editing, next)}
-            onUnauthorized={onUnauthorized}
             onCancel={() => setEditingId(null)}
           />
           {deleteFailed && (

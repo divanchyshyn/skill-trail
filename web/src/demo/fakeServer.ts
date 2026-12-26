@@ -134,13 +134,14 @@ export class FakeServer {
       this.signedIn = true
       return json({ language: this.language })
     }
+    if (call === 'POST /api/auth/logout') {
+      this.signedIn = false
+      return new Response(null, { status: 204 })
+    }
     if (!this.signedIn) return failure(401, 'unauthorized')
     switch (call) {
       case 'GET /api/auth/session':
         return json({ language: this.language })
-      case 'POST /api/auth/logout':
-        this.signedIn = false
-        return new Response(null, { status: 204 })
       case 'PATCH /api/settings/language':
         this.language = body.language as Language
         return json({ language: this.language })

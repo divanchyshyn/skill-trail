@@ -276,21 +276,14 @@ describe('exporting data', () => {
     expect(document.body.querySelector('a[download]')).toBeNull()
   })
 
-  it('shows export failure and handles an expired session', async () => {
+  it('shows an export that failed', async () => {
     vi.spyOn(api, 'downloadExport').mockRejectedValueOnce(new Error('offline'))
-    const { onUnauthorized } = renderWorkspace()
+    renderWorkspace()
     openPage('Settings')
     fireEvent.click(screen.getByRole('button', { name: 'Download export' }))
     expect(await screen.findByText('Could not create the export. Try again.')).toHaveAttribute(
       'role',
       'alert',
     )
-    expect(onUnauthorized).not.toHaveBeenCalled()
-
-    vi.spyOn(api, 'downloadExport').mockRejectedValueOnce(
-      new ApiError(401, 'unauthorized', 'Sign in to continue.'),
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'Download export' }))
-    await waitFor(() => expect(onUnauthorized).toHaveBeenCalledTimes(1))
   })
 })

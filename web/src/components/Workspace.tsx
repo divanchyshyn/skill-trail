@@ -57,7 +57,6 @@ interface WorkspaceProps {
   /** Ends the session on the server and forgets what this device keeps. */
   onSignOut: () => Promise<void>
   logoutError: boolean
-  onUnauthorized: () => void
 }
 
 /** Everything behind the password: the dive, the reading screen and the grown-up area. */
@@ -71,7 +70,6 @@ export function Workspace({
   onLanguageChange,
   onSignOut,
   logoutError,
-  onUnauthorized,
 }: WorkspaceProps) {
   const { progress, books, session, change, sync, changeSubmarine, changeBook } = records
   const { clock, waiting } = session
@@ -385,7 +383,6 @@ export function Workspace({
             leaveNewBook()
           }}
           onClose={leaveNewBook}
-          onUnauthorized={onUnauthorized}
         />
       )}
 
@@ -427,7 +424,6 @@ export function Workspace({
           stuckPages={stuckPages}
           onAddReadings={addReadings}
           onRefresh={sync}
-          onUnauthorized={onUnauthorized}
           languagePending={languagePending}
           languageError={languageError}
           onLanguageChange={onLanguageChange}

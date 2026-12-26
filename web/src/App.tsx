@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 
-import { ApiError, api } from './api'
+import { ApiError, api, onSessionEnded } from './api'
 import { Gate } from './components/Gate'
 import { PICTURE_KEY, SEEN_DEPTH_KEY } from './components/DiveScene'
 import { Workspace } from './components/Workspace'
@@ -51,19 +51,20 @@ interface SignedInProps {
 function SignedIn({ session, onSession, onExpired, onSignedOut }: SignedInProps) {
   const copy = copyFor(session.language)
   const today = useOsloDate()
-  const records = useRecords(today, onExpired)
+  const records = useRecords(today)
   const [languagePending, setLanguagePending] = useState(false)
   const [languageError, setLanguageError] = useState(false)
   const [logoutError, setLogoutError] = useState(false)
+
+  useEffect(() => onSessionEnded(onExpired), [onExpired])
 
   async function changeLanguage(language: Language) {
     setLanguagePending(true)
     setLanguageError(false)
     try {
       onSession(await api.setLanguage(language))
-    } catch (error: unknown) {
-      if (error instanceof ApiError && error.status === 401) onExpired()
-      else setLanguageError(true)
+    } catch {
+      setLanguageError(true)
     } finally {
       setLanguagePending(false)
     }
@@ -73,11 +74,9 @@ function SignedIn({ session, onSession, onExpired, onSignedOut }: SignedInProps)
     setLogoutError(false)
     try {
       await api.logout()
-    } catch (error: unknown) {
-      if (!(error instanceof ApiError && error.status === 401)) {
-        setLogoutError(true)
-        return
-      }
+    } catch {
+      setLogoutError(true)
+      return
     }
     READER_KEYS.forEach(forgetStored)
     onSignedOut()
@@ -100,7 +99,6 @@ function SignedIn({ session, onSession, onExpired, onSignedOut }: SignedInProps)
       onLanguageChange={(language) => void changeLanguage(language)}
       onSignOut={signOut}
       logoutError={logoutError}
-      onUnauthorized={onExpired}
     />
   )
 }

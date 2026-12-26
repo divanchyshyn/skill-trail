@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 
-import { ApiError, api } from '../api'
+import { api } from '../api'
 import { addBookProblem, bookTitleProblem, type AddBookProblem } from '../bookTitle'
 import type { Copy } from '../i18n'
 import type { Book } from '../types'
@@ -14,17 +14,10 @@ interface NewBookScreenProps {
   onAdded: (book: Book) => Promise<void>
   onCoverChosen: () => Promise<void>
   onClose: () => void
-  onUnauthorized: () => void
 }
 
 /** The title of a new book, and then its cover if the library knows it. */
-export function NewBookScreen({
-  copy,
-  onAdded,
-  onCoverChosen,
-  onClose,
-  onUnauthorized,
-}: NewBookScreenProps) {
+export function NewBookScreen({ copy, onAdded, onCoverChosen, onClose }: NewBookScreenProps) {
   const [added, setAdded] = useState<Book | null>(null)
   return (
     <main className="new-book-screen">
@@ -34,7 +27,6 @@ export function NewBookScreen({
           book={added}
           onChosen={onCoverChosen}
           onClose={onClose}
-          onUnauthorized={onUnauthorized}
         />
       ) : (
         <TitleQuestion
@@ -44,19 +36,13 @@ export function NewBookScreen({
             setAdded(book)
           }}
           onClose={onClose}
-          onUnauthorized={onUnauthorized}
         />
       )}
     </main>
   )
 }
 
-function TitleQuestion({
-  copy,
-  onAdded,
-  onClose,
-  onUnauthorized,
-}: Omit<NewBookScreenProps, 'onCoverChosen'>) {
+function TitleQuestion({ copy, onAdded, onClose }: Omit<NewBookScreenProps, 'onCoverChosen'>) {
   const [title, setTitle] = useState('')
   const [problem, setProblem] = useState<AddBookProblem | null>(null)
   const [saving, setSaving] = useState(false)
@@ -72,8 +58,7 @@ function TitleQuestion({
     try {
       await onAdded(await api.addBook(trimmed))
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) onUnauthorized()
-      else setProblem(addBookProblem(error))
+      setProblem(addBookProblem(error))
       setSaving(false)
     }
   }
@@ -120,16 +105,14 @@ function CoverQuestion({
   book,
   onChosen,
   onClose,
-  onUnauthorized,
 }: {
   copy: Copy
   book: Book
   onChosen: () => Promise<void>
   onClose: () => void
-  onUnauthorized: () => void
 }) {
   const found = useEditions(book)
-  const change = useCoverChange(book.id, onChosen, onUnauthorized)
+  const change = useCoverChange(book.id, onChosen)
   const looking = found === 'looking'
   const nothing = !looking && (found === 'failed' || found.length === 0)
   const heading = useRef<HTMLHeadingElement>(null)

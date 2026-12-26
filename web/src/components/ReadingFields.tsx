@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react'
 
-import { ApiError } from '../api'
 import type { Copy } from '../i18n'
 import { parseReading, type ReadingInputError } from '../readingInput'
 import type { Book, NewReading, Reading } from '../types'
@@ -12,7 +11,6 @@ interface ReadingFieldsProps {
   today: string
   reading: Reading
   onSubmit: (reading: NewReading) => Promise<void>
-  onUnauthorized: () => void
   onCancel: () => void
 }
 
@@ -24,7 +22,6 @@ export function ReadingFields({
   today,
   reading,
   onSubmit,
-  onUnauthorized,
   onCancel,
 }: ReadingFieldsProps) {
   const [chosenBookId, setChosenBookId] = useState(String(reading.bookId))
@@ -48,9 +45,8 @@ export function ReadingFields({
     setError(null)
     try {
       await onSubmit({ bookId: Number(chosenBookId), ...result })
-    } catch (requestError) {
-      if (requestError instanceof ApiError && requestError.status === 401) onUnauthorized()
-      else setError('saveFailed')
+    } catch {
+      setError('saveFailed')
     } finally {
       setSaving(false)
     }
