@@ -54,7 +54,7 @@ export function StationScreen({ copy, language, station, isNew, onUndo, onClose 
         <h2>{station.book.title}</h2>
         {failed && (
           <p className="reader-problem" role="alert">
-            {text.failed}
+            {copy.common.failed}
           </p>
         )}
         <button

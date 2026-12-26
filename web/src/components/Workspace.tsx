@@ -2,13 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { BOOK_CHOICE_KEY, chooseBook, currentBook, restoreChoice } from '../currentBook'
 import { api } from '../api'
-import { depthOf } from '../depth'
+import { countPages, depthOf } from '../depth'
 import { readStored, writeStored } from '../device'
 import { FindScreen } from '../discoveries/FindScreen'
 import { Logbook } from '../discoveries/Logbook'
 import { findToShow, loadShownFinds, rememberShown } from '../discoveries/logic'
 import type { Copy } from '../i18n'
-import { sortOldestFirst } from '../logbook'
+import { withWaiting } from '../logbook'
 import {
   addWaiting,
   endReading,
@@ -86,7 +86,8 @@ export function Workspace({
   const [finish, setFinish] = useState<{ bookId: number; state: 'saving' | 'failed' } | null>(null)
   /** The book whose station is being looked at, and whether it was finished just now. */
   const [visited, setVisited] = useState<{ bookId: number; isNew: boolean } | null>(null)
-  const stations = useMemo(() => stationsOf(books, readings, waiting), [books, readings, waiting])
+  const allReadings = useMemo(() => withWaiting(readings, waiting), [readings, waiting])
+  const stations = useMemo(() => stationsOf(books, allReadings), [books, allReadings])
   const visitedStation =
     route === 'station' ? stations.find((station) => station.book.id === visited?.bookId) : undefined
   // Without a station to look at, as after a reload, there is only the dive.
@@ -134,9 +135,7 @@ export function Workspace({
 
   const book = currentBook(books, readings, choice)
   const depth = depthOf(progress.summary.totalPages, waiting)
-  const pagesOfBook = [...readings, ...waiting]
-    .filter((item) => item.bookId === book?.id)
-    .reduce((sum, item) => sum + item.pages, 0)
+  const pagesOfBook = countPages(allReadings.filter((item) => item.bookId === book?.id))
   const station = visitedStation ?? stationAt(stations, depth)
   const find =
     page === 'dive' && clock.phase === 'idle' && arrivedAt !== null && arrivedAt <= depth
@@ -157,23 +156,17 @@ export function Workspace({
   }, [page, findOpen])
 
   const week = useMemo(
-    () => weekOf(today, [...readings, ...waiting].map((item) => item.activityDate), language),
-    [today, readings, waiting, language],
+    () => weekOf(today, allReadings.map((item) => item.activityDate), language),
+    [today, allReadings, language],
   )
-  const pagesToday = [...readings, ...waiting]
-    .filter((item) => item.activityDate === today)
-    .reduce((sum, item) => sum + item.pages, 0)
+  const pagesToday = countPages(allReadings.filter((item) => item.activityDate === today))
   const recentPages = useMemo(
     () =>
-      [
-        ...sortOldestFirst(readings).map((item) => ({ ...item, key: `r${item.id}` })),
-        ...waiting.map((item) => ({ ...item, key: item.requestId })),
-      ]
-        // Pages from the notebook can be older than the last one read.
-        .sort((a, b) => a.activityDate.localeCompare(b.activityDate))
-        .slice(-RECENT_PAGES)
-        .map((item) => ({ key: item.key, seconds: item.activeSeconds / item.pages })),
-    [readings, waiting],
+      allReadings.slice(-RECENT_PAGES).map((item) => ({
+        key: 'requestId' in item ? item.requestId : `r${item.id}`,
+        seconds: item.activeSeconds / item.pages,
+      })),
+    [allReadings],
   )
 
   function keepPage() {

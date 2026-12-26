@@ -1,8 +1,8 @@
 import { act, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { renderGrownUps } from './test/renderWorkspace'
-import { PLAIN_SUBMARINE, type Language, type Progress, type Reading } from './types'
+import { noProgress, renderGrownUps } from './test/renderWorkspace'
+import type { Language, Progress, Reading } from './types'
 
 vi.mock('./dive', () => import('./test/fakeDive'))
 
@@ -26,7 +26,7 @@ function makeReading(id: number, activityDate: string): Reading {
 
 function progressWith(readings: Reading[], finishedBooks = 0): Progress {
   return {
-    today: '2026-12-21',
+    ...noProgress,
     summary: {
       totalSeconds: readings.reduce((total, reading) => total + reading.activeSeconds, 0),
       totalPages: readings.length,
@@ -35,7 +35,6 @@ function progressWith(readings: Reading[], finishedBooks = 0): Progress {
       finishedBooks,
     },
     readings,
-    submarine: PLAIN_SUBMARINE,
   }
 }
 

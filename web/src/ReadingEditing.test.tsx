@@ -5,39 +5,28 @@ import { ApiError, api } from './api'
 import { HistoryPage } from './components/HistoryPage'
 import { newBook } from './demo/fakeServer'
 import { copyFor } from './i18n'
-import { PLAIN_SUBMARINE, type Progress, type Reading } from './types'
+import type { Reading } from './types'
 
-const progress: Progress = {
-  today: '2026-12-21',
-  summary: {
-    totalSeconds: 18 * 60,
-    totalPages: 3,
-    secondsPerPage: 6 * 60,
-    currentStreakDays: 2,
-    finishedBooks: 0,
+const twoReadings: Reading[] = [
+  {
+    id: 1,
+    bookId: 1,
+    bookTitle: 'Månebok',
+    activityDate: '2026-12-20',
+    pages: 1,
+    activeSeconds: 10 * 60,
+    secondsPerPage: 10 * 60,
   },
-  readings: [
-    {
-      id: 1,
-      bookId: 1,
-      bookTitle: 'Månebok',
-      activityDate: '2026-12-20',
-      pages: 1,
-      activeSeconds: 10 * 60,
-      secondsPerPage: 10 * 60,
-    },
-    {
-      id: 2,
-      bookId: 1,
-      bookTitle: 'Månebok',
-      activityDate: '2026-12-21',
-      pages: 2,
-      activeSeconds: 8 * 60,
-      secondsPerPage: 4 * 60,
-    },
-  ],
-  submarine: PLAIN_SUBMARINE,
-}
+  {
+    id: 2,
+    bookId: 1,
+    bookTitle: 'Månebok',
+    activityDate: '2026-12-21',
+    pages: 2,
+    activeSeconds: 8 * 60,
+    secondsPerPage: 4 * 60,
+  },
+]
 
 /** Opens the reading at this place on the way down, or the newest one. */
 function openReading(index = -1) {
@@ -46,7 +35,7 @@ function openReading(index = -1) {
   fireEvent.click(row)
 }
 
-function renderHistory(readings: Reading[] = progress.readings) {
+function renderHistory(readings: Reading[] = twoReadings) {
   const onRefresh = vi.fn(async () => undefined)
   const props = {
     readings,
@@ -83,7 +72,7 @@ describe('the way down', () => {
   })
 
   it('names the year of a day in another year', () => {
-    renderHistory([{ ...progress.readings[0], activityDate: '2025-12-20' }])
+    renderHistory([{ ...twoReadings[0], activityDate: '2025-12-20' }])
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Saturday, December 20, 2025')
   })
 })
@@ -92,7 +81,7 @@ describe('editing recorded readings', () => {
   it('prefills an edit and saves exactly the changed fields', async () => {
     const updateReading = vi
       .spyOn(api, 'updateReading')
-      .mockResolvedValue(progress.readings[1])
+      .mockResolvedValue(twoReadings[1])
     const { onRefresh } = renderHistory()
     openReading()
 
@@ -187,7 +176,7 @@ describe('editing recorded readings', () => {
   it('keeps the delete success message after the last reading is removed', async () => {
     vi.spyOn(api, 'deleteReading').mockResolvedValue(undefined)
     vi.spyOn(window, 'confirm').mockReturnValue(true)
-    const { rerender } = renderHistory([progress.readings[1]])
+    const { rerender } = renderHistory([twoReadings[1]])
 
     openReading()
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
@@ -202,7 +191,7 @@ describe('editing recorded readings', () => {
       new ApiError(404, 'reading_not_found', 'That reading was not found.'),
     )
     vi.spyOn(window, 'confirm').mockReturnValue(true)
-    const { rerender } = renderHistory([progress.readings[1]])
+    const { rerender } = renderHistory([twoReadings[1]])
 
     openReading()
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
@@ -221,7 +210,7 @@ describe('editing recorded readings', () => {
     openReading()
     expect(screen.getByRole('heading', { name: 'Edit reading' })).toBeInTheDocument()
 
-    rerender([progress.readings[0]])
+    rerender([twoReadings[0]])
 
     expect(screen.queryByRole('heading', { name: 'Edit reading' })).not.toBeInTheDocument()
     openReading()

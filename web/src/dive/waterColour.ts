@@ -7,3 +7,6 @@ export function waterColour(metres: number, light = 1): string {
   )
   return `rgb(${channels.join(' ')})`
 }
+
+/** Water behind words: darker than in the dive, and without the grey just below the surface. */
+export const waterBehindWords = (metres: number): string => waterColour(Math.max(14, metres), 0.42)

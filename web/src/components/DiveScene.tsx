@@ -10,6 +10,11 @@ export const SEEN_DEPTH_KEY = 'seen-depth'
 /** The last picture of the dive. It shows at once while the 3D scene is built, and in its place. */
 export const PICTURE_KEY = 'picture'
 
+export function storedPicture(): string | null {
+  const stored = readStored(PICTURE_KEY)
+  return typeof stored === 'string' && stored.startsWith('data:image/') ? stored : null
+}
+
 const PICTURE_WIDTH = 480
 /** A phone may take the graphics away from a page in the background. How often to ask for them back. */
 const MOST_RETURNS = 3
@@ -67,10 +72,7 @@ export function DiveScene({
 }: DiveSceneProps) {
   const host = useRef<HTMLDivElement>(null)
   const [from] = useState(() => firstDepth(depth))
-  const [picture, setPicture] = useState(() => {
-    const stored = readStored(PICTURE_KEY)
-    return typeof stored === 'string' && stored.startsWith('data:image/') ? stored : null
-  })
+  const [picture, setPicture] = useState(storedPicture)
   const [scene, setScene] = useState<MountedDive | null>(null)
   const [plain, setPlain] = useState(false)
   /** How many times the 3D scene was lost after it had worked. */

@@ -89,7 +89,7 @@ export function WorkshopScreen({
       await change()
       setStep(next)
     } catch (error) {
-      setProblem(text.failed)
+      setProblem(copy.common.failed)
       if (error instanceof ApiError && error.status === 409) onOutdated()
     } finally {
       setSaving(false)

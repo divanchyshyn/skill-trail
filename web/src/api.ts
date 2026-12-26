@@ -1,13 +1,12 @@
-import {
-  PLAIN_SUBMARINE,
-  type Book,
-  type Edition,
-  type Language,
-  type NewReading,
-  type Progress,
-  type Reading,
-  type Session,
-  type Submarine,
+import type {
+  Book,
+  Edition,
+  Language,
+  NewReading,
+  Progress,
+  Reading,
+  Session,
+  Submarine,
 } from './types'
 
 /** A request that hangs counts as failed, so it can be tried again. */
@@ -87,11 +86,7 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify({ language }),
     }),
-  books: async (): Promise<Book[]> =>
-    // After a rollback an open page can meet a server from before there were covers.
-    (await request<(Omit<Book, 'cover' | 'pages'> & Partial<Book>)[]>('/api/books')).map(
-      (book) => ({ cover: null, pages: null, ...book }),
-    ),
+  books: () => request<Book[]>('/api/books'),
   addBook: (title: string) =>
     request<Book>('/api/books', {
       method: 'POST',
@@ -142,11 +137,7 @@ export const api = {
   removeCover: (id: number) => request<Book>(`/api/books/${id}/cover`, { method: 'DELETE' }),
   /** No time limit: with many covers this can take a while. */
   downloadExport: async (): Promise<Blob> => (await send('/api/export', {})).blob(),
-  progress: async (): Promise<Progress> => ({
-    // After a rollback an open page can meet a server from before the Workshop.
-    submarine: PLAIN_SUBMARINE,
-    ...(await request<Omit<Progress, 'submarine'> & Partial<Progress>>('/api/progress')),
-  }),
+  progress: () => request<Progress>('/api/progress'),
   /** Safe to send again: a part that is already mounted uses up nothing. */
   choosePart: (part: string) =>
     request<Submarine>('/api/submarine/parts', {

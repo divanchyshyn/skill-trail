@@ -61,7 +61,7 @@ export function CoverSheet({ copy, book, onChanged, onClose }: CoverSheetProps) 
       </div>
       {change.failed && (
         <p className="form-error" role="alert">
-          {copy.covers.notSaved}
+          {copy.common.failed}
         </p>
       )}
       <p className="cover-note">{copy.covers.source}</p>
