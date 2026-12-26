@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { Copy } from '../i18n'
 import type { ChartRange } from '../readingHistory'
 import type { Book, Language, NewReading, Progress } from '../types'
-import type { AppPage, GrownUpPage } from '../workspacePages'
+import { menuLabel, type AppPage, type GrownUpPage } from '../workspacePages'
 import { AppFrame } from './AppFrame'
 import { BooksPage } from './BooksPage'
 import { HistoryPage } from './HistoryPage'
@@ -12,7 +12,6 @@ import { ProgressPage } from './ProgressPage'
 import { SettingsPage } from './SettingsPage'
 import { WaitingNotice } from './WaitingNotice'
 import { WorkspaceNav } from './WorkspaceNav'
-import { HistoryLooks } from '../looks/HistoryLooks'
 
 interface GrownUpAreaProps {
   copy: Copy
@@ -63,7 +62,6 @@ export function GrownUpArea({
   logoutError,
   onSignOut,
 }: GrownUpAreaProps) {
-  const [historyPage, setHistoryPage] = useState(0)
   const [chartRange, setChartRange] = useState<ChartRange>('all')
   const [chartPage, setChartPage] = useState(0)
 
@@ -72,130 +70,104 @@ export function GrownUpArea({
     setChartPage(0)
   }
 
-  const look = new URLSearchParams(window.location.search).get('look')
-  if (page === 'history' && (look === 'a' || look === 'b')) {
-    return (
-      <div className="look-frame">
-        <header className="look-bar">
-          <button type="button" aria-label={copy.dive.backToDive} onClick={() => onNavigate('dive')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M15 5l-7 7 7 7" />
-            </svg>
-          </button>
-          <h1 id="workspace-history-title" tabIndex={-1}>
-            {copy.workspace.navHistory}
-          </h1>
-          <button type="button" className="look-add" onClick={() => onNavigate('notebook')}>
+  const inNotebook = page === 'notebook'
+
+  return (
+    <AppFrame
+      copy={copy}
+      title={inNotebook ? copy.notebook.title : menuLabel(page, copy)}
+      titleId={`workspace-${page}-title`}
+      backLabel={inNotebook ? menuLabel('history', copy) : copy.dive.backToDive}
+      onBack={() => onNavigate(inNotebook ? 'history' : 'dive')}
+      action={
+        page === 'history' && (
+          <button type="button" className="bar-button" onClick={() => onNavigate('notebook')}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 5v14M5 12h14" />
             </svg>
             {copy.notebook.title}
           </button>
-        </header>
-        <main className="look-main">
-          <HistoryLooks
-            look={look}
-            readings={progress.readings}
-            books={books}
-            today={today}
-            copy={copy}
-            language={language}
-            onRefresh={onRefresh}
-          />
-        </main>
-        <WorkspaceNav page={page} copy={copy} onNavigate={onNavigate} />
-      </div>
-    )
-  }
-
-  return (
-    <AppFrame copy={copy} onBack={() => onNavigate('dive')}>
-      <WaitingNotice copy={copy} pages={stuckPages} onRetry={() => void onRefresh()} />
-      {loadFailed && stuckPages === 0 && (
-        <section className="shell-alert" role="alert">
-          <p>{copy.common.loadFailed}</p>
-          <button
-            className="button button-secondary button-small"
-            type="button"
-            onClick={() => void onRefresh()}
-          >
-            {copy.common.retry}
-          </button>
-        </section>
+        )
+      }
+      notices={
+        <>
+          <WaitingNotice copy={copy} pages={stuckPages} onRetry={() => void onRefresh()} />
+          {loadFailed && stuckPages === 0 && (
+            <p className="waiting-notice" role="alert">
+              <span>{copy.common.loadFailed}</span>
+              <button type="button" className="quiet-button" onClick={() => void onRefresh()}>
+                {copy.common.retry}
+              </button>
+            </p>
+          )}
+        </>
+      }
+      menu={<WorkspaceNav page={page} copy={copy} onNavigate={onNavigate} />}
+    >
+      {page === 'progress' && (
+        <ProgressPage
+          progress={progress}
+          language={language}
+          copy={copy}
+          range={chartRange}
+          page={chartPage}
+          onRangeChange={changeRange}
+          onPageChange={setChartPage}
+        />
       )}
-      <div className="workspace-layout">
-        <WorkspaceNav page={page} copy={copy} onNavigate={onNavigate} />
-        <div className="workspace-content">
-          {page === 'progress' && (
-            <ProgressPage
-              progress={progress}
-              language={language}
-              copy={copy}
-              range={chartRange}
-              page={chartPage}
-              onRangeChange={changeRange}
-              onPageChange={setChartPage}
-            />
-          )}
 
-          {page === 'history' && (
-            <HistoryPage
-              readings={progress.readings}
-              books={books}
-              today={today}
-              copy={copy}
-              language={language}
-              page={historyPage}
-              onPageChange={setHistoryPage}
-              onOpenNotebook={() => onNavigate('notebook')}
-              onRefresh={onRefresh}
-              onUnauthorized={onUnauthorized}
-            />
-          )}
+      {page === 'history' && (
+        <HistoryPage
+          readings={progress.readings}
+          books={books}
+          today={today}
+          copy={copy}
+          language={language}
+          onRefresh={onRefresh}
+          onUnauthorized={onUnauthorized}
+        />
+      )}
 
-          {page === 'notebook' && (
-            <NotebookPage
-              copy={copy}
-              books={books}
-              currentBook={currentBook}
-              today={today}
-              onAdd={(readings) => {
-                setHistoryPage(0)
-                setChartPage(0)
-                onAddReadings(readings)
-              }}
-              onAddBook={() => onNavigate('books')}
-            />
-          )}
+      {inNotebook && (
+        <NotebookPage
+          copy={copy}
+          books={books}
+          currentBook={currentBook}
+          today={today}
+          onAdd={(readings) => {
+            setChartPage(0)
+            onAddReadings(readings)
+          }}
+          onAddBook={() => onNavigate('books')}
+        />
+      )}
 
-          {page === 'books' && (
-            <BooksPage
-              copy={copy}
-              language={language}
-              books={books}
-              today={today}
-              onRefresh={onRefresh}
-              onUnauthorized={onUnauthorized}
-            />
-          )}
+      {page === 'books' && (
+        <BooksPage
+          copy={copy}
+          language={language}
+          books={books}
+          today={today}
+          onRefresh={onRefresh}
+          onUnauthorized={onUnauthorized}
+        />
+      )}
 
-          {page === 'settings' && (
-            <SettingsPage
-              copy={copy}
-              language={language}
-              languagePending={languagePending}
-              languageError={languageError}
-              onLanguageChange={onLanguageChange}
-              hideClock={hideClock}
-              onHideClockChange={onHideClockChange}
-              signingOut={signingOut}
-              logoutError={logoutError}
-              onSignOut={onSignOut}
-              onUnauthorized={onUnauthorized}
-            />
-          )}
-        </div>
-      </div>
+      {page === 'settings' && (
+        <SettingsPage
+          copy={copy}
+          language={language}
+          languagePending={languagePending}
+          languageError={languageError}
+          onLanguageChange={onLanguageChange}
+          hideClock={hideClock}
+          onHideClockChange={onHideClockChange}
+          signingOut={signingOut}
+          logoutError={logoutError}
+          onSignOut={onSignOut}
+          onUnauthorized={onUnauthorized}
+        />
+      )}
     </AppFrame>
   )
 }

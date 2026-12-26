@@ -55,14 +55,7 @@ export function ProgressPage({
   )}`
 
   return (
-    <>
-      <header className="page-heading workspace-page-heading">
-        <h1 id="workspace-progress-title" tabIndex={-1}>
-          {copy.progress.title}
-        </h1>
-        <p className="lede">{copy.workspace.progressIntro}</p>
-      </header>
-
+    <div className="area-page">
       <div className="stats-grid" aria-label={copy.progress.summaryLabel}>
         <div className="stat-card stat-streak">
           <span className="stat-value">{streakValue}</span>
@@ -205,6 +198,6 @@ export function ProgressPage({
           )}
         </section>
       )}
-    </>
+    </div>
   )
 }

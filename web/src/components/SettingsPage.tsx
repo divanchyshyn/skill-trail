@@ -74,14 +74,8 @@ export function SettingsPage({
   }
 
   return (
-    <>
-      <header className="page-heading workspace-page-heading">
-        <h1 id="workspace-settings-title" tabIndex={-1}>
-          {copy.workspace.settingsTitle}
-        </h1>
-      </header>
-
-      <section className="panel settings-panel" aria-labelledby="clock-title">
+    <div className="area-page">
+      <section className="settings-group" aria-labelledby="clock-title">
         <h2 id="clock-title">{copy.workspace.clockTitle}</h2>
         <label className="switch-row">
           <input
@@ -95,7 +89,7 @@ export function SettingsPage({
         <p className="form-note">{copy.workspace.clockNote}</p>
       </section>
 
-      <section className="panel settings-panel" aria-labelledby="language-title">
+      <section className="settings-group" aria-labelledby="language-title">
         <h2 id="language-title">{copy.common.language}</h2>
         <LanguageSwitch
           language={language}
@@ -110,19 +104,17 @@ export function SettingsPage({
         )}
       </section>
 
-      <section className="panel settings-panel export-panel" aria-labelledby="export-title">
+      <section className="settings-group" aria-labelledby="export-title">
         <h2 id="export-title">{copy.workspace.exportTitle}</h2>
         <p className="form-note">{copy.workspace.exportIntro}</p>
-        <div className="export-actions">
-          <button
-            className="button button-primary"
-            type="button"
-            onClick={() => void handleExport()}
-            disabled={exporting}
-          >
-            {exporting ? copy.workspace.exporting : copy.workspace.downloadExport}
-          </button>
-        </div>
+        <button
+          className="button button-secondary"
+          type="button"
+          onClick={() => void handleExport()}
+          disabled={exporting}
+        >
+          {exporting ? copy.workspace.exporting : copy.workspace.downloadExport}
+        </button>
         {exportError && (
           <p className="form-error" role="alert">
             {copy.workspace.exportFailed}
@@ -135,7 +127,7 @@ export function SettingsPage({
         )}
       </section>
 
-      <div className="settings-panel">
+      <div className="settings-group">
         <button
           className="button button-secondary"
           type="button"
@@ -150,6 +142,6 @@ export function SettingsPage({
           </p>
         )}
       </div>
-    </>
+    </div>
   )
 }

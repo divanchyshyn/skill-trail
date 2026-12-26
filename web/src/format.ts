@@ -26,6 +26,18 @@ export function formatDate(isoDate: string, language: Language): string {
   }).format(date)
 }
 
+/** A day in words: "Fredag 25. desember", with the year when it is not this year. */
+export function formatDay(isoDate: string, today: string, language: Language): string {
+  const text = new Intl.DateTimeFormat(localeFor(language), {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: isoDate.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${isoDate}T00:00:00Z`))
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
 export function dayWord(count: number, language: Language): string {
   if (language === 'nb') return count === 1 ? 'dag' : 'dager'
   return count === 1 ? 'day' : 'days'

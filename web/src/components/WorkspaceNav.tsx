@@ -1,19 +1,11 @@
 import type { MouseEvent } from 'react'
 
-import { menuPages, pageHash, type GrownUpPage, type MenuPage } from '../workspacePages'
+import { menuLabel, menuPages, pageHash, type GrownUpPage, type MenuPage } from '../workspacePages'
 import type { Copy } from '../i18n'
-
-const labels: Record<MenuPage, keyof Copy['workspace']> = {
-  progress: 'navProgress',
-  history: 'navHistory',
-  books: 'navBooks',
-  settings: 'navSettings',
-}
 
 function NavIcon({ page }: { page: MenuPage }) {
   return (
     <svg
-      className="nav-icon"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -69,18 +61,17 @@ export function WorkspaceNav({ page, copy, onNavigate }: WorkspaceNavProps) {
   const open: MenuPage = page === 'notebook' ? 'history' : page
 
   return (
-    <nav className="workspace-nav" aria-label={copy.workspace.navLabel}>
-      <ul className="workspace-nav-list">
+    <nav className="area-menu" aria-label={copy.workspace.navLabel}>
+      <ul>
         {menuPages.map((item) => (
           <li key={item}>
             <a
-              className="workspace-nav-link"
               href={pageHash(item)}
               aria-current={open === item ? 'page' : undefined}
               onClick={(event) => follow(event, item)}
             >
               <NavIcon page={item} />
-              <span>{copy.workspace[labels[item]]}</span>
+              <span>{menuLabel(item, copy)}</span>
             </a>
           </li>
         ))}

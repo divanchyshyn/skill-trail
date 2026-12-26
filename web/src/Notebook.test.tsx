@@ -54,7 +54,7 @@ describe('copying a paper notebook', () => {
   it('opens from History, which stays marked in the menu', async () => {
     window.history.replaceState(null, '', '#/history')
     await open()
-    press('Add from the notebook')
+    press('From the notebook')
     expect(screen.getByRole('heading', { level: 1, name: 'From the notebook' })).toHaveFocus()
     expect(screen.getByRole('link', { name: 'History' })).toHaveAttribute('aria-current', 'page')
   })

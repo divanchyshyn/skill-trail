@@ -1,10 +1,8 @@
 import { useState, type FormEvent } from 'react'
 
 import { ApiError, api } from '../api'
-import type { Copy } from '../i18n'
 import { copyFor } from '../i18n'
 import type { Language, Session } from '../types'
-import { Brand } from './Brand'
 import { LanguageSwitch } from './LanguageSwitch'
 
 type GateError =
@@ -18,10 +16,6 @@ interface GateProps {
   onLanguageChange: (language: Language) => void
   onAuthenticated: (session: Session) => void
   sessionExpired: boolean
-}
-
-function gateErrorCopy(copy: Copy, error: GateError): string {
-  return copy.gate[error]
 }
 
 export function Gate({
@@ -61,54 +55,45 @@ export function Gate({
   }
 
   return (
-    <div className="app-shell gate-page">
-      <header className="topbar">
-        <Brand />
-        <LanguageSwitch
-          language={language}
-          label={copy.common.language}
-          onChange={onLanguageChange}
+    <main className="gate">
+      <LanguageSwitch
+        language={language}
+        label={copy.common.language}
+        onChange={onLanguageChange}
+      />
+      <form onSubmit={(event) => void handleSubmit(event)} noValidate>
+        <img src="/icon-192.png" alt="" width="96" height="96" />
+        <h1>{copy.gate.title}</h1>
+
+        {sessionExpired && (
+          <p className="reader-problem" role="status">
+            {copy.common.sessionExpired}
+          </p>
+        )}
+
+        <label htmlFor="gate-password">{copy.gate.password}</label>
+        <input
+          id="gate-password"
+          className="large-field"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          aria-invalid={error !== null}
+          aria-describedby={error ? 'gate-problem' : undefined}
+          onChange={(event) => {
+            setPassword(event.target.value)
+            setError(null)
+          }}
         />
-      </header>
-      <main className="gate-main">
-        <section className="gate-card" aria-labelledby="gate-title">
-          <p className="eyebrow">{copy.gate.eyebrow}</p>
-          <h1 id="gate-title">{copy.gate.title}</h1>
-          <p className="lede">{copy.gate.intro}</p>
-
-          {sessionExpired && (
-            <p className="notice" role="status">
-              {copy.common.sessionExpired}
-            </p>
-          )}
-
-          <form className="gate-form" onSubmit={handleSubmit} noValidate>
-            <div className="field">
-              <label htmlFor="gate-password">{copy.gate.password}</label>
-              <input
-                id="gate-password"
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(event) => {
-                  setPassword(event.target.value)
-                  setError(null)
-                }}
-              />
-            </div>
-
-            {error && (
-              <p className="form-error" role="alert">
-                {gateErrorCopy(copy, error)}
-              </p>
-            )}
-
-            <button className="button button-primary button-wide" type="submit" disabled={busy}>
-              {busy ? copy.common.loading : copy.gate.signIn}
-            </button>
-          </form>
-        </section>
-      </main>
-    </div>
+        {error && (
+          <p id="gate-problem" className="reader-problem" role="alert">
+            {copy.gate[error]}
+          </p>
+        )}
+        <button className="main-button" type="submit" disabled={busy}>
+          {busy ? copy.common.loading : copy.gate.signIn}
+        </button>
+      </form>
+    </main>
   )
 }

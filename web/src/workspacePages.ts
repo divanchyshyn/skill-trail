@@ -1,3 +1,5 @@
+import type { Copy } from './i18n'
+
 /** The reader's screens, and the pages behind the small button for grown-ups. */
 export const menuPages = ['history', 'books', 'progress', 'settings'] as const
 
@@ -6,6 +8,18 @@ export type MenuPage = (typeof menuPages)[number]
 export type GrownUpPage = MenuPage | 'notebook'
 type ReaderPage = 'dive' | 'read' | 'new-book'
 export type AppPage = ReaderPage | GrownUpPage
+
+const labels: Record<MenuPage, keyof Copy['workspace']> = {
+  history: 'navHistory',
+  books: 'navBooks',
+  progress: 'navProgress',
+  settings: 'navSettings',
+}
+
+/** The name of a page, in the menu and as its heading. */
+export function menuLabel(page: MenuPage, copy: Copy): string {
+  return copy.workspace[labels[page]]
+}
 
 export function isGrownUpPage(page: AppPage): page is GrownUpPage {
   return page !== 'dive' && page !== 'read' && page !== 'new-book'

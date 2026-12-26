@@ -9,23 +9,25 @@ export interface LoggedReading extends Reading {
 
 export interface LoggedDay {
   date: string
-  pages: number
+  /** The depth in the morning and in the evening. */
+  from: number
+  to: number
   readings: LoggedReading[]
 }
 
 /** The readings day by day, oldest first, each with the depth it reached. */
 export function loggedDays(readings: Reading[]): LoggedDay[] {
   const days: LoggedDay[] = []
-  let pages = 0
+  let depth = 0
   for (const reading of sortOldestFirst(readings)) {
-    pages += reading.pages
     let day = days.at(-1)
     if (day?.date !== reading.activityDate) {
-      day = { date: reading.activityDate, pages: 0, readings: [] }
+      day = { date: reading.activityDate, from: depth, to: depth, readings: [] }
       days.push(day)
     }
-    day.pages += reading.pages
-    day.readings.push({ ...reading, depth: pages * METRES_PER_PAGE })
+    depth += reading.pages * METRES_PER_PAGE
+    day.to = depth
+    day.readings.push({ ...reading, depth })
   }
   return days
 }

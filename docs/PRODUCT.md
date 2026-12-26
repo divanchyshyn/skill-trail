@@ -72,7 +72,7 @@ Later skills use the same world: writing goes up from the surface with aircraft 
 
 ## Grown-up area
 
-History, books, numbers, export and settings sit behind a small button. There is one shared password and no roles: the button keeps the reader's view calm, it is not security. The numbers page shows time per page by book with a smoothed trend.
+History, books, numbers, export and settings sit behind a small button, in the same dark look as the dive. History is the way down: the surface at the top, the boat at the bottom, and a mark on the depth line for every reading. It opens at the boat, and tapping a reading corrects or deletes it. There is one shared password and no roles: the button keeps the reader's view calm, it is not security. The numbers page shows time per page by book with a smoothed trend.
 
 ## Privacy and data
 

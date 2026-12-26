@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
+
+const icon = readFileSync(new URL('../../public/icon-192.png', import.meta.url), 'base64')
 
 /**
  * Builds the demo into one HTML file with everything inside it, so it can be
@@ -18,7 +21,9 @@ function oneFile(): Plugin {
         let html = String(page.source)
         for (const [name, item] of Object.entries(bundle)) {
           if (item.type === 'chunk') {
-            const code = item.code.replaceAll('</script', '<\\/script')
+            const code = item.code
+              .replaceAll('</script', '<\\/script')
+              .replaceAll('/icon-192.png', `data:image/png;base64,${icon}`)
             html = html
               .replace(/<script type="module"[^>]*><\/script>/, '')
               .replace('</body>', () => `<script type="module">\n${code}\n</script>\n  </body>`)
