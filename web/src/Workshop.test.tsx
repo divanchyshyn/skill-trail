@@ -1,35 +1,15 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import App from './App'
 import { TAP_GUARD_MS } from './components/Workspace'
+import type { FakeServer } from './demo/fakeServer'
 import { fakeDive } from './test/fakeDive'
-import { stubServer } from './test/stubServer'
+import { button, openApp, press, startClock, stopClock, until, wait } from './test/wholeApp'
 
 vi.mock('./dive', () => import('./test/fakeDive'))
 
-let server: ReturnType<typeof stubServer>
-const realTimeout = window.setTimeout
+let server: FakeServer
 
-/** Lets requests, answers and steps back in the browser history happen, then time pass. */
-async function wait(ms = 0) {
-  await act(async () => {
-    await new Promise((resolve) => realTimeout(resolve, 2))
-    await vi.advanceTimersByTimeAsync(ms)
-  })
-}
-
-async function open(address = '#/') {
-  window.history.replaceState(null, '', address)
-  render(<App />)
-  await wait(50)
-}
-
-const button = (name: string | RegExp) => screen.getByRole('button', { name })
-const press = async (name: string | RegExp) => {
-  fireEvent.click(button(name))
-  await wait()
-}
 const offered = () =>
   within(screen.getByRole('list', { name: 'Choose a part' }))
     .getAllByRole('button')
@@ -38,25 +18,15 @@ const newPart = () => screen.queryByRole('button', { name: 'New part for the sub
 const onBoat = () => fakeDive.looks.at(-1)?.parts
 
 beforeEach(() => {
-  vi.useFakeTimers()
-  vi.setSystemTime(new Date('2026-12-21T15:00:00Z'))
-  localStorage.clear()
-  fakeDive.reset()
-  server = stubServer()
+  server = startClock()
 })
 
-afterEach(async () => {
-  await wait(0)
-  cleanup()
-  vi.useRealTimers()
-  vi.restoreAllMocks()
-  vi.unstubAllGlobals()
-})
+afterEach(stopClock)
 
 describe('the way to the Workshop', () => {
   it('opens after the tenth page, once the boat has arrived, and never in the way of Start', async () => {
     server.read(1, '2026-12-20', 1800, 9)
-    await open()
+    await openApp()
     expect(newPart()).not.toBeInTheDocument()
 
     await press('Start')
@@ -79,24 +49,21 @@ describe('the way to the Workshop', () => {
   it('is always open from the settings, and says when the next part comes', async () => {
     server.read(1, '2026-12-20', 1800, 23)
     server.parts = ['light-bar', 'drone']
-    await open('#/settings')
+    await openApp('#/settings')
     await press('Open the Workshop')
     expect(screen.getByRole('heading', { level: 1, name: 'Workshop' })).toHaveFocus()
     expect(screen.getByText('The next part comes at 300 m.')).toBeInTheDocument()
     expect(onBoat()).toEqual(['light-bar', 'drone'])
 
     await press('To the dive')
-    await vi.waitFor(async () => {
-      await wait()
-      expect(screen.queryByRole('heading', { name: 'Workshop' })).not.toBeInTheDocument()
-    })
+    await until(() => expect(screen.queryByRole('heading', { name: 'Workshop' })).not.toBeInTheDocument())
   })
 })
 
 describe('choosing a part', () => {
   it('shows a part on the boat before it is mounted for good', async () => {
     server.read(1, '2026-12-20', 1800, 10)
-    await open()
+    await openApp()
     await press('New part for the submarine')
     expect(window.location.hash).toBe('#/workshop')
     expect(fakeDive.active).toBe(true)
@@ -118,10 +85,7 @@ describe('choosing a part', () => {
     expect(onBoat()).toEqual(['robot-arm'])
 
     await press('To the dive')
-    await vi.waitFor(async () => {
-      await wait()
-      expect(button('Start')).toBeInTheDocument()
-    })
+    await until(() => expect(button('Start')).toBeInTheDocument())
     expect(fakeDive.focus).toBeNull()
     expect(newPart()).not.toBeInTheDocument()
     expect(onBoat()).toEqual(['robot-arm'])
@@ -129,16 +93,13 @@ describe('choosing a part', () => {
 
   it('renews the stored picture of the boat soon after leaving', async () => {
     server.read(1, '2026-12-20', 1800, 10)
-    await open()
+    await openApp()
     act(() => fakeDive.events.onReady?.())
     await press('New part for the submarine')
     await press('Yellow paint')
     await press('Mount it')
     await press('To the dive')
-    await vi.waitFor(async () => {
-      await wait()
-      expect(button('Start')).toBeInTheDocument()
-    })
+    await until(() => expect(button('Start')).toBeInTheDocument())
     const bare = localStorage.getItem('skill-trail.picture')
     expect(bare).toContain(btoa('[]'))
     await wait(1_000)
@@ -147,21 +108,18 @@ describe('choosing a part', () => {
 
   it('leaves a part that was only looked at when the choice is put off', async () => {
     server.read(1, '2026-12-20', 1800, 10)
-    await open()
+    await openApp()
     await press('New part for the submarine')
     await press('Yellow paint')
     await press('Later')
-    await vi.waitFor(async () => {
-      await wait()
-      expect(newPart()).toBeInTheDocument()
-    })
+    await until(() => expect(newPart()).toBeInTheDocument())
     expect(onBoat()).toEqual([])
     expect(server.parts).toEqual([])
   })
 
   it('offers several waiting choices one after another', async () => {
     server.read(1, '2026-12-20', 3600, 34)
-    await open('#/workshop')
+    await openApp('#/workshop')
     expect(screen.getByText('3 choices are waiting')).toBeInTheDocument()
     await press('Light bar')
     await press('Mount it')
@@ -179,7 +137,7 @@ describe('choosing a part', () => {
 
   it('keeps the choice open when the network fails, and works the second time', async () => {
     server.read(1, '2026-12-20', 1800, 10)
-    await open('#/workshop')
+    await openApp('#/workshop')
     await press('Light bar')
     server.trouble = 'offline'
     await press('Mount it')
@@ -194,7 +152,7 @@ describe('choosing a part', () => {
 
   it('shows what is true now when another device has used the choice', async () => {
     server.read(1, '2026-12-20', 1800, 10)
-    await open('#/workshop')
+    await openApp('#/workshop')
     await press('Light bar')
     server.parts = ['yellow-paint']
     await press('Mount it')
@@ -206,7 +164,7 @@ describe('choosing a part', () => {
 
   it('works without the 3D picture', async () => {
     server.read(1, '2026-12-20', 1800, 10)
-    await open('#/workshop')
+    await openApp('#/workshop')
     act(() => fakeDive.events.onFailure?.())
     await press('Light bar')
     await press('Mount it')
@@ -219,7 +177,7 @@ describe('the name', () => {
     fireEvent.change(screen.getByLabelText('What is the submarine called?'), { target: { value: name } })
 
   it('is painted on the boat, can be changed, and disappears when it is empty', async () => {
-    await open('#/workshop')
+    await openApp('#/workshop')
     await press('Name the submarine')
     expect(fakeDive.focus).toMatchObject({ on: 'name' })
     type('  Nautilus ')
@@ -229,7 +187,7 @@ describe('the name', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Nautilus')
 
     cleanup()
-    await open('#/workshop')
+    await openApp('#/workshop')
     await press('Change the name')
     expect(screen.getByLabelText('What is the submarine called?')).toHaveValue('Nautilus')
     type('')
@@ -239,7 +197,7 @@ describe('the name', () => {
   })
 
   it('has to fit on the hull', async () => {
-    await open('#/workshop')
+    await openApp('#/workshop')
     await press('Name the submarine')
     type('a'.repeat(25))
     await press('Save')

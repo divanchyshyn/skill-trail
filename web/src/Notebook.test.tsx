@@ -1,31 +1,17 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import App from './App'
-import { stubServer } from './test/stubServer'
+import type { FakeServer } from './demo/fakeServer'
+import { openApp, press, startClock, stopClock, wait } from './test/wholeApp'
 
 vi.mock('./dive', () => import('./test/fakeDive'))
 
-let server: ReturnType<typeof stubServer>
+let server: FakeServer
 
-const realTimeout = window.setTimeout
-
-async function wait(ms = 0) {
-  await act(async () => {
-    await new Promise((resolve) => realTimeout(resolve, 2))
-    await vi.advanceTimersByTimeAsync(ms)
-  })
-}
-
-async function open() {
-  render(<App />)
-  await wait(50)
-}
-
+const open = () => openApp('#/notebook')
 const field = (label: string, line: number) => screen.getByLabelText(`${label}, line ${line}`)
 const type = (label: string, line: number, value: string) =>
   fireEvent.change(field(label, line), { target: { value } })
-const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 const lineCount = () => screen.getAllByLabelText(/^Minutes, line/).length
 const stored = () =>
   server.readings.map(({ bookId, activityDate, pages, activeSeconds }) => [
@@ -36,25 +22,15 @@ const stored = () =>
   ])
 
 beforeEach(() => {
-  vi.useFakeTimers()
-  vi.setSystemTime('2026-12-21T17:00:00Z')
-  window.localStorage.clear()
-  window.history.replaceState(null, '', '#/notebook')
-  server = stubServer()
-  server.today = '2026-12-21'
+  server = startClock()
 })
 
-afterEach(() => {
-  cleanup()
-  vi.unstubAllGlobals()
-  vi.useRealTimers()
-})
+afterEach(stopClock)
 
 describe('copying a paper notebook', () => {
   it('opens from History, which stays marked in the menu', async () => {
-    window.history.replaceState(null, '', '#/history')
-    await open()
-    press('From the notebook')
+    await openApp('#/history')
+    await press('From the notebook')
     expect(screen.getByRole('heading', { level: 1, name: 'From the notebook' })).toHaveFocus()
     expect(screen.getByRole('link', { name: 'History' })).toHaveAttribute('aria-current', 'page')
   })
@@ -74,7 +50,7 @@ describe('copying a paper notebook', () => {
     type('Minutes', 4, '7')
     type('Pages', 4, '2')
     expect(lineCount()).toBe(5)
-    press('Save')
+    await press('Save')
     await wait(50)
 
     expect(screen.getByText('5 pages added.')).toBeInTheDocument()
@@ -102,12 +78,12 @@ describe('copying a paper notebook', () => {
 
   it('saves nothing until every line is right, and says which one is not', async () => {
     await open()
-    press('Save')
+    await press('Save')
     expect(screen.getByRole('alert')).toHaveTextContent('Type the time on at least one line.')
     type('Minutes', 1, '3')
     type('Minutes', 2, '3')
     type('Seconds', 2, '75')
-    press('Save')
+    await press('Save')
     await wait(50)
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Line 2: Seconds must be a whole number from 0 to 59.',
@@ -119,7 +95,7 @@ describe('copying a paper notebook', () => {
   it('does not forget a line with pages but no time', async () => {
     await open()
     type('Pages', 1, '3')
-    press('Save')
+    await press('Save')
     expect(screen.getByRole('alert')).toHaveTextContent('Line 1: Enter a reading time')
   })
 
@@ -135,9 +111,9 @@ describe('copying a paper notebook', () => {
   })
 
   it('follows midnight while nothing is typed', async () => {
-    await open()
     vi.setSystemTime('2026-12-21T22:59:00Z')
-    await wait(60_000 * 61 * 6)
+    await open()
+    await wait(2 * 60_000)
     expect(field('Date', 1)).toHaveValue('2026-12-22')
     expect(field('Date', 1)).toHaveAttribute('max', '2026-12-22')
   })
@@ -147,11 +123,11 @@ describe('copying a paper notebook', () => {
     server.trouble = 'offline'
     type('Minutes', 1, '3')
     type('Minutes', 2, '4')
-    press('Save')
+    await press('Save')
     await wait(100)
     expect(screen.getByText(/^2 pages have not been sent yet/)).toBeInTheDocument()
     server.trouble = null
-    press('Try now')
+    await press('Try now')
     await wait(100)
     expect(screen.queryByText(/not been sent/)).not.toBeInTheDocument()
     expect(server.readings).toHaveLength(2)

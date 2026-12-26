@@ -120,6 +120,22 @@ describe('editing recorded readings', () => {
     expect(screen.queryByRole('heading', { name: 'Edit reading' })).not.toBeInTheDocument()
   })
 
+  it('explains a refused change in its own words and keeps the editor open', async () => {
+    const fromServer = 'Pages must be a positive whole number.'
+    vi.spyOn(api, 'updateReading').mockRejectedValue(
+      new ApiError(422, 'validation_error', fromServer),
+    )
+    renderHistory()
+    openReading()
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not save the reading. Try again.',
+    )
+    expect(screen.queryByText(fromServer)).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Edit reading' })).toBeInTheDocument()
+  })
+
   it('refreshes and closes the editor when the reading no longer exists', async () => {
     vi.spyOn(api, 'updateReading').mockRejectedValue(
       new ApiError(404, 'reading_not_found', 'That reading was not found.'),
