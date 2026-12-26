@@ -7,9 +7,6 @@ export const SHOWN_FINDS_KEY = 'shown-finds'
 /** How far below the boat the sonar sees something. */
 export const SONAR_RANGE = 30
 
-/** After many pages at once, only this many finds come up by themselves. The rest wait in the logbook. */
-export const MOST_AT_ONCE = 3
-
 /** Everything passed at this depth, from the surface down. */
 export function findsAbove(depth: number, finds: readonly Find[] = FINDS): Find[] {
   return finds.filter((find) => find.depth <= depth)
@@ -29,22 +26,18 @@ export function sonarContact(
   return { find, metresBelow: find.depth - depth }
 }
 
-/** Finds that have been reached and not shown on this device, from the surface down. */
-export function unseenFinds(
+/**
+ * The one find to show now, or null. It comes between two pages, so there is
+ * never more than one: the deepest. Anything passed above it waits in the
+ * logbook, marked as new, and does not come up by itself later.
+ */
+export function findToShow(
   depth: number,
   shown: ReadonlySet<string>,
   finds: readonly Find[] = FINDS,
-): Find[] {
-  return findsAbove(depth, finds).filter((find) => !shown.has(find.id))
-}
-
-/** The ones to show now: the deepest few, in the order the boat met them. */
-export function findsToShow(
-  depth: number,
-  shown: ReadonlySet<string>,
-  finds: readonly Find[] = FINDS,
-): Find[] {
-  return unseenFinds(depth, shown, finds).slice(-MOST_AT_ONCE)
+): Find | null {
+  const deepest = findsAbove(depth, finds).at(-1)
+  return deepest && !shown.has(deepest.id) ? deepest : null
 }
 
 export function loadShownFinds(): ReadonlySet<string> {

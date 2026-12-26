@@ -4,13 +4,12 @@ import { writeStored } from '../device'
 import type { Find } from './finds'
 import {
   findsAbove,
-  findsToShow,
+  findToShow,
   loadShownFinds,
   nextFind,
   rememberShown,
   SHOWN_FINDS_KEY,
   sonarContact,
-  unseenFinds,
 } from './logic'
 
 const at = (depth: number): Find => ({
@@ -57,23 +56,33 @@ describe('the sonar', () => {
 describe('new finds', () => {
   beforeEach(() => writeStored(SHOWN_FINDS_KEY, []))
 
+  const show = (depth: number) => findToShow(depth, loadShownFinds(), FIVE)?.depth ?? null
+
   it('come once', () => {
-    expect(depths(findsToShow(50, loadShownFinds(), FIVE))).toEqual([20, 50])
+    expect(show(10)).toBeNull()
+    expect(show(20)).toBe(20)
     rememberShown('find-20')
-    rememberShown('find-50')
-    expect(findsToShow(50, loadShownFinds(), FIVE)).toEqual([])
-    expect(depths(findsToShow(90, loadShownFinds(), FIVE))).toEqual([90])
+    expect(show(20)).toBeNull()
+    expect(show(40)).toBeNull()
+    expect(show(50)).toBe(50)
   })
 
-  it('come also when many pages were added somewhere else, but only the deepest few', () => {
-    expect(depths(findsToShow(400, loadShownFinds(), FIVE))).toEqual([90, 130, 400])
-    expect(unseenFinds(400, loadShownFinds(), FIVE)).toHaveLength(5)
+  it('come one at a time after many pages, and the others stay in the logbook', () => {
+    expect(show(400)).toBe(400)
+    rememberShown('find-400')
+    expect(show(400)).toBeNull()
+    expect(show(500)).toBeNull()
   })
 
   it('do not come again after a page was taken away and read once more', () => {
     rememberShown('find-20')
-    expect(findsToShow(10, loadShownFinds(), FIVE)).toEqual([])
-    expect(findsToShow(20, loadShownFinds(), FIVE)).toEqual([])
+    expect(show(10)).toBeNull()
+    expect(show(20)).toBeNull()
+  })
+
+  it('still come after a wrong page number was corrected', () => {
+    rememberShown('find-400')
+    expect(show(50)).toBe(50)
   })
 
   it('survive nonsense in the memory of the device', () => {

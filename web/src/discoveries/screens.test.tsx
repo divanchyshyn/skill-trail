@@ -30,6 +30,8 @@ describe('the find', () => {
     expect(screen.queryByText('Nytt funn')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Tilbake' }))
     expect(close).toHaveBeenCalledOnce()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(close).toHaveBeenCalledTimes(2)
   })
 })
 

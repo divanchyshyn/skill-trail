@@ -26,6 +26,14 @@ export function FindScreen({ find, language, again = false, layout = 'a', onClos
 
   useEffect(() => title.current?.focus(), [find])
 
+  useEffect(() => {
+    const leave = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', leave)
+    return () => window.removeEventListener('keydown', leave)
+  }, [onClose])
+
   return (
     <main className="find-screen" data-layout={layout}>
       <figure className="find-photo" key={find.id}>

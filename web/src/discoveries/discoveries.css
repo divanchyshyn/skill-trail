@@ -19,7 +19,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  animation: find-focus 1.5s cubic-bezier(0.2, 0.6, 0.2, 1) both;
+  animation: find-focus 0.8s cubic-bezier(0.2, 0.6, 0.2, 1) both;
 }
 
 /* The camera finds its focus, the way it does when the lamps reach something. */
