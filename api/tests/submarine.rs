@@ -7,6 +7,7 @@ use axum::{
 };
 use common::{
     TestClock, api, app_cookie, create_book, create_reading, json_body, seed_access, test_app,
+    waits_for_a_lock,
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -223,12 +224,26 @@ async fn two_devices_cannot_use_the_same_choice(pool: PgPool) {
     let setup = setup(&pool).await;
     setup.read(10).await;
 
-    let (left, right) = tokio::join!(setup.choose("light-bar"), setup.choose("robot-arm"));
-    let mut statuses = [left.status(), right.status()];
-    statuses.sort_unstable();
-    assert_eq!(statuses, [StatusCode::OK, StatusCode::CONFLICT]);
+    // The other device's choice is on its way but not stored yet.
+    let mut other_device = pool.begin().await.unwrap();
+    sqlx::query("UPDATE submarine SET parts = ARRAY['light-bar']")
+        .execute(&mut *other_device)
+        .await
+        .unwrap();
+    let choosing = tokio::spawn(async move {
+        let status = setup.choose("robot-arm").await.status();
+        (setup, status)
+    });
+    assert!(
+        waits_for_a_lock(&pool, &choosing).await,
+        "a choice must not overlook the one before it"
+    );
+    other_device.commit().await.unwrap();
+
+    let (setup, status) = choosing.await.unwrap();
+    assert_eq!(status, StatusCode::CONFLICT);
     let after = setup.submarine().await;
-    assert_eq!(after["parts"].as_array().unwrap().len(), 1);
+    assert_eq!(after["parts"], json!(["light-bar"]));
     assert_eq!(after["waiting"], 0);
 }
 

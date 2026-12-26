@@ -12,6 +12,7 @@ use axum::{
 use chrono::NaiveDate;
 use common::{
     TestClock, api, app_cookie, create_book, create_reading, json_body, seed_access, test_app,
+    waits_for_a_lock,
 };
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
@@ -305,24 +306,45 @@ async fn restore_waits_for_a_book_that_is_being_added(pool: PgPool) {
             restore(&pool, &file.snapshot).await
         }
     });
-    let mut waiting = false;
-    while !waiting && !restoring.is_finished() {
-        waiting = sqlx::query_scalar(
-            "SELECT EXISTS (
-                 SELECT 1 FROM pg_locks l JOIN pg_database d ON d.oid = l.database
-                 WHERE d.datname = current_database() AND NOT l.granted
-             )",
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    }
-    assert!(waiting, "restore must not overlook the unfinished book");
+    assert!(
+        waits_for_a_lock(&pool, &restoring).await,
+        "restore must not overlook the unfinished book"
+    );
     app_request.commit().await.unwrap();
 
     let error = restoring.await.unwrap().unwrap_err();
     assert!(error.to_string().contains("already contains"), "{error:#}");
     assert_eq!(database_state(&pool).await.0, 1);
+}
+
+#[sqlx::test]
+async fn restore_waits_for_a_name_that_is_being_given(pool: PgPool) {
+    seed_access(&pool).await;
+    let mut app_request = pool.begin().await.unwrap();
+    sqlx::query("UPDATE submarine SET name = 'Underveis'")
+        .execute(&mut *app_request)
+        .await
+        .unwrap();
+
+    let restoring = tokio::spawn({
+        let pool = pool.clone();
+        async move {
+            let file = read_export(sample().to_string().as_bytes(), today()).unwrap();
+            restore(&pool, &file.snapshot).await
+        }
+    });
+    assert!(
+        waits_for_a_lock(&pool, &restoring).await,
+        "restore must not overlook the unfinished name"
+    );
+    app_request.commit().await.unwrap();
+
+    assert!(restoring.await.unwrap().is_err());
+    let name: Option<String> = sqlx::query_scalar("SELECT name FROM submarine")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(name.as_deref(), Some("Underveis"));
 }
 
 #[sqlx::test]
