@@ -35,6 +35,8 @@ Rules for production:
 
 A release starts only when the user asks for it. It takes about four minutes.
 
+**From the moment a release starts until it has finished, nobody merges anything into `main`.** Tell the other sessions before you start and when it is done. If `main` changes, the release stops, and a migration may already have been applied.
+
 1. On GitHub, open **Actions → Release to production → Run workflow** on `main`, and approve it when asked.
 2. If the release contains new migrations, this first run stops and lists them, with the database untouched. Check that the version now live still works with them, and take a snapshot in Neon. Then run the workflow again with `schema_change` set to `reviewed-with-snapshot` and the snapshot's name in `snapshot_reference`. That name is public.
 3. Open the site and check it. Add a line to [Release history](#release-history).
@@ -72,7 +74,7 @@ To undo a migration, restore the Neon snapshot. This has not been practised, so 
 
 An export holds everything the family would miss, but not the password or deleted readings. `skill-trail backup` makes the file and `skill-trail restore` reads it back; [ARCHITECTURE.md](ARCHITECTURE.md#export) describes both. The **Export** button in the app gives the same file, for a copy of your own.
 
-**State on 2026-12-25: set up; the first nightly run is on 26 December.** The timer was started once by hand and saved a file. A real backup was restored into an empty local copy, and a new backup of that copy was identical. Both kinds of failure were caused on purpose, and both emails arrived. The steps for restoring the live site have not been practised.
+**State on 2026-12-26: running every night.** The first nightly run saved its file at 03:00 with the released version. A real backup was restored into an empty local copy, and a new backup of that copy was identical. Both kinds of failure were caused on purpose, and both emails arrived. The steps for restoring the live site have not been practised.
 
 ### Check a backup
 
@@ -88,7 +90,7 @@ Restore it into an empty local copy with the command in the [README](../README.m
 
 Only when the user asks, and only into an empty database. **Nobody opens the site until step 4 is done:** it can start on the new, empty database at any moment, and what is entered on the old one is lost.
 
-1. Keep the damaged database. In Neon, the user creates a new, empty one in Frankfurt and adds its address as a new version of the secret `skill-trail-database-url`.
+1. Keep the damaged database. In Neon, the user creates a new, empty one in Frankfurt and adds its address, copied with **Connection pooling** switched off, as a new version of the secret `skill-trail-database-url`.
 2. Run the migration job, then set the password with [ACCOUNT-OPERATIONS.md](ACCOUNT-OPERATIONS.md).
 3. Pick a file and restore it with the backup job, using the values from [Manual release](#manual-release):
 
@@ -101,6 +103,64 @@ Only when the user asks, and only into an empty database. **Nobody opens the sit
 
    The log must say `Restored … books and … readings`. If it refuses because the database is not empty, create another empty one and start again at step 1.
 4. Wait 20 minutes without opening the site, so that its old instance stops. The next visit starts one with the new address. Check the books and the newest readings.
+
+### Practise a restore
+
+**Not done yet; it needs the user's yes.** It proves that the live version can restore a file from the bucket into a new Neon database, using an address that the user has pasted in. The database, the secret and the job are separate and all called `restore-practice`. The live site keeps running, and the job can only read the backups.
+
+It takes about 20 minutes, about 10 of them for the user, and should cost nothing. It does not practise switching the live address, choosing the password or restarting the site. The restore commands were tried in the release image with made-up data; the Google Cloud and Neon steps have not been run yet.
+
+**1. The agent prepares** an empty secret that only the backup account can read. Set the values from [Manual release](#manual-release) first, and stay in one window.
+
+```powershell
+$practice = 'restore-practice'
+$backupSa = 'skill-trail-backup@skill-trail-prod.iam.gserviceaccount.com'
+$common = "--project=$env:ST_GCP_PROJECT"
+$region = "--region=$env:ST_GCP_REGION"
+& $gcloud secrets create $practice $common --replication-policy=user-managed --locations=$env:ST_GCP_REGION
+& $gcloud secrets add-iam-policy-binding $practice $common `
+  --member="serviceAccount:$backupSa" --role=roles/secretmanager.secretAccessor
+$liveBefore = @(& $gcloud secrets versions list skill-trail-database-url $common --format='value(name)').Count
+Write-Output "Versions of the live address: $liveBefore"
+```
+
+**2. The user makes the database and pastes its address.** The address contains a password, so it never goes into chat.
+
+1. In [Neon](https://console.neon.tech), create a new project with the name `restore-practice`, Postgres 17 and the region Frankfurt (AWS Europe Central 1).
+2. Choose **Connect**, switch **Connection pooling** off and copy the connection string.
+3. In Google Cloud, open [Secret Manager](https://console.cloud.google.com/security/secret-manager?project=skill-trail-prod) and then `restore-practice`. **Not `skill-trail-database-url`: that is the live one.** Choose **New version**, paste the address and save.
+
+**3. The agent restores the newest backup** and makes a new backup of the result inside the job. The password is random and is thrown away. If the live address was pasted by mistake, the first command refuses, because that database already has a password.
+
+```powershell
+$liveAfter = @(& $gcloud secrets versions list skill-trail-database-url $common --format='value(name)').Count
+if ($liveAfter -ne $liveBefore) { throw 'The live address was changed. Stop and read below.' }
+$file = (& $gcloud storage ls gs://skill-trail-prod-backups | Sort-Object | Select-Object -Last 1).Trim().Split('/')[-1]
+$image = (& $gcloud run jobs describe skill-trail-backup $common $region `
+  --format='value(spec.template.spec.template.spec.containers[0].image)').Trim()
+Write-Output "$file`n$image"
+$steps = "set -e; head -c 24 /dev/urandom | base64 > /tmp/password; skill-trail access init --stdin < /tmp/password; skill-trail restore /backups/$file; mkdir /tmp/again; skill-trail backup /tmp/again"
+& $gcloud run jobs create $practice $common $region `
+  --image=$image --command=/bin/sh "--args=-c,$steps" `
+  --tasks=1 --parallelism=1 --max-retries=0 --task-timeout=300s --cpu=1 --memory=512Mi `
+  --service-account=$backupSa --set-secrets="DATABASE_URL=${practice}:latest" `
+  --add-volume='mount-path=/backups,type=cloud-storage,bucket=skill-trail-prod-backups,readonly=true,mount-options=uid=10001'
+& $gcloud run jobs execute $practice $common $region --wait
+& $gcloud run jobs logs read $practice $common $region --limit=20
+```
+
+The log must say `Created the app access password.`, `Restored … books and … readings` and `Backup saved and checked`. Compare the numbers with the app. If it stops halfway, do step 4 and start again: a second try needs a new, empty database.
+
+If the live address was changed, nobody opens the site. The user copies the address of the Neon project `Skill Trail` and adds it to `skill-trail-database-url` as the newest version.
+
+**4. Clean up.** The practice database holds real readings, so do this the same day.
+
+```powershell
+& $gcloud run jobs delete $practice $common $region --quiet
+& $gcloud secrets delete $practice $common --quiet
+```
+
+The user deletes the project `restore-practice` in Neon, in its settings. **The live one is called `Skill Trail`.** Then write the date and the time it took here.
 
 ### How the daily backup works
 
@@ -250,6 +310,7 @@ $env:CLOUDSDK_PYTHON = ($py | Select-Object -Last 1).Trim()
 
 | Date | Commit | Revision | Migrations | Workflow run |
 | --- | --- | --- | --- | --- |
+| 2026-12-25 | `7282e5f` | `skill-trail-00017-vib` | none | [51860055907](https://github.com/divanchyshyn/skill-trail/actions/runs/51860055907) |
 | 2026-12-25 | `89f7235` | `skill-trail-00014-hab` | none | [51856411753](https://github.com/divanchyshyn/skill-trail/actions/runs/51856411753) |
 | 2026-12-23 | `156e96d` | `skill-trail-00011-wez` | 4 and 5 | [51317561323](https://github.com/divanchyshyn/skill-trail/actions/runs/51317561323) |
 | 2026-12-23 | `3d15169` | `skill-trail-00008-dil` | none | [51304541371](https://github.com/divanchyshyn/skill-trail/actions/runs/51304541371) |
