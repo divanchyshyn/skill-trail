@@ -310,6 +310,8 @@ $env:CLOUDSDK_PYTHON = ($py | Select-Object -Last 1).Trim()
 
 | Date | Commit | Revision | Migrations | Workflow run |
 | --- | --- | --- | --- | --- |
+| 2026-12-26 | `8425bba` | `skill-trail-00023-mac` | 7 | [51984113338](https://github.com/divanchyshyn/skill-trail/actions/runs/51984113338) |
+| 2026-12-26 | `467065a` | `skill-trail-00020-mub` | none | [51973117455](https://github.com/divanchyshyn/skill-trail/actions/runs/51973117455) |
 | 2026-12-25 | `7282e5f` | `skill-trail-00017-vib` | none | [51860055907](https://github.com/divanchyshyn/skill-trail/actions/runs/51860055907) |
 | 2026-12-25 | `89f7235` | `skill-trail-00014-hab` | none | [51856411753](https://github.com/divanchyshyn/skill-trail/actions/runs/51856411753) |
 | 2026-12-23 | `156e96d` | `skill-trail-00011-wez` | 4 and 5 | [51317561323](https://github.com/divanchyshyn/skill-trail/actions/runs/51317561323) |
@@ -319,5 +321,7 @@ $env:CLOUDSDK_PYTHON = ($py | Select-Object -Last 1).Trim()
 | 2026-12-21 | `952fff5` | `skill-trail-00001-vv6` | 1 | manual |
 
 On 2026-12-25 a release of `3d4e7e7` ([51854543442](https://github.com/divanchyshyn/skill-trail/actions/runs/51854543442)) applied **migration 6** and then stopped, because `main` had changed meanwhile. The next release went live without a new migration.
+
+Migration 7 only adds a table. `skill-trail-00020-mub` runs on the changed database and keeps the submarine's parts and name, so it can be used for rollback. This was tried locally with the code of both versions.
 
 Migration 4 replaced the old accounts with one shared password, so **revisions before `skill-trail-00011-wez` cannot be used for rollback**. Detailed records of the first releases and the domain setup are in the [earlier version of this document](https://github.com/divanchyshyn/skill-trail/blob/156e96d39abee5f4063c212285366449f5b35530/docs/OPERATIONS.md#dated-deployment-records).
