@@ -13,13 +13,11 @@ interface FindScreenProps {
   language: Language
   /** Opened from the logbook, so it is not news and closing goes back. */
   again?: boolean
-  /** While the look is being chosen. */
-  layout?: 'a' | 'b'
   onClose: () => void
 }
 
 /** What the submarine's camera sees: the picture, its name and one true sentence. */
-export function FindScreen({ find, language, again = false, layout = 'a', onClose }: FindScreenProps) {
+export function FindScreen({ find, language, again = false, onClose }: FindScreenProps) {
   const texts = findTexts(language)
   const title = useRef<HTMLHeadingElement>(null)
   const { credit, licence, focus } = find.photo
@@ -35,7 +33,7 @@ export function FindScreen({ find, language, again = false, layout = 'a', onClos
   }, [onClose])
 
   return (
-    <main className="find-screen" data-layout={layout}>
+    <main className="find-screen">
       <figure className="find-photo" key={find.id}>
         <img src={photoOf(find.id)} alt="" style={{ objectPosition: focus }} />
         <figcaption>
