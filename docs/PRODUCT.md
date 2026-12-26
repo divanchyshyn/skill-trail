@@ -12,8 +12,8 @@ It is made for one family. This document is the direction, not a contract: chang
 | Deep Dive home and one-button reading | Built and live |
 | Quick notebook entry, home-screen app, login that renews itself | Built and live |
 | Daily backup | Running |
-| The dive's look on every page, the numbers page, adding a book from the dive | Built, not released |
-| Discoveries | Being built |
+| The dive's look on every page, the numbers page, adding a book from the dive | Built and live |
+| Discoveries: 44 finds after the descent, the sonar, the logbook and a different animal passing each day | Built, not released |
 | Workshop: 18 parts and a name for the submarine | Built, not released |
 | Book covers and stations | Planned |
 | Writing, maths | Later |
@@ -30,13 +30,14 @@ Every page read takes a research submarine **10 m deeper** through the real ocea
 | Every finished book | A **research station** with the book's cover stays at that depth |
 | Special depths | Wrecks and record dives, told as engineering |
 
-Between readings the world still moves. Sonar shows a blurred contact 20-30 m below, and a different animal passes each day. When a page is logged on one device, another device plays the descent the next time it opens.
+Between readings the world still moves. Sonar shows a blurred contact up to 30 m below, and a different animal passes behind the boat each day, one that is known to live at that depth. When a page is logged on one device, another device plays the descent the next time it opens.
 
 Later skills use the same world: writing goes up from the surface with aircraft and drones, and maths goes on to space.
 
 ## Reading
 
-- **Home** is the dive, with one large Start button. Scrolling up shows everything already passed.
+- **Home** is the dive, with one large Start button. Under the boat are the sonar and the logbook, which shows everything already passed.
+- **A find** comes up when the boat has sunk past it, and one tap closes it. There is never more than one between two pages: the deepest. The others wait in the logbook, marked as new. Someone who presses Start at once is not held up.
 - **The Workshop** opens from a small button above Start when a choice is waiting, never by itself. Each of the three parts can be looked at on the boat before one is mounted for good. The two others come back later. It can always wait, and several waiting choices come one after another. The submarine can get a name there too. The settings also lead to it.
 - **While reading**, a calm dark screen shows the time and one large "Side ferdig" (page done) button. It saves one page to the current book, stops the clock and leads back to the dive, where the boat sinks 10 m. The next page begins only with Start. Pause is smaller; the way to stop in the middle of a page is behind it.
 - Nothing asks for a form first. Date, pages, time and book can be corrected afterwards.

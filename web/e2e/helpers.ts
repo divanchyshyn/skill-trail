@@ -77,6 +77,11 @@ export const depth = (page: Page) => page.locator('.dive-depth')
 /** The depth after this many pages, as the app writes it in English. */
 export const metres = (pages: number) => `${(10 * pages).toLocaleString('en')} m`
 
+/** The find that comes up after a descent, before anything else can be pressed. */
+export const find = (page: Page) => page.getByRole('dialog').filter({ hasText: 'New find' })
+
+export const closeFind = (page: Page) => find(page).getByRole('button', { name: 'Continue' }).click()
+
 /** Opens a page of the grown-up area from wherever the app is. */
 export async function openPage(page: Page, name: string) {
   const grownUps = page.getByRole('button', { name: /^(For grown-ups|For voksne)$/ })

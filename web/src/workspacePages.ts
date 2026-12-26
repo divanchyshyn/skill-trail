@@ -6,7 +6,7 @@ export const menuPages = ['history', 'books', 'progress', 'settings'] as const
 export type MenuPage = (typeof menuPages)[number]
 /** The notebook opens from History and has no place of its own in the menu. */
 export type GrownUpPage = MenuPage | 'notebook'
-const readerPages = ['dive', 'read', 'new-book', 'workshop'] as const
+const readerPages = ['dive', 'read', 'new-book', 'workshop', 'logbook'] as const
 type ReaderPage = (typeof readerPages)[number]
 export type AppPage = ReaderPage | GrownUpPage
 
@@ -23,15 +23,14 @@ export function menuLabel(page: MenuPage, copy: Copy): string {
 }
 
 export function isGrownUpPage(page: AppPage): page is GrownUpPage {
-  return !readerPages.some((reader) => reader === page)
+  return !readerPages.includes(page as ReaderPage)
 }
 
 /** Null for an address inside the page, such as #main. Anything unknown is the dive. */
 export function pageFromHash(hash: string): AppPage | null {
   if (hash !== '' && !hash.startsWith('#/')) return null
   const candidate = hash.slice(2).split(/[?/]/, 1)[0]
-  if (candidate === 'notebook') return candidate
-  return [...readerPages, ...menuPages].find((page) => page === candidate) ?? 'dive'
+  return [...readerPages, 'notebook' as const, ...menuPages].find((page) => page === candidate) ?? 'dive'
 }
 
 export function pageHash(page: AppPage): string {

@@ -1,9 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import {
+  closeFind,
   depth,
   expectNoHorizontalOverflow,
   expectTouchTargets,
+  find,
   metres,
   openPage,
   progress,
@@ -40,9 +42,14 @@ test('the tenth page brings a choice, and what is chosen stays through a correct
   const { mounted, pages } = await startWithPages(page, 9)
   await expect(newPart(page)).toHaveCount(0)
 
+  // First the boat sinks, then the find comes up, and only after that is there a choice.
   await readPage(page, pages + 1)
+  await expect(find(page)).toBeVisible()
+  await expect(newPart(page)).toHaveCount(0)
+  await closeFind(page)
   await expect(newPart(page)).toBeVisible()
-  await page.clock.fastForward('00:03')
+  // The next pages may bring more finds.
+  await page.addLocatorHandler(find(page), () => closeFind(page))
 
   // Nobody has to choose now: reading goes on as always.
   await readPage(page, pages + 2)
