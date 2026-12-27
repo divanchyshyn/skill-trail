@@ -1,4 +1,7 @@
 import type {
+  AccountAction,
+  AdminDoor,
+  AdminOverview,
   Book,
   Edition,
   Language,
@@ -102,6 +105,19 @@ export const api = {
     post<void>('/api/account/email', { email, password }),
   signOutOthers: () => post<{ signedOut: number }>('/api/account/sign-out-others'),
   deleteAccount: (password: string) => post<void>('/api/account/delete', { password }),
+  adminDoor: () => request<AdminDoor>('/api/admin'),
+  /** Makes a new key for the authenticator app. */
+  setUpAuthenticator: (password: string) =>
+    post<{ secret: string; link: string }>('/api/admin/authenticator', { password }),
+  openAdmin: (password: string, code: string) =>
+    post<AdminDoor>('/api/admin/open', { password, code }),
+  closeAdmin: () => post<void>('/api/admin/close'),
+  adminOverview: () => request<AdminOverview>('/api/admin/overview'),
+  invite: (email: string, language: Language) =>
+    post<void>('/api/admin/invitations', { email, language }),
+  cancelInvitation: (email: string) => post<void>('/api/admin/invitations/cancel', { email }),
+  changeAccount: (id: number, action: AccountAction) =>
+    post<void>(`/api/admin/accounts/${id}/${action}`),
   setLanguage: (language: Language) =>
     request<Session>('/api/settings/language', {
       method: 'PATCH',

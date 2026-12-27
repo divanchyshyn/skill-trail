@@ -147,7 +147,9 @@ async fn admin_reset(from_stdin: bool) -> anyhow::Result<()> {
     let pool = connect_database().await?;
     let (email, password) = new_credentials(from_stdin)?;
     db::admin_reset(&pool, &email, &password).await?;
-    println!("The administrator has a new address and password and is signed out everywhere.");
+    println!(
+        "The administrator has a new address and password, is signed out everywhere and has no authenticator app any more. Sign in and open the admin area to add one."
+    );
     Ok(())
 }
 

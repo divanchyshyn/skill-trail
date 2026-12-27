@@ -5,7 +5,11 @@ export const menuPages = ['history', 'books', 'progress', 'settings'] as const
 
 export type MenuPage = (typeof menuPages)[number]
 /** Pages that open from one in the menu, and have no place of their own there. */
-const parents = { notebook: 'history', account: 'settings' } as const satisfies Record<string, MenuPage>
+const parents = {
+  notebook: 'history',
+  account: 'settings',
+  admin: 'settings',
+} as const satisfies Record<string, MenuPage>
 type InnerPage = keyof typeof parents
 export type GrownUpPage = MenuPage | InnerPage
 const readerPages = ['dive', 'read', 'new-book', 'workshop', 'station', 'logbook'] as const

@@ -59,6 +59,38 @@ impl ApiError {
         )
     }
 
+    pub fn wrong_code() -> Self {
+        Self::new(
+            StatusCode::FORBIDDEN,
+            "wrong_code",
+            "That code is not right, or it has been used.",
+        )
+    }
+
+    pub fn admin_only() -> Self {
+        Self::new(
+            StatusCode::FORBIDDEN,
+            "admin_only",
+            "Only the administrator can do that.",
+        )
+    }
+
+    pub fn admin_closed() -> Self {
+        Self::new(
+            StatusCode::FORBIDDEN,
+            "admin_closed",
+            "Open the admin area with your password and a code first.",
+        )
+    }
+
+    pub fn authenticator_exists() -> Self {
+        Self::new(
+            StatusCode::CONFLICT,
+            "authenticator_exists",
+            "There is an authenticator app already.",
+        )
+    }
+
     pub fn link_not_valid() -> Self {
         Self::new(
             StatusCode::GONE,
@@ -95,7 +127,7 @@ impl ApiError {
         Self::new(
             StatusCode::CONFLICT,
             "admin_stays",
-            "The administrator's account cannot be deleted or blocked.",
+            "The administrator's account cannot be changed like that.",
         )
     }
 

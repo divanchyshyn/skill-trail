@@ -21,6 +21,8 @@ interface SettingsPageProps {
   onWorkshop: () => void
   email: string | null
   onAccount: () => void
+  /** Only for the administrator. */
+  onAdmin?: () => void
 }
 
 export function SettingsPage({
@@ -37,6 +39,7 @@ export function SettingsPage({
   onWorkshop,
   email,
   onAccount,
+  onAdmin,
 }: SettingsPageProps) {
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState(false)
@@ -156,6 +159,16 @@ export function SettingsPage({
           </p>
         )}
       </section>
+
+      {onAdmin && (
+        <section className="settings-group" aria-labelledby="admin-title">
+          <h2 id="admin-title">{copy.admin.settingsTitle}</h2>
+          <p className="form-note">{copy.admin.settingsNote}</p>
+          <button className="button button-secondary" type="button" onClick={onAdmin}>
+            {copy.admin.open}
+          </button>
+        </section>
+      )}
     </div>
   )
 }

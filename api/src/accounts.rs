@@ -23,6 +23,7 @@ use crate::{
     db::create_account,
     domain::{Language, normalize_email, oslo_today},
     error::ApiError,
+    events::{self, Event},
     letters::Letter,
     limits::{Client, MOST_SESSIONS},
     links::{self, AskedBy, Purpose},
@@ -80,7 +81,7 @@ impl SessionResponse {
 }
 
 #[derive(FromRow)]
-struct LoginAccount {
+pub(crate) struct LoginAccount {
     id: i64,
     password_hash: Option<String>,
     is_admin: bool,
@@ -182,6 +183,7 @@ async fn start_session(
         .execute(&mut *transaction)
         .await?;
     links::forget_expired(&mut transaction, now).await?;
+    events::forget_old(&mut transaction, now).await?;
     sqlx::query(
         "DELETE FROM sessions
          WHERE token_hash IN (
@@ -275,7 +277,10 @@ async fn forgot_password(
     // What goes wrong is in the log.
     tokio::spawn(async move {
         if let Some(account) = account {
-            let _ = links::send_password_link(&state, account, AskedBy::Anybody).await;
+            let sent = links::send_password_link(&state, account, AskedBy::Anybody).await;
+            if sent.is_ok() {
+                events::note(&state, Event::PasswordLinkAsked, Some(account)).await;
+            }
         }
     });
     sleep(ANSWER_AFTER).await;
@@ -333,6 +338,8 @@ async fn join(
     )
     .await
     .map_err(address_error)?;
+    let now = state.clock.now();
+    events::record(&mut transaction, Event::Joined, Some(account_id), now).await?;
     transaction.commit().await?;
 
     let cookie = start_session(&state, account_id, Some(&password_hash)).await?;
@@ -385,6 +392,14 @@ async fn set_forgotten_password(
             .execute(&mut *transaction)
             .await?;
         links::forget_all(&mut transaction, account_id).await?;
+        let now = state.clock.now();
+        events::record(
+            &mut transaction,
+            Event::PasswordReset,
+            Some(account_id),
+            now,
+        )
+        .await?;
         transaction.commit().await?;
 
         let owner = Owner {
@@ -444,6 +459,14 @@ async fn confirm_email(
             .await
             .map_err(address_error)?;
         links::forget_all(&mut transaction, session.account_id).await?;
+        let now = state.clock.now();
+        events::record(
+            &mut transaction,
+            Event::AddressChanged,
+            Some(session.account_id),
+            now,
+        )
+        .await?;
         transaction.commit().await?;
 
         if let Ok(owner) = Owner::of(&session) {
@@ -504,6 +527,14 @@ async fn change_password(
             .execute(&mut *transaction)
             .await?;
         links::forget_all(&mut transaction, session.account_id).await?;
+        let now = state.clock.now();
+        events::record(
+            &mut transaction,
+            Event::PasswordChanged,
+            Some(session.account_id),
+            now,
+        )
+        .await?;
         transaction.commit().await?;
 
         owner.tell(&state, Letter::PasswordChanged).await;
@@ -558,6 +589,9 @@ async fn sign_out_others(
     .bind(state.clock.now())
     .execute(&state.pool)
     .await?;
+    if ended.rows_affected() > 0 {
+        events::note(&state, Event::OthersSignedOut, Some(session.account_id)).await;
+    }
     Ok(Json(json!({"signedOut": ended.rows_affected()})))
 }
 
@@ -580,16 +614,26 @@ async fn delete_account(
     let mut owner = Owner::of(&session)?;
     let account = confirm(&state, client, &owner, body.password).await?;
     to_the_end(async move {
+        let mut transaction = state.pool.begin().await?;
         let deleted = sqlx::query(
             "DELETE FROM accounts WHERE id = $1 AND password_hash = $2 AND NOT is_admin",
         )
         .bind(session.account_id)
         .bind(&account.password_hash)
-        .execute(&state.pool)
+        .execute(&mut *transaction)
         .await?;
         if deleted.rows_affected() == 0 {
             return Err(ApiError::unauthorized());
         }
+        let now = state.clock.now();
+        events::record(
+            &mut transaction,
+            Event::DeletedByOwner,
+            owner.account_id,
+            now,
+        )
+        .await?;
+        transaction.commit().await?;
         owner.account_id = None;
         owner.tell(&state, Letter::AccountDeleted).await;
         Ok(signed_out(&state))
@@ -599,7 +643,7 @@ async fn delete_account(
 
 /// Asks for the password again before something important. Somebody else may
 /// have picked up a device that is signed in.
-async fn confirm(
+pub(crate) async fn confirm(
     state: &AppState,
     client: Client,
     owner: &Owner,
@@ -613,7 +657,7 @@ async fn confirm(
 
 /// Goes on when whoever asked has left. Otherwise somebody could change an account
 /// and leave at the right moment, and the owner would never hear of it.
-async fn to_the_end<T: Send + 'static>(
+pub(crate) async fn to_the_end<T: Send + 'static>(
     work: impl Future<Output = Result<T, ApiError>> + Send + 'static,
 ) -> Result<T, ApiError> {
     tokio::spawn(work).await.unwrap_or_else(|error| {
@@ -623,15 +667,15 @@ async fn to_the_end<T: Send + 'static>(
 }
 
 /// Who gets a letter about an account.
-struct Owner {
+pub(crate) struct Owner {
     /// None when the account is gone.
-    account_id: Option<i64>,
-    email: String,
-    language: Language,
+    pub account_id: Option<i64>,
+    pub email: String,
+    pub language: Language,
 }
 
 impl Owner {
-    fn of(session: &CurrentSession) -> Result<Self, ApiError> {
+    pub fn of(session: &CurrentSession) -> Result<Self, ApiError> {
         Ok(Self {
             account_id: Some(session.account_id),
             email: session.email.clone().ok_or_else(ApiError::internal)?,
@@ -641,7 +685,7 @@ impl Owner {
 
     /// Waits until the letter is on its way, because the server may stand still
     /// after an answer.
-    async fn tell(&self, state: &AppState, letter: Letter<'_>) {
+    pub async fn tell(&self, state: &AppState, letter: Letter<'_>) {
         links::send_notice(state, self.account_id, &self.email, self.language, letter).await;
     }
 }

@@ -10,17 +10,8 @@ import type {
   Session,
   Submarine,
 } from '../types'
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  })
-}
-
-const done = () => new Response(null, { status: 204 })
-
-const failure = (status: number, code: string) => json({ error: { code, message: code } }, status)
+import { done, failure, json } from './answers'
+import { FakeAdmin } from './fakeAdmin'
 
 /** Days in a row with reading, ending today or yesterday. */
 function streak(dates: string[], today: string): number {
@@ -68,6 +59,8 @@ export class FakeServer {
   signedIn = true
   /** Who signs in here, and with which password. */
   account = { id: 1, email: 'reader@example.test', password: 'three blue whales', admin: false }
+  /** The accounts of others, for when this one is the administrator's. */
+  admin = new FakeAdmin()
   /** How many other devices are signed in. */
   otherDevices = 0
   /** The links from emails that are still good, by their secret. */
@@ -174,6 +167,10 @@ export class FakeServer {
     if (!this.signedIn) return failure(401, 'unauthorized')
     const aboutAccount = this.changeAccount(call, body)
     if (aboutAccount) return aboutAccount
+    if (/ \/api\/admin(\/|$)/.test(call)) {
+      if (!this.account.admin) return failure(403, 'admin_only')
+      return this.admin.answer(call, body, this.account)
+    }
     switch (call) {
       case 'GET /api/auth/session':
         return json(this.session())

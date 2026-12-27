@@ -15,6 +15,46 @@ export interface OpenedLink {
   language: Language
 }
 
+/** What the administrator needs to get into the admin area. */
+export interface AdminDoor {
+  hasAuthenticator: boolean
+  /** Null when it is closed. */
+  secondsLeft: number | null
+}
+
+export interface AdminAccount {
+  id: number
+  email: string | null
+  admin: boolean
+  joinedAt: string
+  lastSeenOn: string | null
+  blocked: boolean
+}
+
+export interface Invitation {
+  email: string
+  madeAt: string
+  expiresAt: string
+}
+
+export interface SecurityEvent {
+  id: number
+  happenedAt: string
+  kind: string
+  accountId: number | null
+  /** Null as well when the account is gone. */
+  email: string | null
+}
+
+export interface AdminOverview {
+  accounts: AdminAccount[]
+  invitations: Invitation[]
+  /** The newest first. */
+  events: SecurityEvent[]
+}
+
+export type AccountAction = 'block' | 'unblock' | 'sign-out' | 'password-link' | 'delete'
+
 export interface Book {
   id: number
   title: string

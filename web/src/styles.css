@@ -183,6 +183,8 @@ a {
   padding: 0.75rem 0.9rem;
   border-radius: 0.8rem;
   line-height: 1.4;
+  /* An email address can be in it. */
+  overflow-wrap: anywhere;
 }
 
 .form-error {
@@ -722,6 +724,70 @@ a {
 
 .account-form > :is(.form-note, .form-actions, .password-field) {
   margin-bottom: 0.6rem;
+}
+
+/* Accounts of others */
+
+.plain-list {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-section {
+  display: grid;
+  gap: 1.1rem;
+}
+
+.admin-section:empty {
+  display: none;
+}
+
+.admin-row {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.9rem 0;
+  border-top: 1px solid var(--edge);
+}
+
+.admin-row:first-child {
+  border-top: 0;
+}
+
+.admin-row > :is(strong, span, p) {
+  overflow-wrap: anywhere;
+}
+
+.admin-row > strong {
+  font-weight: 600;
+}
+
+.admin-mark {
+  display: inline-block;
+  margin-left: 0.6rem;
+  padding: 0.05rem 0.55rem;
+  border: 1px solid var(--edge);
+  border-radius: 1rem;
+  color: var(--light-soft);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.setup-key {
+  color: var(--light);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 1.15rem;
+  letter-spacing: 0.04em;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+a.button {
+  display: inline-grid;
+  place-items: center;
+  text-decoration: none;
 }
 
 .switch-row {

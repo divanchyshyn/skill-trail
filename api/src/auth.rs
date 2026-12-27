@@ -82,6 +82,7 @@ struct SessionRow {
     email: Option<String>,
     is_admin: bool,
     language: String,
+    admin_until: Option<DateTime<Utc>>,
     expires_at: DateTime<Utc>,
 }
 
@@ -93,6 +94,8 @@ pub struct CurrentSession {
     pub is_admin: bool,
     pub language: Language,
     pub token_hash: Vec<u8>,
+    /// When the admin area closes again, if it was opened in this session.
+    pub admin_until: Option<DateTime<Utc>>,
     expires_at: DateTime<Utc>,
 }
 
@@ -100,7 +103,8 @@ impl CurrentSession {
     pub async fn find(state: &AppState, token: &str) -> Result<Self, ApiError> {
         let token_hash = hash_token(token);
         let row = sqlx::query_as::<_, SessionRow>(
-            "SELECT a.id AS account_id, a.email, a.is_admin, a.language, s.expires_at
+            "SELECT a.id AS account_id, a.email, a.is_admin, a.language,
+                    s.admin_until, s.expires_at
              FROM sessions s
              JOIN accounts a ON a.id = s.account_id
              WHERE s.token_hash = $1 AND s.expires_at > $2 AND a.blocked_at IS NULL",
@@ -118,6 +122,7 @@ impl CurrentSession {
             is_admin: row.is_admin,
             language,
             token_hash,
+            admin_until: row.admin_until,
             expires_at: row.expires_at,
         })
     }

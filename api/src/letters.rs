@@ -4,12 +4,22 @@ use crate::{domain::Language, mail::Email};
 
 /// A letter with a link in it, or one that only tells what has happened.
 pub enum Letter<'a> {
-    Invitation { link: &'a str },
-    NewPassword { link: &'a str },
-    NewAddress { link: &'a str },
+    Invitation {
+        link: &'a str,
+    },
+    NewPassword {
+        link: &'a str,
+    },
+    NewAddress {
+        link: &'a str,
+    },
     PasswordChanged,
     AddressChanged,
     AccountDeleted,
+    /// Only the administrator has one.
+    AuthenticatorAdded,
+    /// To the admin area, after the right password.
+    WrongCodes,
 }
 
 struct Text {
@@ -26,7 +36,11 @@ impl Letter<'_> {
             Self::Invitation { link } | Self::NewPassword { link } | Self::NewAddress { link } => {
                 Some(*link)
             }
-            Self::PasswordChanged | Self::AddressChanged | Self::AccountDeleted => None,
+            Self::PasswordChanged
+            | Self::AddressChanged
+            | Self::AccountDeleted
+            | Self::AuthenticatorAdded
+            | Self::WrongCodes => None,
         };
         Email {
             to: email.to_owned(),
@@ -110,6 +124,30 @@ impl Letter<'_> {
                 button: "",
                 after: "Thank you for diving with us!",
             },
+            (Self::AuthenticatorAdded, Language::Nb) => Text {
+                subject: "En kodeapp er koblet til Skill Trail",
+                before: "En kodeapp er nettopp koblet til administrasjonen av Skill Trail. Den åpnes fra nå av med passordet ditt og en kode fra appen.",
+                button: "",
+                after: "Var det ikke du som gjorde det? Da kan noen passordet ditt. Kjør «skill-trail admin reset» med en gang.",
+            },
+            (Self::AuthenticatorAdded, Language::En) => Text {
+                subject: "An authenticator app was added to Skill Trail",
+                before: "An authenticator app has just been added to the admin area of Skill Trail. From now on it opens with your password and a code from the app.",
+                button: "",
+                after: "Was it not you? Then somebody knows your password. Run “skill-trail admin reset” right away.",
+            },
+            (Self::WrongCodes, Language::Nb) => Text {
+                subject: "Noen prøver seg fram med koder i Skill Trail",
+                before: "Noen har skrevet feil kode flere ganger for å åpne administrasjonen av Skill Trail. Passordet ditt var riktig hver gang.",
+                button: "",
+                after: "Var det ikke du? Da kan noen passordet ditt. Velg et nytt med en gang. Da blir alle andre enheter logget ut.",
+            },
+            (Self::WrongCodes, Language::En) => Text {
+                subject: "Somebody is trying codes in Skill Trail",
+                before: "Somebody has typed several wrong codes to open the admin area of Skill Trail. Your password was right each time.",
+                button: "",
+                after: "Was it not you? Then somebody knows your password. Choose a new one right away. That signs out every other device.",
+            },
         }
     }
 }
@@ -154,6 +192,7 @@ mod tests {
             Letter::PasswordChanged,
             Letter::AddressChanged,
             Letter::AccountDeleted,
+            Letter::AuthenticatorAdded,
         ];
         let mut subjects = std::collections::HashSet::new();
         for (number, letter) in letters.iter().enumerate() {

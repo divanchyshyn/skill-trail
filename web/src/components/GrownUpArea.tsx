@@ -2,6 +2,7 @@ import type { Copy } from '../i18n'
 import type { Book, Language, NewReading, Progress, Session } from '../types'
 import { menuLabel, menuPageOf, type AppPage, type GrownUpPage } from '../workspacePages'
 import { AccountPage } from './AccountPage'
+import { AdminPage } from './AdminPage'
 import { AppFrame } from './AppFrame'
 import { BooksPage } from './BooksPage'
 import { HistoryPage } from './HistoryPage'
@@ -67,11 +68,9 @@ export function GrownUpArea({
   const menuPage = menuPageOf(page)
   const isInner = page !== menuPage
   const title =
-    page === 'notebook'
-      ? copy.notebook.title
-      : page === 'account'
-        ? copy.account.title
-        : menuLabel(menuPage, copy)
+    page === 'notebook' || page === 'account' || page === 'admin'
+      ? copy[page].title
+      : menuLabel(menuPage, copy)
 
   return (
     <AppFrame
@@ -157,6 +156,7 @@ export function GrownUpArea({
           onWorkshop={() => onNavigate('workshop')}
           email={account.email}
           onAccount={() => onNavigate('account')}
+          onAdmin={account.admin ? () => onNavigate('admin') : undefined}
         />
       )}
 
@@ -167,6 +167,10 @@ export function GrownUpArea({
           onSession={onSession}
           onDeleted={onAccountDeleted}
         />
+      )}
+
+      {page === 'admin' && account.admin && (
+        <AdminPage copy={copy} language={language} email={account.email ?? ''} />
       )}
     </AppFrame>
   )
