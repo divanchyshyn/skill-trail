@@ -32,6 +32,8 @@ pub enum Event {
     AuthenticatorAdded,
     AdminOpened,
     WrongCode,
+    /// So many that there are none left for now.
+    CodesUsedUp,
     /// `skill-trail admin reset`
     AdminReset,
 }
@@ -56,6 +58,7 @@ impl Event {
             Self::AuthenticatorAdded => "authenticator_added",
             Self::AdminOpened => "admin_opened",
             Self::WrongCode => "wrong_code",
+            Self::CodesUsedUp => "codes_used_up",
             Self::AdminReset => "admin_reset",
         }
     }
@@ -75,6 +78,30 @@ pub async fn record(
         .execute(connection)
         .await?;
     Ok(())
+}
+
+/// Says whether it was the first time in a day.
+pub async fn record_once_a_day(
+    connection: &mut PgConnection,
+    event: Event,
+    account_id: i64,
+    now: DateTime<Utc>,
+) -> sqlx::Result<bool> {
+    let is_first: bool = sqlx::query_scalar(
+        "SELECT NOT EXISTS (
+             SELECT 1 FROM security_events
+             WHERE kind = $1 AND account_id = $2 AND happened_at > $3
+         )",
+    )
+    .bind(event.as_str())
+    .bind(account_id)
+    .bind(now - Duration::days(1))
+    .fetch_one(&mut *connection)
+    .await?;
+    if is_first {
+        record(connection, event, Some(account_id), now).await?;
+    }
+    Ok(is_first)
 }
 
 /// For what has happened outside a transaction, such as an email that was sent.

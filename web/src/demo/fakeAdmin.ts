@@ -79,7 +79,7 @@ export class FakeAdmin {
     if (this.others.some((other) => other.email === to)) return failure(409, 'account_exists')
     this.letters.push({ to, language: language as Language })
     this.invitations = [
-      { email: to, sentAt: this.now, expiresAt: '2026-12-28T12:00:00Z' },
+      { email: to, madeAt: this.now, expiresAt: '2026-12-28T12:00:00Z' },
       ...this.invitations.filter((other) => other.email !== to),
     ]
     this.record('invited')

@@ -201,7 +201,7 @@ Only when the user asks, and only into an empty database. **Nobody opens the sit
    ```
 
    The log must say `Restored. Accounts: …, books: …, covers: …, readings: …, parts: …`. If it refuses because the database is not empty, create another empty one and start again at step 1.
-4. Wait 20 minutes without opening the site, so that its old instance stops. The next visit starts one with the new address. Check the books and the newest readings.
+4. Wait 20 minutes without opening the site, so that its old instance stops. The next visit starts one with the new address. Check the books and the newest readings, and [add the authenticator app](#set-up-or-reset-the-administrators-account) again.
 
 A backup has no passwords, so after this only the administrator can sign in. An account that was deleted after the backup was made is back; delete it again.
 

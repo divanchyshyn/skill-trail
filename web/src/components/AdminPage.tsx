@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { api } from '../api'
 import type { Copy } from '../i18n'
@@ -17,27 +17,35 @@ interface AdminPageProps {
 export function AdminPage({ copy, language, email }: AdminPageProps) {
   const [door, setDoor] = useState<AdminDoor | null>(null)
   const [failed, setFailed] = useState(false)
+  /** By the clock of this device. */
+  const closesAt = useRef(0)
 
+  const arrive = useCallback((next: AdminDoor) => {
+    closesAt.current = Date.now() + (next.secondsLeft ?? 0) * 1000
+    setDoor(next)
+  }, [])
   const look = useCallback(() => {
     api.adminDoor().then(
       (next) => {
-        setDoor(next)
+        arrive(next)
         setFailed(false)
       },
       () => setFailed(true),
     )
-  }, [])
-  const shut = useCallback(() => setDoor({ hasAuthenticator: true, secondsLeft: null }), [])
+  }, [arrive])
+  const shut = useCallback(() => setDoor((now) => now && { ...now, secondsLeft: null }), [])
 
-  // A phone stops its clocks while the screen is dark, so ask again after that.
+  // A phone stops its timers while the screen is dark, and may wake up without a connection.
   useEffect(() => {
     look()
     const wake = () => {
-      if (document.visibilityState === 'visible') look()
+      if (document.visibilityState !== 'visible') return
+      if (Date.now() >= closesAt.current) shut()
+      look()
     }
     document.addEventListener('visibilitychange', wake)
     return () => document.removeEventListener('visibilitychange', wake)
-  }, [look])
+  }, [look, shut])
 
   // The server lets nobody in after that time. This takes away what is still on the screen.
   useEffect(() => {
@@ -65,8 +73,8 @@ export function AdminPage({ copy, language, email }: AdminPageProps) {
     )
   }
   if (!door.hasAuthenticator) {
-    return <AuthenticatorSetup copy={copy} email={email} onOpen={setDoor} />
+    return <AuthenticatorSetup copy={copy} email={email} onOpen={arrive} />
   }
-  if (door.secondsLeft === null) return <AdminLock copy={copy} email={email} onOpen={setDoor} />
+  if (door.secondsLeft === null) return <AdminLock copy={copy} email={email} onOpen={arrive} />
   return <AdminOverviewPage copy={copy} language={language} onShut={shut} />
 }

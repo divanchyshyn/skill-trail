@@ -10,7 +10,7 @@ use chrono::{TimeDelta, TimeZone, Utc};
 use common::{
     ADMIN_EMAIL, ADMIN_PASSWORD, OTHER_EMAIL, OTHER_PASSWORD, Setup, admin_cookie, api,
     create_book, create_reading, expect_error, is_signed_in, json_body, login, other_cookie, setup,
-    try_login,
+    state_with_mail, try_login,
 };
 use serde_json::{Value, json};
 use skill_trail::{db, state::Clock, totp};
@@ -241,14 +241,64 @@ async fn a_code_opens_one_door_and_guessing_soon_takes_too_long(pool: PgPool) {
 
     // One wrong code was counted already.
     let wrong = wrong_code(&setup).await;
+    setup.postbox.empty();
     for _ in 0..4 {
+        assert!(setup.postbox.empty().is_empty());
         let guess = open(&setup, &one, &wrong).await;
         expect_error(guess, StatusCode::FORBIDDEN, "wrong_code").await;
     }
+    let told = setup.postbox.empty();
+    assert_eq!(told.len(), 1, "somebody has the password");
+    assert_eq!(told[0].to(), ADMIN_EMAIL);
+    assert!(told[0].subject().contains("trying codes"));
     setup.later(TimeDelta::minutes(1));
     let right = open(&setup, &one, &code(&setup).await).await;
     assert!(right.headers().contains_key("retry-after"));
     expect_error(right, StatusCode::TOO_MANY_REQUESTS, "too_many_attempts").await;
+}
+
+#[sqlx::test]
+async fn a_code_from_before_the_last_one_is_used_up_too(pool: PgPool) {
+    let setup = setup(pool).await;
+    let cookie = admin_cookie(&setup.app).await;
+    set_up(&setup, &cookie).await;
+    let now = code(&setup).await;
+    setup.later(TimeDelta::seconds(30));
+    let next = code(&setup).await;
+    setup.later(TimeDelta::seconds(-30));
+    assert_eq!(
+        open(&setup, &cookie, &next).await.status(),
+        StatusCode::OK,
+        "the clock of a phone can be fast"
+    );
+    let older = open(&setup, &cookie, &now).await;
+    expect_error(older, StatusCode::FORBIDDEN, "wrong_code").await;
+}
+
+#[sqlx::test]
+async fn somebody_who_tries_codes_all_day_is_reported_once(pool: PgPool) {
+    let first = setup(pool.clone()).await;
+    let cookie = inside(&first).await;
+    let wrong = wrong_code(&first).await;
+    // A server that starts again allows five more.
+    for (hours, letters) in [(0, 1), (23, 0), (1, 1)] {
+        first.later(TimeDelta::hours(hours));
+        let mailer = first.postbox.open().await;
+        let state = state_with_mail(pool.clone(), first.clock.clone(), mailer);
+        let app = skill_trail::api::app(state, None);
+        for _ in 0..5 {
+            let body = json!({"password": ADMIN_PASSWORD, "code": wrong});
+            let guess = api(
+                &app,
+                Method::POST,
+                "/api/admin/open",
+                Some(body),
+                Some(&cookie),
+            );
+            expect_error(guess.await, StatusCode::FORBIDDEN, "wrong_code").await;
+        }
+        assert_eq!(first.postbox.empty().len(), letters, "after {hours} hours");
+    }
 }
 
 #[sqlx::test]
@@ -312,7 +362,7 @@ async fn the_overview_has_the_accounts_but_nothing_they_have_read(pool: PgPool) 
                 },
             ],
             "invitations": [
-                {"email": GUEST, "sentAt": now, "expiresAt": now + TimeDelta::days(7)},
+                {"email": GUEST, "madeAt": now, "expiresAt": now + TimeDelta::days(7)},
             ],
             "events": null,
         })
