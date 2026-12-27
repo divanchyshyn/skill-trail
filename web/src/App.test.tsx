@@ -22,7 +22,9 @@ describe('Skill Trail application', () => {
     expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
       'Norsk',
       'English',
+      'Vis',
       'Logg inn',
+      'Glemt passordet?',
     ])
 
     fireEvent.click(screen.getByRole('button', { name: 'English' }))

@@ -51,7 +51,7 @@ Rust runs in containers, never with Cargo on Windows. The tests use their own da
 
 ### Browser tests
 
-They run against a separate stack on other ports, with made-up data, a throwaway account and a stand-in for the National Library. You need Node 24 and pnpm 11.28.5.
+They run against a separate stack on other ports, with made-up data, a throwaway account, and stand-ins for the National Library and the email service. You need Node 24 and pnpm 11.28.5.
 
 ```powershell
 $env:API_PORT = '18080'
@@ -60,6 +60,7 @@ $env:PUBLIC_ORIGIN = 'http://127.0.0.1:15173'
 $env:COOKIE_SECURE = 'false'
 $env:COMPOSE_PROFILES = 'e2e'
 $env:LIBRARY_ORIGIN = 'http://library:8090'
+$env:MAIL_ORIGIN = 'http://mail:8091'
 $env:E2E_BASE_URL = 'http://127.0.0.1:15173'
 $env:E2E_ADMIN_EMAIL = 'admin@example.test'
 $env:E2E_ADMIN_PASSWORD = 'three blue whales'

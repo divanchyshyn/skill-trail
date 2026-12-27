@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import { ApiError, api, onSessionEnded } from './api'
-import { Gate } from './components/Gate'
 import { PICTURE_KEY, SEEN_DEPTH_KEY } from './components/DiveScene'
+import { Gate, type GateNotice } from './components/Gate'
+import { LinkPage } from './components/LinkPage'
 import { Workspace } from './components/Workspace'
 import { BOOK_CHOICE_KEY } from './currentBook'
 import { forgetStored, onStoredChange, readStored, writeStored } from './device'
 import { SHOWN_FINDS_KEY } from './discoveries/logic'
+import { emailLinkFrom, leaveLinkAddress } from './emailLink'
 import { copyFor, type Copy } from './i18n'
 import { NOTEBOOK_KEY } from './notebook'
-import { SESSION_KEY } from './readingSession'
+import { SESSION_KEY, loadSession, unsaved } from './readingSession'
 import type { Language, Session } from './types'
 import { useOsloDate } from './useOsloDate'
 import { useRecords } from './useRecords'
@@ -37,6 +39,19 @@ function rememberAccount(accountId: number) {
   writeStored(ACCOUNT_KEY, accountId)
 }
 
+/** Asks before the pages of another reader, which the server does not have yet, are lost. */
+function mayTakeOver(accountId: number | null, copy: Copy): boolean {
+  const owner = readStored(ACCOUNT_KEY) ?? FIRST_ACCOUNT
+  const isAnother = owner !== NOBODY && owner !== accountId
+  if (!isAnother || unsaved(loadSession()).length === 0) return true
+  return window.confirm(copy.gate.othersPages)
+}
+
+function forgetReader() {
+  READER_KEYS.forEach(forgetStored)
+  writeStored(ACCOUNT_KEY, NOBODY)
+}
+
 function StartScreen({ copy, onRetry }: { copy: Copy; onRetry?: () => void }) {
   return (
     <div className="start-screen">
@@ -58,7 +73,7 @@ interface SignedInProps {
   session: Session
   onSession: (session: Session) => void
   onExpired: () => void
-  onSignedOut: () => void
+  onSignedOut: (notice: GateNotice | null) => void
 }
 
 function SignedIn({ session, onSession, onExpired, onSignedOut }: SignedInProps) {
@@ -91,9 +106,13 @@ function SignedIn({ session, onSession, onExpired, onSignedOut }: SignedInProps)
       setLogoutError(true)
       return
     }
-    READER_KEYS.forEach(forgetStored)
-    writeStored(ACCOUNT_KEY, NOBODY)
-    onSignedOut()
+    forgetReader()
+    onSignedOut(null)
+  }
+
+  function accountDeleted() {
+    forgetReader()
+    onSignedOut('accountDeleted')
   }
 
   const { progress, books } = records
@@ -113,6 +132,9 @@ function SignedIn({ session, onSession, onExpired, onSignedOut }: SignedInProps)
       onLanguageChange={(language) => void changeLanguage(language)}
       onSignOut={signOut}
       logoutError={logoutError}
+      account={session}
+      onSession={onSession}
+      onAccountDeleted={accountDeleted}
     />
   )
 }
@@ -123,19 +145,23 @@ export default function App() {
   const [bootAttempt, setBootAttempt] = useState(0)
   const [session, setSession] = useState<Session | null>(null)
   const [gateLanguage, setGateLanguage] = useState<Language>('nb')
-  const [sessionExpired, setSessionExpired] = useState(false)
+  const [notice, setNotice] = useState<GateNotice | null>(null)
+  const [link, setLink] = useState(() => emailLinkFrom(window.location.hash))
 
   const language = session?.language ?? gateLanguage
+  // A new address is confirmed by the one whose account it is for.
+  const signInFirst = !session && link?.page === 'new-email'
+  const linkIsOpen = link !== null && !signInFirst
 
   useEffect(() => {
-    document.documentElement.lang = language
-  }, [language])
+    document.documentElement.lang = linkIsOpen ? gateLanguage : language
+  }, [linkIsOpen, gateLanguage, language])
 
   const enter = useCallback((next: Session) => {
     rememberAccount(next.accountId)
     setSession(next)
     setGateLanguage(next.language)
-    setSessionExpired(false)
+    setNotice(null)
   }, [])
 
   useEffect(() => {
@@ -174,10 +200,31 @@ export default function App() {
     })
   }, [accountId, startOver])
 
+  // A link can also be opened where the app is open already.
+  useEffect(() => {
+    const follow = () => setLink(emailLinkFrom(window.location.hash))
+    window.addEventListener('hashchange', follow)
+    window.addEventListener('popstate', follow)
+    return () => {
+      window.removeEventListener('hashchange', follow)
+      window.removeEventListener('popstate', follow)
+    }
+  }, [])
+
+  function closeLink() {
+    leaveLinkAddress()
+    setLink(null)
+  }
+
   const expire = useCallback(() => {
     setSession(null)
-    setSessionExpired(true)
+    setNotice('sessionExpired')
   }, [])
+
+  async function signIn(next: Session) {
+    if (mayTakeOver(next.accountId, copyFor(gateLanguage))) enter(next)
+    else await api.logout()
+  }
 
   if (checking) return <StartScreen copy={copyFor(language)} />
 
@@ -185,13 +232,35 @@ export default function App() {
     return <StartScreen copy={copyFor(language)} onRetry={startOver} />
   }
 
+  if (link && !signInFirst) {
+    return (
+      <LinkPage
+        key={link.token}
+        link={link}
+        session={session}
+        language={gateLanguage}
+        onLanguageChange={setGateLanguage}
+        mayJoin={() => mayTakeOver(null, copyFor(gateLanguage))}
+        onSession={enter}
+        onExpired={expire}
+        onPasswordSaved={() => {
+          closeLink()
+          // That signed this device out too, if it was signed in.
+          startOver()
+          setNotice('passwordSaved')
+        }}
+        onClose={closeLink}
+      />
+    )
+  }
+
   if (!session) {
     return (
       <Gate
         language={gateLanguage}
         onLanguageChange={setGateLanguage}
-        onAuthenticated={enter}
-        sessionExpired={sessionExpired}
+        onAuthenticated={signIn}
+        notice={signInFirst ? 'signInToConfirm' : notice}
       />
     )
   }
@@ -201,7 +270,10 @@ export default function App() {
       session={session}
       onSession={enter}
       onExpired={expire}
-      onSignedOut={() => setSession(null)}
+      onSignedOut={(why) => {
+        setSession(null)
+        setNotice(why)
+      }}
     />
   )
 }

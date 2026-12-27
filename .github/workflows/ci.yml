@@ -161,9 +161,10 @@ jobs:
       WEB_PORT: "15173"
       PUBLIC_ORIGIN: http://127.0.0.1:15173
       COOKIE_SECURE: "false"
-      # The tests ask a stand-in with made-up books, never the real library.
+      # The tests ask stand-ins, never the real library or email service.
       COMPOSE_PROFILES: e2e
       LIBRARY_ORIGIN: http://library:8090
+      MAIL_ORIGIN: http://mail:8091
       E2E_BASE_URL: http://127.0.0.1:15173
       E2E_ADMIN_EMAIL: admin@example.test
       E2E_ADMIN_PASSWORD: three blue whales

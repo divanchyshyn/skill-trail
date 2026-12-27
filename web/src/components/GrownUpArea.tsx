@@ -1,6 +1,7 @@
 import type { Copy } from '../i18n'
-import type { Book, Language, NewReading, Progress } from '../types'
-import { menuLabel, type AppPage, type GrownUpPage } from '../workspacePages'
+import type { Book, Language, NewReading, Progress, Session } from '../types'
+import { menuLabel, menuPageOf, type AppPage, type GrownUpPage } from '../workspacePages'
+import { AccountPage } from './AccountPage'
 import { AppFrame } from './AppFrame'
 import { BooksPage } from './BooksPage'
 import { HistoryPage } from './HistoryPage'
@@ -32,6 +33,9 @@ interface GrownUpAreaProps {
   signingOut: boolean
   logoutError: boolean
   onSignOut: () => void
+  account: Session
+  onSession: (session: Session) => void
+  onAccountDeleted: () => void
 }
 
 /** History, books, numbers and settings. Behind a small button to keep the reader's view calm. */
@@ -56,16 +60,26 @@ export function GrownUpArea({
   signingOut,
   logoutError,
   onSignOut,
+  account,
+  onSession,
+  onAccountDeleted,
 }: GrownUpAreaProps) {
-  const inNotebook = page === 'notebook'
+  const menuPage = menuPageOf(page)
+  const isInner = page !== menuPage
+  const title =
+    page === 'notebook'
+      ? copy.notebook.title
+      : page === 'account'
+        ? copy.account.title
+        : menuLabel(menuPage, copy)
 
   return (
     <AppFrame
       copy={copy}
-      title={inNotebook ? copy.notebook.title : menuLabel(page, copy)}
+      title={title}
       titleId={`workspace-${page}-title`}
-      backLabel={inNotebook ? menuLabel('history', copy) : copy.dive.backToDive}
-      onBack={() => onNavigate(inNotebook ? 'history' : 'dive')}
+      backLabel={isInner ? menuLabel(menuPage, copy) : copy.dive.backToDive}
+      onBack={() => onNavigate(isInner ? menuPage : 'dive')}
       action={
         page === 'history' && (
           <button type="button" className="bar-button" onClick={() => onNavigate('notebook')}>
@@ -106,7 +120,7 @@ export function GrownUpArea({
         />
       )}
 
-      {inNotebook && (
+      {page === 'notebook' && (
         <NotebookPage
           copy={copy}
           books={books}
@@ -141,6 +155,17 @@ export function GrownUpArea({
           logoutError={logoutError}
           onSignOut={onSignOut}
           onWorkshop={() => onNavigate('workshop')}
+          email={account.email}
+          onAccount={() => onNavigate('account')}
+        />
+      )}
+
+      {page === 'account' && (
+        <AccountPage
+          copy={copy}
+          account={account}
+          onSession={onSession}
+          onDeleted={onAccountDeleted}
         />
       )}
     </AppFrame>

@@ -19,6 +19,8 @@ interface SettingsPageProps {
   logoutError: boolean
   onSignOut: () => void
   onWorkshop: () => void
+  email: string | null
+  onAccount: () => void
 }
 
 export function SettingsPage({
@@ -33,6 +35,8 @@ export function SettingsPage({
   logoutError,
   onSignOut,
   onWorkshop,
+  email,
+  onAccount,
 }: SettingsPageProps) {
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState(false)
@@ -130,21 +134,28 @@ export function SettingsPage({
         )}
       </section>
 
-      <div className="settings-group">
-        <button
-          className="button button-secondary"
-          type="button"
-          onClick={onSignOut}
-          disabled={signingOut}
-        >
-          {signingOut ? copy.common.loading : copy.common.signOut}
-        </button>
+      <section className="settings-group" aria-labelledby="account-title">
+        <h2 id="account-title">{copy.account.settingsTitle}</h2>
+        <p className="account-address">{email}</p>
+        <div className="form-actions">
+          <button className="button button-secondary" type="button" onClick={onAccount}>
+            {copy.account.open}
+          </button>
+          <button
+            className="button button-secondary"
+            type="button"
+            onClick={onSignOut}
+            disabled={signingOut}
+          >
+            {signingOut ? copy.common.loading : copy.common.signOut}
+          </button>
+        </div>
         {logoutError && (
           <p className="form-error" role="alert">
             {copy.common.logoutFailed}
           </p>
         )}
-      </div>
+      </section>
     </div>
   )
 }

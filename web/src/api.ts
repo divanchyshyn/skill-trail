@@ -3,6 +3,7 @@ import type {
   Edition,
   Language,
   NewReading,
+  OpenedLink,
   Progress,
   Reading,
   Session,
@@ -73,6 +74,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (await response.json()) as T
 }
 
+const post = <T>(path: string, body?: unknown) =>
+  request<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
+
 export const api = {
   session: () => request<Session>('/api/auth/session'),
   login: (email: string, password: string) =>
@@ -81,6 +85,23 @@ export const api = {
       body: JSON.stringify({ email, password }),
     }),
   logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
+  forgotPassword: (email: string) => post<void>('/api/auth/forgot-password', { email }),
+  /** Shows what a link is for, and does not use it up. */
+  openLink: (token: string) => post<OpenedLink>('/api/links/open', { token }),
+  join: (token: string, password: string, language: Language) =>
+    post<Session>('/api/links/join', { token, password, language }),
+  setForgottenPassword: (token: string, password: string) =>
+    post<void>('/api/links/password', { token, password }),
+  confirmEmail: (token: string) => post<Session>('/api/links/email', { token }),
+  changePassword: (password: string, newPassword: string) =>
+    request<void>('/api/account/password', {
+      method: 'PUT',
+      body: JSON.stringify({ password, newPassword }),
+    }),
+  askForNewEmail: (email: string, password: string) =>
+    post<void>('/api/account/email', { email, password }),
+  signOutOthers: () => post<{ signedOut: number }>('/api/account/sign-out-others'),
+  deleteAccount: (password: string) => post<void>('/api/account/delete', { password }),
   setLanguage: (language: Language) =>
     request<Session>('/api/settings/language', {
       method: 'PATCH',
