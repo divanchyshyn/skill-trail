@@ -23,7 +23,7 @@ use sqlx::{PgPool, postgres::PgPoolOptions};
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
-const USAGE: &str = "skill-trail [serve | migrate | migrate-status | admin init [--stdin] | admin take-over [--stdin] | admin reset [--stdin] | backup <folder> | restore <file>]";
+const USAGE: &str = "skill-trail [serve | migrate | migrate-status | admin init [--stdin] | admin reset [--stdin] | backup <folder> | restore <file>]";
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -59,8 +59,6 @@ async fn main() -> anyhow::Result<()> {
         }
         ["admin", "init"] => admin_init(false).await,
         ["admin", "init", "--stdin"] => admin_init(true).await,
-        ["admin", "take-over"] => admin_take_over(false).await,
-        ["admin", "take-over", "--stdin"] => admin_take_over(true).await,
         ["admin", "reset"] => admin_reset(false).await,
         ["admin", "reset", "--stdin"] => admin_reset(true).await,
         ["backup", folder] => {
@@ -133,14 +131,6 @@ async fn admin_init(from_stdin: bool) -> anyhow::Result<()> {
     let (email, password) = new_credentials(from_stdin)?;
     db::admin_init(&pool, &email, &password).await?;
     println!("Created the administrator's account.");
-    Ok(())
-}
-
-async fn admin_take_over(from_stdin: bool) -> anyhow::Result<()> {
-    let pool = connect_database().await?;
-    let (email, password) = new_credentials(from_stdin)?;
-    db::admin_take_over(&pool, &email, &password).await?;
-    println!("The records that were here now belong to the administrator's account.");
     Ok(())
 }
 

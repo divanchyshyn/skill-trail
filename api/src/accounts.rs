@@ -58,7 +58,7 @@ pub fn routes() -> Router<AppState> {
 struct SessionResponse {
     account_id: i64,
     /// `null` only for the records from before there were accounts, until they get an owner.
-    email: Option<String>,
+    email: String,
     admin: bool,
     language: Language,
 }
@@ -112,7 +112,7 @@ async fn login(
     let cookie = start_session(&state, account.id, account.password_hash.as_deref()).await?;
     Ok(SessionResponse {
         account_id: account.id,
-        email: Some(email),
+        email,
         admin: account.is_admin,
         language: Language::from_db(&account.language).ok_or_else(ApiError::internal)?,
     }
@@ -345,7 +345,7 @@ async fn join(
     let cookie = start_session(&state, account_id, Some(&password_hash)).await?;
     Ok(SessionResponse {
         account_id,
-        email: Some(link.email),
+        email: link.email,
         admin: false,
         language: body.language,
     }
@@ -469,11 +469,10 @@ async fn confirm_email(
         .await?;
         transaction.commit().await?;
 
-        if let Ok(owner) = Owner::of(&session) {
-            owner.tell(&state, Letter::AddressChanged).await;
-        }
+        let owner = Owner::of(&session);
+        owner.tell(&state, Letter::AddressChanged).await;
         Ok(Json(SessionResponse {
-            email: Some(link.email),
+            email: link.email,
             ..session.into()
         }))
     })
@@ -502,7 +501,7 @@ async fn change_password(
     client: Client,
     ApiJson(body): ApiJson<ChangePasswordRequest>,
 ) -> Result<StatusCode, ApiError> {
-    let owner = Owner::of(&session)?;
+    let owner = Owner::of(&session);
     let account = confirm(&state, client, &owner, body.password).await?;
     passwords::validate(&body.new_password, &owner.email)?;
     let password_hash = state.passwords.hash(body.new_password).await?;
@@ -560,7 +559,7 @@ async fn ask_for_new_email(
     client: Client,
     ApiJson(body): ApiJson<NewEmailRequest>,
 ) -> Result<StatusCode, ApiError> {
-    let owner = Owner::of(&session)?;
+    let owner = Owner::of(&session);
     let email = normalize_email(&body.email).map_err(ApiError::validation)?;
     if email == owner.email {
         return Err(ApiError::validation("That is your address already."));
@@ -611,7 +610,7 @@ async fn delete_account(
     if session.is_admin {
         return Err(ApiError::admin_stays());
     }
-    let mut owner = Owner::of(&session)?;
+    let mut owner = Owner::of(&session);
     let account = confirm(&state, client, &owner, body.password).await?;
     to_the_end(async move {
         let deleted = sqlx::query(
@@ -666,12 +665,12 @@ pub(crate) struct Owner {
 }
 
 impl Owner {
-    pub fn of(session: &CurrentSession) -> Result<Self, ApiError> {
-        Ok(Self {
+    pub fn of(session: &CurrentSession) -> Self {
+        Self {
             account_id: Some(session.account_id),
-            email: session.email.clone().ok_or_else(ApiError::internal)?,
+            email: session.email.clone(),
             language: session.language,
-        })
+        }
     }
 
     /// Waits until the letter is on its way, because the server may stand still

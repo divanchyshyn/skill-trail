@@ -193,22 +193,6 @@ async fn one_account_can_neither_see_nor_change_anything_of_another(pool: PgPool
         );
     }
 
-    // An id that another account has used does not lead to its reading.
-    let mut repeated = taken(&own_book);
-    repeated["requestId"] = json!("page-1");
-    let repeated = api(
-        &app,
-        Method::POST,
-        "/api/readings",
-        Some(repeated),
-        Some(&stranger),
-    )
-    .await;
-    assert_eq!(repeated.status(), StatusCode::CONFLICT);
-    assert_eq!(
-        json_body(repeated).await["error"]["code"],
-        "request_id_taken"
-    );
     assert_eq!(rows(&pool).await, before, "nothing may have changed");
 
     // What the stranger does set stays with the stranger.

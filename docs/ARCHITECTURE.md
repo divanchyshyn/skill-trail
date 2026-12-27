@@ -26,15 +26,12 @@ How the current code works. [PRODUCT.md](PRODUCT.md) says what is still planned.
 | `sent_emails` | When an email was sent, of which kind and for which account, for a month. Never to which address |
 | `admin_authenticator` | The secret that the administrator's authenticator app shares with the server, when a code from it was first used, and the last half minute whose code was used |
 | `security_events` | What has happened to accounts: when, what and to which account, by number. No email addresses |
-| `app_access` | The shared password from before there were accounts. Only versions from that time read it; a later migration removes it |
 
 The database repeats the important rules: valid language, non-empty titles, positive pages and seconds, a book of the same account, and a short name for the submarine. Deleting an account's row removes everything that belongs to it.
 
-For now `account_id` is 1 when a statement does not name it, because the version from before accounts has to work with this database. New code always names it.
-
 ## Login and security
 
-- Every reader has an account with an email address, a password and their own records. One account is the administrator's. `skill-trail admin init` makes it in an empty database and `skill-trail admin reset` gives it a new address and password. `skill-trail admin take-over` makes the records from before there were accounts the administrator's. None of these can be done over HTTP.
+- Every reader has an account with an email address, a password and their own records. One account is the administrator's. `skill-trail admin init` makes it in an empty database and `skill-trail admin reset` gives it a new address and password. Neither can be done over HTTP.
 - Every query about records is limited to the account of the session, `CurrentSession` in `api/src/auth.rs`. The number of somebody else's book or reading gives the same 404 as one that does not exist. `api/tests/accounts.rs` tries every route with another account's numbers and without a session; add new routes there.
 - A blocked account cannot sign in, and its sessions stop working at once.
 - A password has 15 to 256 characters, with no rules about which, but well-known ones, and those with the address in them, are refused. At most two are checked at the same time, because each check needs 19 MB of memory (`api/src/passwords.rs`).
@@ -134,7 +131,7 @@ JSON fields are camelCase and dates are `YYYY-MM-DD`. Everything needs a session
 
 A client that may have to send a reading again puts the same `requestId` on every attempt. The first one stores it (201); later ones return the stored reading (200), so a page is never stored twice. The answer shows the reading as it is now, also when it was corrected or deleted in the meantime; a repeat changes nothing. Different data needs a new id. The id is a technical key: it is not in any response or in the export.
 
-Errors look like `{error: {code, message}}`: 401 not signed in, 403 wrong origin, a blocked account, a wrong password or code from somebody who is signed in, or the admin area when it is closed or for others, 404 not found, 409 duplicate title, a part that is not offered, a `requestId` or an address that is taken, or no room for more, 410 a link that is used or too old, 422 invalid input, 429 too many requests, login attempts or emails, 502 the library or the email service did not answer, 503 no more files today.
+Errors look like `{error: {code, message}}`: 401 not signed in, 403 wrong origin, a blocked account, a wrong password or code from somebody who is signed in, or the admin area when it is closed or for others, 404 not found, 409 duplicate title, a part that is not offered, an address that is taken, or no room for more, 410 a link that is used or too old, 422 invalid input, 429 too many requests, login attempts or emails, 502 the library or the email service did not answer, 503 no more files today.
 
 ## Calculations
 

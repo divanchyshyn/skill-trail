@@ -196,13 +196,12 @@ async fn a_backup_brings_back_every_account(pool: PgPool) {
 #[sqlx::test]
 async fn the_administrator_can_come_back_with_another_address(pool: PgPool) {
     let _ = fill(&pool).await;
-    // As the backups are until `admin init` has run after the first release with accounts.
     sqlx::query("DELETE FROM accounts WHERE id = 2")
         .execute(&pool)
         .await
         .unwrap();
-    // Being blocked must not follow into the new database either.
-    sqlx::query("UPDATE accounts SET email = NULL, is_admin = FALSE, blocked_at = now()")
+    // Being blocked must not follow into the new database.
+    sqlx::query("UPDATE accounts SET blocked_at = now()")
         .execute(&pool)
         .await
         .unwrap();

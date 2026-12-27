@@ -34,10 +34,10 @@ export function AccountPage({ copy, account, onSession, onDeleted }: AccountPage
     <div className="area-page">
       <SettingsGroup title={copy.account.emailTitle}>
         <p className="account-address">{account.email}</p>
-        <NewEmail copy={copy} email={account.email ?? ''} />
+        <NewEmail copy={copy} email={account.email} />
       </SettingsGroup>
       <SettingsGroup title={copy.gate.password}>
-        <NewPassword copy={copy} email={account.email ?? ''} />
+        <NewPassword copy={copy} email={account.email} />
       </SettingsGroup>
       <SettingsGroup title={copy.account.devicesTitle}>
         <OtherDevices copy={copy} />
@@ -46,7 +46,7 @@ export function AccountPage({ copy, account, onSession, onDeleted }: AccountPage
         {account.admin ? (
           <p className="form-note">{copy.account.adminStays}</p>
         ) : (
-          <DeleteAccount copy={copy} email={account.email ?? ''} onDeleted={onDeleted} />
+          <DeleteAccount copy={copy} email={account.email} onDeleted={onDeleted} />
         )}
       </SettingsGroup>
       <PrivacyLink copy={copy} />

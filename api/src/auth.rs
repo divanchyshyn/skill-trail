@@ -79,7 +79,7 @@ pub fn clear_session_cookies(headers: &mut HeaderMap, secure: bool) {
 #[derive(sqlx::FromRow)]
 struct SessionRow {
     account_id: i64,
-    email: Option<String>,
+    email: String,
     is_admin: bool,
     language: String,
     admin_until: Option<DateTime<Utc>>,
@@ -90,7 +90,7 @@ struct SessionRow {
 #[derive(Clone)]
 pub struct CurrentSession {
     pub account_id: i64,
-    pub email: Option<String>,
+    pub email: String,
     pub is_admin: bool,
     pub language: Language,
     pub token_hash: Vec<u8>,

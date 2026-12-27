@@ -201,16 +201,14 @@ fn check_accounts(accounts: &[BackupAccount]) -> Result<()> {
         let id = account.id;
         check_id(id).with_context(|| format!("Account {id}"))?;
         ensure!(ids.insert(id), "Account {id} is in the file twice.");
-        if let Some(email) = &account.email {
-            ensure!(
-                normalize_email(email).is_ok_and(|stored| stored == *email),
-                "Account {id}: that is not an email address."
-            );
-            ensure!(
-                emails.insert(email),
-                "Account {id} has the email address of another one."
-            );
-        }
+        ensure!(
+            normalize_email(&account.email).is_ok_and(|stored| stored == account.email),
+            "Account {id}: that is not an email address."
+        );
+        ensure!(
+            emails.insert(&account.email),
+            "Account {id} has the email address of another one."
+        );
     }
     ensure!(
         accounts.iter().filter(|account| account.admin).count() <= 1,
@@ -219,13 +217,10 @@ fn check_accounts(accounts: &[BackupAccount]) -> Result<()> {
     administrator(accounts.iter()).map(|_| ())
 }
 
-/// The account that belongs to whoever ran `admin init`. In a backup from before
-/// that, it is the one without an address.
-fn administrator<'a>(accounts: impl Iterator<Item = &'a BackupAccount> + Clone) -> Result<i64> {
+/// The account that belongs to whoever ran `admin init`.
+fn administrator<'a>(mut accounts: impl Iterator<Item = &'a BackupAccount>) -> Result<i64> {
     accounts
-        .clone()
         .find(|account| account.admin)
-        .or_else(|| accounts.clone().find(|account| account.email.is_none()))
         .map(|account| account.id)
         .context("The backup has no administrator.")
 }
@@ -382,7 +377,7 @@ pub async fn restore_all(pool: &PgPool, backup: &BackupFile) -> Result<()> {
     only_account(&mut transaction).await?;
     let (email, password_hash): (String, String) = sqlx::query_as(
         "DELETE FROM accounts
-         WHERE is_admin AND email IS NOT NULL AND password_hash IS NOT NULL
+         WHERE is_admin AND password_hash IS NOT NULL
          RETURNING email, password_hash",
     )
     .fetch_optional(&mut *transaction)
@@ -401,7 +396,7 @@ pub async fn restore_all(pool: &PgPool, backup: &BackupFile) -> Result<()> {
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
         )
         .bind(id)
-        .bind(if is_admin { Some(&email) } else { account.email.as_ref() })
+        .bind(if is_admin { &email } else { &account.email })
         .bind(is_admin.then_some(&password_hash))
         .bind(snapshot.settings.language.as_str())
         .bind(is_admin)

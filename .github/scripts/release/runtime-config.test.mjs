@@ -37,6 +37,11 @@ function service(overrides = {}) {
                     secretKeyRef: { name: "skill-trail-database-url", key: "latest" },
                   },
                 },
+                {
+                  name: "MAIL_TOKEN",
+                  valueFrom: { secretKeyRef: { name: "skill-trail-mail-token", key: "latest" } },
+                },
+                { name: "CONTACT", value: "Kari Nordmann <kari@example.test>" },
                 { name: "PUBLIC_ORIGIN", value: PUBLIC_ORIGIN },
                 { name: "RUST_LOG", value: "info" },
               ],
@@ -118,6 +123,25 @@ test("refuses changed concurrency, limits, origin, secret or image", () => {
   ]) {
   assert.match(errors, new RegExp(text));
   }
+});
+
+test("wants a contact and the token for emails, and never shows what they are", () => {
+  const changed = service();
+  const { env } = changed.spec.template.spec.containers[0];
+  env.find((entry) => entry.name === "CONTACT").value = " ";
+  const token = env.find((entry) => entry.name === "MAIL_TOKEN");
+  delete token.valueFrom;
+  token.value = "made-up-token";
+  const errors = serviceConfigErrors(changed);
+  assert.equal(errors.length, 2);
+  assert.match(errors.join("\n"), /MAIL_TOKEN is not the expected/);
+  assert.match(errors.join("\n"), /CONTACT has no value/);
+  assert.doesNotMatch(errors.join("\n"), /made-up-token/);
+
+  const without = service();
+  const container = without.spec.template.spec.containers[0];
+  container.env = container.env.filter(({ name }) => !["CONTACT", "MAIL_TOKEN"].includes(name));
+  assert.match(serviceConfigErrors(without).join("\n"), /environment names/);
 });
 
 test("refuses an additional service container", () => {

@@ -8,6 +8,7 @@ export const MIGRATION_JOB = "skill-trail-migrate";
 export const RUNTIME_SERVICE_ACCOUNT =
   "skill-trail-run@skill-trail-prod.iam.gserviceaccount.com";
 export const DATABASE_SECRET = "skill-trail-database-url";
+export const MAIL_SECRET = "skill-trail-mail-token";
 export const PUBLIC_ORIGIN = "https://skilltrail.divanchyshyn.com";
 
 export class ConfigError extends Error {}
@@ -56,6 +57,11 @@ function checkContainer(errors, container, { image, env }) {
       ) {
         errors.push(`${name} is not the expected Secret Manager reference.`);
       }
+    } else if (env[name].personal) {
+      // The logs of this check are public, so it never shows the value.
+      if (!variable.value?.trim() || variable.valueFrom !== undefined) {
+        errors.push(`${name} has no value of its own.`);
+      }
     } else {
       mismatch(errors, `${name} value`, variable.value, env[name].value);
       if (variable.valueFrom !== undefined) {
@@ -94,7 +100,9 @@ export function serviceConfigErrors(service, { image } = {}) {
   checkContainer(errors, spec.containers?.[0], {
     image,
     env: {
+      CONTACT: { personal: true },
       DATABASE_URL: { secret: { name: DATABASE_SECRET } },
+      MAIL_TOKEN: { secret: { name: MAIL_SECRET } },
       PUBLIC_ORIGIN: { value: PUBLIC_ORIGIN },
       RUST_LOG: { value: "info" },
     },
