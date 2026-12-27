@@ -134,7 +134,13 @@ if ($LASTEXITCODE -ne 0) { throw 'Go to step 4.' }
 & $gcloud run jobs logs read $name $common $region --limit=20
 ```
 
-The run must end with `has successfully completed`, and the log must have a line **with the time of this run**: `The administrator has a new address and password and is signed out everywhere.` for `take-over`, `The records that were here now belong to the administrator's account.`, or for `init`, `Created the administrator's account.` The log also shows earlier runs of the same day. If one of the two is missing, do not run the job again: the change may have been made just before it stopped. Do step 4 and let the user try to sign in. If that does not work, start again from step 1.
+The run must end with `has successfully completed`, and the log must have a line **with the time of this run**:
+
+- `take-over`: `The records that were here now belong to the administrator's account.`
+- `reset`: `The administrator has a new address and password and is signed out everywhere.`
+- `init`: `Created the administrator's account.`
+
+The log also shows earlier runs of the same day. If one of the two is missing, do not run the job again: the change may have been made just before it stopped. Do step 4 and let the user try to sign in. If that does not work, start again from step 1.
 
 **4. Clean up, whatever happened.** Deleting the secret destroys the address and the password in it. The first command shows whether the job is still running; if so, stop it with `& $gcloud run jobs executions cancel <NAME> $common $region`.
 

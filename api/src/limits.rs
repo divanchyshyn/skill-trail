@@ -92,9 +92,9 @@ impl Client {
             .and_then(|value| value.rsplit(',').next())
             .and_then(|value| value.trim().parse::<IpAddr>().ok())
             .map(|address| match address.to_canonical() {
-                // One household or phone has all addresses with the same first half.
+                // A home line usually gets all addresses with the same first 56 bits.
                 IpAddr::V6(address) => {
-                    IpAddr::V6(Ipv6Addr::from_bits(address.to_bits() >> 64 << 64))
+                    IpAddr::V6(Ipv6Addr::from_bits(address.to_bits() >> 72 << 72))
                 }
                 v4 => v4,
             });
@@ -237,9 +237,9 @@ mod tests {
         assert_eq!(client(&["203.0.113.7, nonsense"]), client(&[]));
         assert_eq!(
             client(&["2001:db8:1:2:3:4:5:6"]),
-            client(&["2001:db8:1:2:ffff::1"])
+            client(&["2001:db8:1:ff::1"])
         );
-        assert_ne!(client(&["2001:db8:1:2::1"]), client(&["2001:db8:1:3::1"]));
+        assert_ne!(client(&["2001:db8:1:2::1"]), client(&["2001:db8:1:102::1"]));
     }
 
     #[test]

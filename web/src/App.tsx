@@ -18,6 +18,8 @@ import { useRecords } from './useRecords'
 const ACCOUNT_KEY = 'account'
 /** Before there were accounts, everybody had the records that now belong to this one. */
 const FIRST_ACCOUNT = 1
+/** After signing out. What another window still writes then belongs to nobody. */
+const NOBODY = 0
 
 /** What this device remembers about the reader. It goes when somebody signs out. */
 const READER_KEYS = [
@@ -90,7 +92,7 @@ function SignedIn({ session, onSession, onExpired, onSignedOut }: SignedInProps)
       return
     }
     READER_KEYS.forEach(forgetStored)
-    forgetStored(ACCOUNT_KEY)
+    writeStored(ACCOUNT_KEY, NOBODY)
     onSignedOut()
   }
 

@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import App from './App'
-import { forgetStored, readStored, writeStored } from './device'
+import { readStored, writeStored } from './device'
 import { stubServer } from './test/stubServer'
 
 vi.mock('./dive', () => import('./test/fakeDive'))
@@ -123,6 +123,15 @@ describe('Skill Trail application', () => {
     expect(server.readings).toEqual([])
   })
 
+  it('clears what another window wrote after signing out, even for the first account', async () => {
+    stubServer()
+    writeStored('account', 0)
+    writeStored('book', { bookId: 1, after: null })
+    render(<App />)
+    expect(await screen.findByRole('button', { name: 'Start' })).toBeInTheDocument()
+    expect(readStored('book')).toBeNull()
+  })
+
   it('follows when another window signs in as somebody else or signs out', async () => {
     const otherWindow = (change: () => void) => {
       act(() => {
@@ -143,7 +152,7 @@ describe('Skill Trail application', () => {
 
     otherWindow(() => {
       server.signedIn = false
-      forgetStored('account')
+      writeStored('account', 0)
     })
     expect(await screen.findByLabelText('E-post')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Start' })).not.toBeInTheDocument()

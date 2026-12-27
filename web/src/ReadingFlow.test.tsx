@@ -304,7 +304,7 @@ describe('signing out', () => {
     await press('Done for today')
     expect(window.localStorage.length).toBeGreaterThan(0)
     await signOut()
-    expect(Object.keys(window.localStorage)).toEqual([])
+    expect(Object.entries(window.localStorage)).toEqual([['skill-trail.account', '0']])
   })
 })
 
