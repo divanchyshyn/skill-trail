@@ -11,7 +11,6 @@ const twoReadings: Reading[] = [
   {
     id: 1,
     bookId: 1,
-    bookTitle: 'Månebok',
     activityDate: '2026-12-20',
     pages: 1,
     activeSeconds: 10 * 60,
@@ -20,7 +19,6 @@ const twoReadings: Reading[] = [
   {
     id: 2,
     bookId: 1,
-    bookTitle: 'Månebok',
     activityDate: '2026-12-21',
     pages: 2,
     activeSeconds: 8 * 60,

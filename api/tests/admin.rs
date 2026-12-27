@@ -13,7 +13,12 @@ use common::{
     state_with_mail, try_login,
 };
 use serde_json::{Value, json};
-use skill_trail::{db, state::Clock, totp};
+use skill_trail::{
+    db,
+    events::{self, Event},
+    state::Clock,
+    totp,
+};
 use sqlx::PgPool;
 
 const GUEST: &str = "guest@example.test";
@@ -298,6 +303,97 @@ async fn somebody_who_tries_codes_all_day_is_reported_once(pool: PgPool) {
             expect_error(guess.await, StatusCode::FORBIDDEN, "wrong_code").await;
         }
         assert_eq!(first.postbox.empty().len(), letters, "after {hours} hours");
+    }
+}
+
+#[sqlx::test]
+async fn twenty_wrong_codes_are_enough_for_a_day(pool: PgPool) {
+    let setup = setup(pool.clone()).await;
+    let cookie = inside(&setup).await;
+    let guessed = async |amount: i64| {
+        sqlx::query(
+            "INSERT INTO security_events (happened_at, kind, account_id)
+             SELECT $1, 'wrong_code', 1 FROM generate_series(1, $2)",
+        )
+        .bind(setup.clock.now())
+        .bind(amount)
+        .execute(&pool)
+        .await
+        .unwrap();
+    };
+    // As somebody does it who takes so long that the limit in memory never matters.
+    guessed(19).await;
+    setup.later(TimeDelta::hours(2));
+    let last = open(&setup, &cookie, &wrong_code(&setup).await).await;
+    expect_error(last, StatusCode::FORBIDDEN, "wrong_code").await;
+    assert_eq!(setup.postbox.empty().len(), 1);
+    let right = open(&setup, &cookie, &code(&setup).await).await;
+    let wait = 22 * 60 * 60;
+    assert_eq!(right.headers()["retry-after"], wait.to_string());
+    expect_error(right, StatusCode::TOO_MANY_REQUESTS, "too_many_codes").await;
+    setup.later(TimeDelta::seconds(wait));
+    let cookie = admin_cookie(&setup.app).await;
+    let right = open(&setup, &cookie, &code(&setup).await).await;
+    assert_eq!(right.status(), StatusCode::OK);
+
+    // Whoever has guessed does not know the password from a reset.
+    guessed(20).await;
+    db::admin_reset(&setup.pool, ADMIN_EMAIL, ADMIN_PASSWORD)
+        .await
+        .unwrap();
+    let cookie = inside(&setup).await;
+    guessed(4).await;
+    let guess = open(&setup, &cookie, &wrong_code(&setup).await).await;
+    expect_error(guess, StatusCode::FORBIDDEN, "wrong_code").await;
+    assert_eq!(setup.postbox.empty().len(), 1, "now they know the new one");
+}
+
+#[sqlx::test]
+async fn nobody_can_fill_the_log_to_hide_something(pool: PgPool) {
+    let setup = setup(pool).await;
+    let (cookie, admin) = (
+        other_cookie(&setup.app).await,
+        admin_cookie(&setup.app).await,
+    );
+    let sign_out = async |account: i64, cookie: &str| {
+        // Another device, so that there is something to sign out.
+        sqlx::query(
+            "INSERT INTO sessions (account_id, token_hash, expires_at)
+             VALUES ($1, sha256(random()::text::bytea), $2)",
+        )
+        .bind(account)
+        .bind(setup.clock.now() + TimeDelta::days(1))
+        .execute(&setup.pool)
+        .await
+        .unwrap();
+        let uri = "/api/account/sign-out-others";
+        let done = api(&setup.app, Method::POST, uri, None, Some(cookie)).await;
+        assert_eq!(json_body(done).await, json!({"signedOut": 1}));
+    };
+    let of = async |account: i64| {
+        let same = ("others_signed_out".to_owned(), Some(account));
+        let kinds = kinds(&setup).await;
+        kinds.iter().filter(|event| **event == same).count()
+    };
+    for _ in 0..7 {
+        sign_out(2, &cookie).await;
+    }
+    sign_out(1, &admin).await;
+    assert_eq!((of(1).await, of(2).await), (1, 5));
+    setup.later(TimeDelta::days(1));
+    sign_out(2, &cookie).await;
+    assert_eq!(of(2).await, 6);
+
+    // Other changes need an email or the administrator, so they are always noted.
+    let mut connection = setup.pool.acquire().await.unwrap();
+    for (event, noted) in [(Event::PasswordChanged, 5), (Event::AddressChanged, 7)] {
+        let before = setup.count("security_events").await;
+        for _ in 0..7 {
+            events::record(&mut connection, event, Some(2), setup.clock.now())
+                .await
+                .unwrap();
+        }
+        assert_eq!(setup.count("security_events").await - before, noted);
     }
 }
 

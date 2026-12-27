@@ -224,6 +224,15 @@ impl ApiError {
         .retry_after(retry_after_seconds)
     }
 
+    pub fn too_many_codes(retry_after_seconds: u64) -> Self {
+        Self::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "too_many_codes",
+            "Too many wrong codes. Please try again tomorrow.",
+        )
+        .retry_after(retry_after_seconds)
+    }
+
     pub fn too_many_requests(retry_after_seconds: u64) -> Self {
         Self::new(
             StatusCode::TOO_MANY_REQUESTS,

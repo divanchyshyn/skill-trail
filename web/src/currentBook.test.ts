@@ -13,7 +13,6 @@ const books = [
 const reading = (id: number, bookId: number, activityDate: string): Reading => ({
   id,
   bookId,
-  bookTitle: '',
   activityDate,
   pages: 1,
   activeSeconds: 60,

@@ -15,8 +15,8 @@ use crate::{
     error::ApiError,
     letters::Letter,
     limits::{
-        MOST_ACCOUNTS, MOST_EMAILS_A_MONTH, MOST_LINKS_A_DAY, MOST_NOTICES_A_DAY,
-        MOST_PASSWORD_LINKS_A_MONTH,
+        EMAILS_FOR_ADMINISTRATOR, MOST_ACCOUNTS, MOST_EMAILS_A_MONTH, MOST_LINKS_A_DAY,
+        MOST_NOTICES_A_DAY, MOST_OF_A_KIND_A_MONTH, MOST_PASSWORD_LINKS_A_MONTH,
     },
     state::AppState,
 };
@@ -184,8 +184,27 @@ async fn at_the_desk<T>(work: impl Future<Output = Result<T, ApiError>>) -> Resu
 /// How many emails of one kind may go out.
 struct Quota {
     kind: &'static str,
+    /// To one account.
     a_day: i64,
+    /// To one account.
     a_month: i64,
+    /// To all together.
+    in_all: i64,
+    /// The last ones of the month are for the administrator.
+    is_for_administrator: bool,
+}
+
+impl Quota {
+    /// The administrator may send as long as there is something left.
+    fn of_administrator(kind: &'static str) -> Self {
+        Self {
+            kind,
+            a_day: MOST_EMAILS_A_MONTH,
+            a_month: MOST_EMAILS_A_MONTH,
+            in_all: MOST_EMAILS_A_MONTH,
+            is_for_administrator: true,
+        }
+    }
 }
 
 impl<'a> Desk<'a> {
@@ -247,10 +266,11 @@ impl<'a> Desk<'a> {
             .bind(self.now - Duration::days(31))
             .execute(&mut *self.transaction)
             .await?;
-        let (all, of_this_kind, today): (i64, i64, i64) = sqlx::query_as(
+        let (all, of_this_kind, this_month, today): (i64, i64, i64, i64) = sqlx::query_as(
             "SELECT count(*),
                     count(*) FILTER (WHERE kind = $2),
-                    count(*) FILTER (WHERE account_id = $1 AND kind = $2 AND sent_at > $3)
+                    count(*) FILTER (WHERE kind = $2 AND account_id = $1),
+                    count(*) FILTER (WHERE kind = $2 AND account_id = $1 AND sent_at > $3)
              FROM sent_emails",
         )
         .bind(account_id)
@@ -258,9 +278,25 @@ impl<'a> Desk<'a> {
         .bind(self.now - Duration::days(1))
         .fetch_one(&mut *self.transaction)
         .await?;
-        if all >= MOST_EMAILS_A_MONTH || of_this_kind >= quota.a_month || today >= quota.a_day {
+        let most = if quota.is_for_administrator {
+            MOST_EMAILS_A_MONTH
+        } else {
+            MOST_EMAILS_A_MONTH - EMAILS_FOR_ADMINISTRATOR
+        };
+        if all >= most
+            || of_this_kind >= quota.in_all
+            || this_month >= quota.a_month
+            || today >= quota.a_day
+        {
             let kind = quota.kind;
-            tracing::warn!(kind, all, of_this_kind, today, "too many emails were sent");
+            tracing::warn!(
+                kind,
+                all,
+                of_this_kind,
+                this_month,
+                today,
+                "too many emails were sent"
+            );
             return Err(ApiError::too_many_emails());
         }
         sqlx::query("INSERT INTO sent_emails (sent_at, kind, account_id) VALUES ($1, $2, $3)")
@@ -306,14 +342,16 @@ async fn password_link(
     .fetch_optional(&mut *desk.transaction)
     .await?
     .ok_or_else(ApiError::account_not_found)?;
-    let (a_day, a_month) = match asked_by {
-        AskedBy::Anybody => (MOST_LINKS_A_DAY, MOST_PASSWORD_LINKS_A_MONTH),
-        AskedBy::Administrator => (MOST_EMAILS_A_MONTH, MOST_EMAILS_A_MONTH),
-    };
-    let quota = Quota {
-        kind: "password",
-        a_day,
-        a_month,
+    let quota = match asked_by {
+        AskedBy::Anybody => Quota {
+            kind: "password",
+            a_day: MOST_LINKS_A_DAY,
+            // Otherwise a stranger could keep somebody from getting one for weeks.
+            a_month: MOST_PASSWORD_LINKS_A_MONTH,
+            in_all: MOST_PASSWORD_LINKS_A_MONTH,
+            is_for_administrator: false,
+        },
+        AskedBy::Administrator => Quota::of_administrator("password"),
     };
     desk.count(quota, Some(account_id)).await?;
     let link = Link {
@@ -354,7 +392,9 @@ async fn address_link(
     let quota = Quota {
         kind: "email",
         a_day: MOST_LINKS_A_DAY,
-        a_month: MOST_EMAILS_A_MONTH,
+        a_month: MOST_OF_A_KIND_A_MONTH,
+        in_all: MOST_EMAILS_A_MONTH,
+        is_for_administrator: false,
     };
     desk.count(quota, Some(account_id)).await?;
     let taken: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM accounts WHERE email = $1)")
@@ -391,12 +431,7 @@ async fn invitation(
     language: Language,
 ) -> Result<ReadyLink, ApiError> {
     let mut desk = Desk::open(state).await?;
-    let quota = Quota {
-        kind: "invite",
-        a_day: MOST_EMAILS_A_MONTH,
-        a_month: MOST_EMAILS_A_MONTH,
-    };
-    desk.count(quota, None).await?;
+    desk.count(Quota::of_administrator("invite"), None).await?;
     let (exists, others): (bool, i64) = sqlx::query_as(
         "SELECT EXISTS (SELECT 1 FROM accounts WHERE email = $1),
                 (SELECT count(*) FROM accounts)
@@ -435,10 +470,21 @@ pub async fn send_notice(
         let mut desk = Desk::open(state).await?;
         // The account can be gone by now.
         let account_id = lock_account(&mut desk.transaction, account_id).await?;
+        let is_for_administrator: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1 AND is_admin)")
+                .bind(account_id)
+                .fetch_one(&mut *desk.transaction)
+                .await?;
         let quota = Quota {
             kind: "notice",
             a_day: MOST_NOTICES_A_DAY,
-            a_month: MOST_EMAILS_A_MONTH,
+            a_month: if is_for_administrator {
+                MOST_EMAILS_A_MONTH
+            } else {
+                MOST_OF_A_KIND_A_MONTH
+            },
+            in_all: MOST_EMAILS_A_MONTH,
+            is_for_administrator,
         };
         desk.count(quota, account_id).await?;
         desk.close().await?;

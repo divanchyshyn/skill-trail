@@ -114,6 +114,7 @@ async fn spa_pages_succeed_while_missing_assets_stay_not_found() {
         assert_eq!(response.status(), StatusCode::OK, "{uri}");
         let headers = response.headers().clone();
         assert!(headers.contains_key("content-security-policy"));
+        assert_eq!(headers["strict-transport-security"], "max-age=31536000");
         let body = response.into_body().collect().await.unwrap().to_bytes();
         assert!(
             String::from_utf8_lossy(&body).contains("index-marker"),

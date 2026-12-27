@@ -196,6 +196,20 @@ describe('the name', () => {
     expect(button('Name the submarine')).toBeInTheDocument()
   })
 
+  it('can be typed while the part before it is still being mounted', async () => {
+    server.read(1, '2026-12-20', 1800, 10)
+    await openApp('#/workshop')
+    await press('Light bar')
+    fireEvent.click(button('Mount it'))
+    fireEvent.click(button('Name the submarine'))
+    type('Nautilus')
+    await wait()
+    expect(server.parts).toEqual(['light-bar'])
+    expect(screen.getByLabelText('What is the submarine called?')).toHaveValue('Nautilus')
+    await press('Save')
+    expect(server.submarineName).toBe('Nautilus')
+  })
+
   it('has to fit on the hull', async () => {
     await openApp('#/workshop')
     await press('Name the submarine')

@@ -509,10 +509,12 @@ async fn insert_records(
     let readings = &snapshot.readings;
     sqlx::query(
         "INSERT INTO reading_records
-             (account_id, id, book_id, activity_date, pages, active_seconds)
+             (account_id, id, book_id, activity_date, pages, active_seconds, created_at)
          OVERRIDING SYSTEM VALUE
-         SELECT $1, * FROM
-             unnest($2::bigint[], $3::bigint[], $4::date[], $5::integer[], $6::integer[])",
+         -- As if stored on their day. New ones are limited for each day.
+         SELECT $1, r.*, r.activity_date FROM
+             unnest($2::bigint[], $3::bigint[], $4::date[], $5::integer[], $6::integer[])
+                 AS r (id, book_id, activity_date, pages, active_seconds)",
     )
     .bind(account)
     .bind(readings.iter().map(|r| r.id).collect::<Vec<_>>())

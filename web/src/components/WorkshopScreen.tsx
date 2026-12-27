@@ -87,7 +87,8 @@ export function WorkshopScreen({
     setProblem(null)
     try {
       await change()
-      setStep(next)
+      // Whoever has gone on to something else meanwhile stays there.
+      setStep((now) => (now === step ? next : now))
     } catch (error) {
       setProblem(copy.common.failed)
       if (error instanceof ApiError && error.status === 409) onOutdated()

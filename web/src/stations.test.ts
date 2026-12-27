@@ -10,7 +10,6 @@ let nextId = 1
 const read = (bookId: number, activityDate: string, pages = 1): Reading => ({
   id: nextId++,
   bookId,
-  bookTitle: '',
   activityDate,
   pages,
   activeSeconds: 240 * pages,

@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { newBook } from './demo/fakeServer'
 import { noProgress, renderGrownUps } from './test/renderWorkspace'
 import type { Language, Progress, Reading } from './types'
 
@@ -16,7 +17,6 @@ function makeReading(id: number, activityDate: string): Reading {
   return {
     id,
     bookId: 1,
-    bookTitle: 'Månebok',
     activityDate,
     pages: 1,
     activeSeconds: 60 * id,
@@ -38,8 +38,10 @@ function progressWith(readings: Reading[], finishedBooks = 0): Progress {
   }
 }
 
+const books = [newBook(1, 'Månebok'), newBook(2, 'Broer')]
+
 const renderWorkspace = (progress: Progress, language: Language = 'en') =>
-  renderGrownUps({ progress, language })
+  renderGrownUps({ progress, books, language })
 
 function navLink(name: string): HTMLElement {
   return within(screen.getByRole('navigation')).getByRole('link', { name })
@@ -122,7 +124,7 @@ describe('the numbers', () => {
   it('draws each book by itself, the one read last first', () => {
     const readings = Array.from({ length: 8 }, (_, index) => ({
       ...makeReading(index + 1, shiftDate('2026-12-21', index - 7)),
-      ...(index > 5 ? { bookId: 2, bookTitle: 'Broer' } : {}),
+      ...(index > 5 ? { bookId: 2 } : {}),
     }))
     renderWorkspace(progressWith(readings))
     fireEvent.click(navLink('Progress'))

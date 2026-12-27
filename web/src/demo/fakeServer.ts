@@ -102,7 +102,6 @@ export class FakeServer {
     return {
       id,
       bookId,
-      bookTitle: this.books.find((book) => book.id === bookId)?.title ?? '',
       activityDate,
       pages,
       activeSeconds,

@@ -5,7 +5,7 @@
 
 use std::{
     fs::{self, File},
-    io::{Cursor, Write},
+    io::{BufWriter, Cursor, Write},
     path::{Path, PathBuf},
 };
 
@@ -17,7 +17,7 @@ use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 use crate::{
     domain::oslo_today,
-    export::{begin_export_snapshot, document_json, read_export_snapshot},
+    export::{begin_export_snapshot, read_export_snapshot, write_document},
     restore::read_file,
 };
 
@@ -100,23 +100,23 @@ async fn build_backup(pool: &PgPool, now: DateTime<Utc>) -> Result<Vec<u8>> {
 
     let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
-    let mut add = |name: String, content: &str| -> Result<()> {
-        archive
-            .start_file(name.as_str(), options)
-            .and_then(|()| Ok(archive.write_all(content.as_bytes())?))
-            .with_context(|| format!("add {name}"))
-    };
     let document = AccountsDocument {
         format_version: ACCOUNTS_VERSION,
         exported_at: now.to_rfc3339_opts(SecondsFormat::Secs, true),
         accounts: &accounts,
     };
     let list = serde_json::to_string_pretty(&document).context("serialize the accounts")?;
-    add(ACCOUNTS_ENTRY.to_owned(), &format!("{list}\n"))?;
+    archive
+        .start_file(ACCOUNTS_ENTRY, options)
+        .context("start the list of accounts")?;
+    writeln!(archive, "{list}").context("write the list of accounts")?;
     // One after the other, so that only one is in memory besides the file.
     for account in &accounts {
         let snapshot = read_export_snapshot(&mut transaction, account.id).await?;
-        add(records_entry(account.id), &document_json(now, &snapshot)?)?;
+        archive
+            .start_file(records_entry(account.id), options)
+            .context("start the records of an account")?;
+        write_document(BufWriter::new(&mut archive), now, &snapshot)?;
     }
     transaction
         .commit()

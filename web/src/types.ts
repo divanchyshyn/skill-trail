@@ -94,7 +94,6 @@ export interface ProgressSummary {
 export interface Reading {
   id: number
   bookId: number
-  bookTitle: string
   activityDate: string
   pages: number
   activeSeconds: number
