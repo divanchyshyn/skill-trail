@@ -14,21 +14,22 @@ import {
   Vector3,
   Vector4,
 } from 'three'
-import type { IUniform, PerspectiveCamera } from 'three'
+import type { IUniform } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { skin } from './geometry'
 import { randomFrom } from './textures'
+import type { VisitorInWater, VisitView } from './visitor'
 import { clamp, smoothstep } from './water'
 import { LAMP_GLSL, WATER_GLSL } from './waterShader'
 import type { LampUniforms, WaterUniforms } from './waterShader'
 
-/** Jellies that drift around the boat and stream past it when it sinks. */
+/** Jellies that drift through the light of the boat. */
 export interface Jelly {
   id: string
   form: JellyForm
   /** Across the bell, in metres. */
   across: number
-  /** How many can be seen at once. */
+  /** How many come together. */
   count: number
 }
 
@@ -83,8 +84,11 @@ const FORMS: Record<JellyForm, Build> = {
   },
 }
 
-const COMES_S = 2.2
-const GOES_S = 1
+/** Each of them comes into the light a little after the one before it, stays for a while and drifts out again. In seconds. */
+const APART_S = 2.5
+const STAYS_S = 20
+const COMES_S = 3
+const GOES_S = 3
 
 const VERTEX = /* glsl */ `
 attribute vec4 limb;
@@ -291,27 +295,12 @@ export function jellyShape(form: JellyForm): BufferGeometry {
   ])
 }
 
-export interface JellyView {
-  camera: PerspectiveCamera
-  /** What the camera looks at. */
-  target: Vector3
-  /** Metres that the water has moved up past the boat since the last picture. */
-  rise: number
-  still: boolean
-}
-
-export interface JelliesInWater {
-  mesh: Mesh
-  set(jelly: Jelly | null): void
-  /** Returns the id of the jellies while one of them can be seen well. */
-  update(view: JellyView, seconds: number): string | null
-  dispose(): void
-}
-
 const MOST = 8
+/** Metres a second for one that is three metres away. */
+const DRIFT = new Vector3(-0.045, 0.02, 0.02)
 
-export function createJellies(water: WaterUniforms, lamps: LampUniforms, flood: IUniform<number>, seed: number): JelliesInWater {
-  const random = randomFrom(seed)
+export function createJellies(water: WaterUniforms, lamps: LampUniforms, flood: IUniform<number>): VisitorInWater<Jelly> {
+  const random = randomFrom(31)
   const spot = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4)
   const mood = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4)
   const uniforms = {
@@ -342,10 +331,11 @@ export function createJellies(water: WaterUniforms, lamps: LampUniforms, flood: 
   mesh.visible = false
   mesh.renderOrder = 6
 
-  let next: Jelly | null = null
-  let now: Jelly | null = null
-  const own = random()
-  const all = Array.from({ length: MOST }, () => ({ at: new Vector3(), shown: 0, lost: 0, own: random() }))
+  let count = 0
+  /** How far away the nearest can be, in metres. Large ones keep more distance. */
+  let near = 0
+  let since = 0
+  const all = Array.from({ length: MOST }, () => ({ at: new Vector3(), own: random() }))
   const ahead = new Vector3()
   const right = new Vector3()
   const above = new Vector3()
@@ -371,72 +361,56 @@ export function createJellies(water: WaterUniforms, lamps: LampUniforms, flood: 
     uniforms.uPattern.value = form.pattern
   }
 
-  /** Somewhere in the picture where it does not hide the boat, or just below it while the boat sinks. */
-  const place = (index: number, jelly: Jelly, { camera, target, rise }: JellyView): void => {
-    const one = all[index]
-    const toBoat = camera.position.distanceTo(target)
-    const near = clamp(jelly.across * 9, 2.6, 8)
-    const far = clamp(jelly.across * 26, 6, 15)
+  /** In the open water above the boat, close enough to be seen well. The first one has the whole picture to drift across. */
+  const place = (index: number, jelly: Jelly, { camera, target }: VisitView, shift: number): void => {
+    const { at } = all[index]
     const half = Math.tan((camera.fov * Math.PI) / 360)
     for (let attempt = 0; attempt < 14; attempt += 1) {
-      const x = -1.05 + (2.1 * (index + random())) / jelly.count
+      const x = 0.95 - (1.7 * (index + random())) / jelly.count
       // Neighbours at unlike heights, so that they do not end up in a bunch.
-      const y = rise > 0 ? -1.15 - 0.5 * random() : -0.5 + 1.35 * ((index * 0.618 + own + 0.3 * random()) % 1)
-      const isInFront = Math.abs(x) < 0.85 && y > -0.45 && y < 0.45
-      const away = isInFront ? toBoat + 3.5 + 4 * random() : near + (far - near) * random()
-      one.at.copy(camera.position)
+      const y = 0.1 + 0.65 * ((index * 0.618 + shift + 0.3 * random()) % 1)
+      const away = near * (1 + 0.8 * random())
+      at.copy(camera.position)
         .addScaledVector(ahead, away)
         .addScaledVector(right, x * half * camera.aspect * away)
         .addScaledVector(above, y * half * away)
-      const isInTheBoat = Math.hypot(one.at.x - target.x, one.at.z - target.z) < 3.6 + jelly.across && Math.abs(one.at.y) < 2.4 + jelly.across
+      const isInTheBoat = Math.hypot(at.x - target.x, at.z - target.z) < 3.6 + jelly.across && Math.abs(at.y) < 2.4 + jelly.across
       if (!isInTheBoat) break
     }
-    one.lost = 0
-    one.shown = 0
   }
 
   return {
     mesh,
-    set(jelly) {
-      next = jelly
-    },
-    update(view, seconds) {
-      const { camera, rise, still } = view
-      camera.matrixWorld.extractBasis(right, above, ahead)
+    begin(jelly, view) {
+      dress(jelly)
+      count = Math.min(MOST, jelly.count)
+      since = 0
+      near = clamp(jelly.across * 9, 1.6, 5)
+      view.camera.matrixWorld.extractBasis(right, above, ahead)
       ahead.negate()
-      if (now?.id !== next?.id) {
-        all.forEach((one) => (one.shown = still ? 0 : Math.max(0, one.shown - seconds / GOES_S)))
-        if (all.every((one) => one.shown === 0)) {
-          now = next
-          if (now) {
-            dress(now)
-            for (let i = 0; i < now.count; i += 1) place(i, now, { ...view, rise: 0 })
-          }
-        }
+      const shift = random()
+      for (let i = 0; i < count; i += 1) {
+        place(i, jelly, view, shift)
+        spot.setW(i, (jelly.across / 2) * (0.72 + 0.5 * all[i].own))
       }
-      mesh.visible = now !== null
-      if (!now) return null
-      const staying = now.id === next?.id
+    },
+    update({ camera, lift, shown, still }, seconds) {
+      since += seconds
+      if (since >= (count - 1) * APART_S + STAYS_S) return 'gone'
       let inView = false
-      for (let i = 0; i < now.count; i += 1) {
-        const one = all[i]
-        const slow = still ? 0 : seconds
-        one.at.y += rise + 0.03 * slow
-        one.at.x -= 0.05 * slow
-        one.at.z += 0.025 * slow
-        seen.copy(one.at).project(camera)
-        const isOut = seen.z > 1 || Math.abs(seen.x) > 1.3 || Math.abs(seen.y) > 1.35
-        one.lost = isOut ? one.lost + seconds : 0
-        // While the boat sinks, whoever is left above makes room for one below.
-        if (staying && (one.lost > 2.5 || (isOut && rise > 0 && seen.y > 1) || (isOut && still))) place(i, now, view)
-        else if (staying) one.shown = still ? 1 : Math.min(1, one.shown + seconds / COMES_S)
-        if (one.shown > 0.6 && !isOut && Math.abs(seen.x) < 0.92 && Math.abs(seen.y) < 0.92) inView = true
-        spot.setXYZW(i, one.at.x, one.at.y, one.at.z, (now.across / 2) * (0.72 + 0.5 * one.own))
-        mood.setXYZW(i, one.own, smoothstep(0, 1, one.shown), 0, 0)
+      for (let i = 0; i < count; i += 1) {
+        const { at, own } = all[i]
+        if (!still) at.addScaledVector(DRIFT, (seconds * near) / 3)
+        const here = since - i * APART_S
+        const clear = smoothstep(0, COMES_S, here) * smoothstep(STAYS_S, STAYS_S - GOES_S, here)
+        spot.setXYZ(i, at.x, at.y + lift, at.z)
+        mood.setXYZW(i, own, shown * clear, 0, 0)
+        seen.copy(at).setY(at.y + lift).project(camera)
+        if (clear > 0.6 && seen.z < 1 && Math.abs(seen.x) < 0.92 && Math.abs(seen.y) < 0.92) inView = true
       }
       spot.needsUpdate = true
       mood.needsUpdate = true
-      return inView ? now.id : null
+      return inView ? 'seen' : 'near'
     },
     dispose() {
       mesh.geometry.dispose()

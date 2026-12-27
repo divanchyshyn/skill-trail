@@ -1,8 +1,7 @@
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 
 import { FindsBar } from '../discoveries/FindsBar'
-import { companyOn, JELLIES, SHOALS } from '../discoveries/companions'
-import { animalsOn, PASSING_ANIMALS } from '../discoveries/passers'
+import { nameOf, visitorsOn } from '../discoveries/visitors'
 import { formatDuration, formatNumber, pageWord } from '../format'
 import type { BoatFocus, BoatLook, BookStation } from '../dive'
 import type { Copy } from '../i18n'
@@ -63,9 +62,6 @@ interface DiveHomeProps {
   onGrownUps: () => void
 }
 
-/** Everyone in the water who has a name. */
-const ALIVE = [...PASSING_ANIMALS, ...SHOALS, ...JELLIES]
-
 export function DiveHome({
   copy,
   language,
@@ -105,17 +101,9 @@ export function DiveHome({
   const [picking, setPicking] = useState(false)
   // The book that was being chosen among the others is finished now.
   if (picking && focus?.on === 'station') setPicking(false)
-  /** How many animals have passed since the app was opened. They take turns. */
-  const [passed, setPassed] = useState(0)
-  const [passing, setPassing] = useState<string | null>(null)
-  const [around, setAround] = useState<readonly string[]>([])
-  const animals = animalsOn(today, depth)
-  const passer = animals[passed % animals.length] ?? null
-  const onPass = useCallback((id: string | null) => {
-    setPassing(id)
-    if (id === null) setPassed((count) => count + 1)
-  }, [])
-  const inView = [passing, ...around].flatMap((id) => ALIVE.find((animal) => animal.id === id) ?? [])
+  /** The animal that can be seen now, if any. */
+  const [visiting, setVisiting] = useState<string | null>(null)
+  const visitor = nameOf(visiting, language)
 
   function controls() {
     if (openPage?.asking) {
@@ -257,10 +245,8 @@ export function DiveHome({
         focus={focus}
         onDepth={setShownDepth}
         onArrive={onArrive}
-        passer={isBehind ? null : passer}
-        onPass={onPass}
-        company={companyOn(today, depth)}
-        onCompany={setAround}
+        visitors={visitorsOn(today, depth)}
+        onVisit={setVisiting}
       />
 
       <header className="dive-top" inert={!active}>
@@ -287,15 +273,7 @@ export function DiveHome({
             {formatNumber(pagesToday, language)} {pageWord(pagesToday, language)} {copy.dive.today}
           </p>
         )}
-        {inView.length > 0 && (
-          <ul className="names-in-view">
-            {inView.map(({ id, name }) => (
-              <li key={id} className={id === passing ? 'passing-name' : undefined}>
-                {name[language]}
-              </li>
-            ))}
-          </ul>
-        )}
+        {visitor && <p className="visitor-name">{visitor}</p>}
       </header>
 
       <div className="dive-controls" inert={!active}>

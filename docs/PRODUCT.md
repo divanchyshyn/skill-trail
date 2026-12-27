@@ -20,7 +20,7 @@ Every page read takes a research submarine **10 m deeper** through the real ocea
 | Every finished book | A **research station** with the book's cover stays at that depth |
 | Special depths | Wrecks and record dives, told as engineering |
 
-Between readings the world still moves. Sonar shows a blurred contact up to 30 m below. A school of fish or krill and one or two kinds of jellyfish stay around the boat, and larger animals, from cod to sperm whale, swim by one after the other. All of them are known to live at that depth, a different one comes first each day, and the names of those in the picture stand at the top. When a page is logged on one device, another device plays the descent the next time it opens.
+Between readings the world still moves. Sonar shows a blurred contact up to 30 m below. Animals come to the boat one at a time, from krill and jellyfish to sperm whale. Each stays for less than a minute, and then the water is empty for a while: the wait makes the next one exciting, so the picture is never filled with animals. All of them are known to live at that depth, a different one comes first each day, and the name of the one in the picture stands at the top. When a page is logged on one device, another device plays the descent the next time it opens.
 
 Later skills use the same world: writing goes up from the surface with aircraft and drones, and maths goes on to space.
 

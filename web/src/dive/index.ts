@@ -1,12 +1,11 @@
 import './dive.css'
-import type { Company } from './company'
 import { createDive } from './scene'
 import { isPart } from './parts'
-import type { Passer } from './passer'
 import type { Dive } from './scene'
 import type { BookStation } from './stationInWater'
+import type { Visitor } from './visits'
 
-export type { BookStation, Company, Passer }
+export type { BookStation, Visitor }
 
 export interface DiveEvents {
   /** The first picture is on the screen. */
@@ -14,9 +13,7 @@ export interface DiveEvents {
   onDepth?(depth: number): void
   onArrive?(depth: number): void
   /** The animal with this id comes into the picture, or null when it has left. */
-  onPass?(id: string | null): void
-  /** Those of the company that can be seen now, each time that changes. */
-  onCompany?(ids: readonly string[]): void
+  onVisit?(id: string | null): void
   /** There is no 3D picture, or no longer one. Show something plain instead. */
   onFailure?(): void
 }
@@ -37,10 +34,8 @@ export interface BoatFocus {
 export interface MountedDive {
   sailTo(depth: number): void
   placeAt(depth: number): void
-  /** Who swims by from time to time, or nobody. */
-  setPasser(passer: Passer | null): void
-  /** Who stays around the boat at this depth. */
-  setCompany(company: Company): void
+  /** Who comes to the boat at this depth, one after the other. */
+  setVisitors(visitors: readonly Visitor[]): void
   /** The research station at this depth, or none. */
   setStation(station: BookStation | null): void
   setActive(active: boolean): void
@@ -98,8 +93,7 @@ export function mountDive(host: HTMLElement, depth: number, events: DiveEvents =
       reducedMotion: motion.matches,
       onDepth: (next) => events.onDepth?.(next),
       onArrive: (next) => events.onArrive?.(next),
-      onPass: (id) => events.onPass?.(id),
-      onCompany: (ids) => events.onCompany?.(ids),
+      onVisit: (id) => events.onVisit?.(id),
       onFailure: fail,
     },
     wanted.signal,
@@ -125,8 +119,7 @@ export function mountDive(host: HTMLElement, depth: number, events: DiveEvents =
   return {
     sailTo: (next) => ask((ready) => ready.sailTo(next)),
     placeAt: (next) => ask((ready) => ready.placeAt(next)),
-    setPasser: (next) => ask((ready) => ready.setPasser(next)),
-    setCompany: (next) => ask((ready) => ready.setCompany(next)),
+    setVisitors: (next) => ask((ready) => ready.setVisitors(next)),
     setStation: (next) => ask((ready) => ready.setStation(next)),
     setActive(next) {
       active = next

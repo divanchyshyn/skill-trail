@@ -26,10 +26,8 @@ it('arrives after a page that was read before the 3D code gave up, also on a new
       focus={null}
       onDepth={() => undefined}
       onArrive={onArrive}
-      passer={null}
-      onPass={() => undefined}
-      company={{ shoal: null, jellies: [] }}
-      onCompany={() => undefined}
+      visitors={[]}
+      onVisit={() => undefined}
     />
   )
   const { rerender } = render(scene(300))
