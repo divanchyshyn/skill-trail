@@ -377,17 +377,25 @@ Write-Output $serviceUrl
 
 ## Email
 
-The app sends its links and notices through [Lettermint](https://lettermint.co/), on the free plan: 300 emails a month, kept there for 28 days, in the EU only. Leave the tracking of opened emails and links off. The user has the account; the project there may send for `mail.divanchyshyn.com`, and its DNS records are at Cloudflare.
+The app sends its links and notices through [Lettermint](https://lettermint.co/), on the free plan: 300 emails a month, kept there for 28 days, in the EU only. Leave tracking of opened emails and links off if the plan ever offers it. The user has the account, with one project and one token. Until Lettermint has approved a new account, it sends to its own members only.
 
-To change the token, the user makes a new one at Lettermint and pastes it as a new version of [the secret](https://console.cloud.google.com/security/secret-manager?project=skill-trail-prod) `skill-trail-mail-token`. The site reads it when it starts, so give it a new revision. This also changes the contact on the privacy page:
+The project sends as `mail.divanchyshyn.com`. Cloudflare has the records for that, all **DNS only**: two CNAME records for DKIM, the CNAME record `lm-bounces.mail` and a TXT record for DMARC. Lettermint shows what belongs in them under **Domains**.
+
+**To change the token**, the user makes a new one in the project under **API tokens** and pastes it as a new version of the secret `skill-trail-mail-token` in [Secret Manager](https://console.cloud.google.com/security/secret-manager?project=skill-trail-prod). The site reads it when it starts, so wait 20 minutes without opening it. Ask for a new password there, and delete the old token at Lettermint when the email has come.
+
+If no emails arrive, look for `was not sent` in the logs. The reason is there, without the address. Without the token the app works, but sends nothing.
+
+## The contact on the privacy page
+
+It comes from the variable `CONTACT`. Set the values from [Manual release](#manual-release) first; the user types the name and the address.
 
 ```powershell
 $contact = Read-Host 'Name <address>'
-& $gcloud run services update skill-trail --project=skill-trail-prod --region=europe-north1 `
-  "--update-env-vars=^|^CONTACT=$contact"
+& $gcloud run services update $env:ST_SERVICE `
+  --region=$env:ST_GCP_REGION --project=$env:ST_GCP_PROJECT "--update-env-vars=^|^CONTACT=$contact"
 ```
 
-If no emails arrive, the logs say why in a line with `email`, without the address. Without the token the app works, but sends nothing.
+This makes a new revision without visitors, so the next release brings the change live. To do it at once, move the traffic to that revision as under [Rollback](#rollback), but only if the last release went well: the new revision has the version that was deployed last.
 
 ## Domain
 
