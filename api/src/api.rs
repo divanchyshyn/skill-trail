@@ -26,7 +26,7 @@ use tower_http::{
 };
 
 use crate::{
-    accounts,
+    accounts, admin,
     auth::{CurrentSession, session_token},
     covers::validate_page_count,
     domain::{
@@ -63,6 +63,7 @@ pub fn app(state: AppState, static_dir: Option<PathBuf>) -> Router {
     let router = Router::new()
         .route("/api/health", get(health))
         .merge(accounts::routes())
+        .merge(admin::routes())
         .route("/api/books", get(list_books).post(create_book))
         .route("/api/books/{id}", patch(update_book))
         .route(

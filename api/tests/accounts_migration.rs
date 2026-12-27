@@ -22,9 +22,10 @@ const BEFORE: [&str; 8] = [
 ];
 const ACCOUNTS: &str = include_str!("../migrations/0009_accounts.sql");
 /// The app of today needs these too.
-const AFTER: [&str; 2] = [
+const AFTER: [&str; 3] = [
     include_str!("../migrations/0010_traffic.sql"),
     include_str!("../migrations/0011_email_links.sql"),
+    include_str!("../migrations/0012_admin.sql"),
 ];
 
 async fn run(pool: &PgPool, sql: &str) {

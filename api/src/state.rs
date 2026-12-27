@@ -34,6 +34,8 @@ pub struct AppState {
     pub(crate) account_limits: Arc<AccountLimits>,
     /// How often somebody can ask for a new password, whether there is an account or not.
     pub(crate) password_requests: Arc<Allowance<Client>>,
+    /// Codes from the authenticator app. Only somebody with the password gets this far.
+    pub(crate) admin_codes: Arc<Allowance<i64>>,
     pub(crate) visitor_limits: Arc<VisitorLimits>,
     pub(crate) traffic: Arc<DailyTraffic>,
     pub(crate) passwords: Arc<PasswordDesk>,
@@ -62,6 +64,7 @@ impl AppState {
             sign_in_limits: Arc::default(),
             account_limits: Arc::default(),
             password_requests: Arc::new(Allowance::new(10, Duration::from_secs(120))),
+            admin_codes: Arc::new(Allowance::new(5, Duration::from_secs(300))),
             visitor_limits: Arc::default(),
             traffic: Arc::default(),
             passwords: Arc::default(),

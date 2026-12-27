@@ -125,12 +125,13 @@ pub async fn forget_all(connection: &mut PgConnection, account_id: i64) -> sqlx:
     Ok(())
 }
 
-pub async fn forget_invitation(connection: &mut PgConnection, email: &str) -> sqlx::Result<()> {
-    sqlx::query("DELETE FROM email_links WHERE purpose = 'invite' AND email = $1")
+/// Says whether there was one.
+pub async fn forget_invitation(connection: &mut PgConnection, email: &str) -> sqlx::Result<bool> {
+    let forgotten = sqlx::query("DELETE FROM email_links WHERE purpose = 'invite' AND email = $1")
         .bind(email)
         .execute(connection)
         .await?;
-    Ok(())
+    Ok(forgotten.rows_affected() > 0)
 }
 
 /// Clears away what has ended. Whatever somebody else is busy with can wait for the next time.

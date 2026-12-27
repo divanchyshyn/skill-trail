@@ -1,9 +1,11 @@
 use anyhow::{Context, bail, ensure};
+use chrono::Utc;
 use serde::Serialize;
 use sqlx::{PgConnection, PgPool, migrate::Migrator};
 
 use crate::{
     domain::{Language, normalize_email},
+    events::{self, Event},
     links, passwords,
 };
 
@@ -225,7 +227,8 @@ pub async fn admin_take_over(pool: &PgPool, email: &str, password: &str) -> anyh
 }
 
 /// Lets the administrator back in with a new address and password, whatever
-/// happened before, signs out every device of that account and ends its links.
+/// happened before. Signs out every device of that account, ends its links and
+/// removes the authenticator app.
 pub async fn admin_reset(pool: &PgPool, email: &str, password: &str) -> anyhow::Result<()> {
     let (email, password_hash) = checked_credentials(email, password)?;
     let mut transaction = pool.begin().await.context("start the reset")?;
@@ -256,6 +259,14 @@ pub async fn admin_reset(pool: &PgPool, email: &str, password: &str) -> anyhow::
     links::forget_all(&mut transaction, admin)
         .await
         .context("end the links")?;
+    sqlx::query("DELETE FROM admin_authenticator WHERE account_id = $1")
+        .bind(admin)
+        .execute(&mut *transaction)
+        .await
+        .context("remove the authenticator app")?;
+    events::record(&mut transaction, Event::AdminReset, Some(admin), Utc::now())
+        .await
+        .context("record the reset")?;
     transaction.commit().await.context("commit the reset")
 }
 

@@ -4,12 +4,20 @@ use crate::{domain::Language, mail::Email};
 
 /// A letter with a link in it, or one that only tells what has happened.
 pub enum Letter<'a> {
-    Invitation { link: &'a str },
-    NewPassword { link: &'a str },
-    NewAddress { link: &'a str },
+    Invitation {
+        link: &'a str,
+    },
+    NewPassword {
+        link: &'a str,
+    },
+    NewAddress {
+        link: &'a str,
+    },
     PasswordChanged,
     AddressChanged,
     AccountDeleted,
+    /// Only the administrator has one.
+    AuthenticatorAdded,
 }
 
 struct Text {
@@ -26,7 +34,10 @@ impl Letter<'_> {
             Self::Invitation { link } | Self::NewPassword { link } | Self::NewAddress { link } => {
                 Some(*link)
             }
-            Self::PasswordChanged | Self::AddressChanged | Self::AccountDeleted => None,
+            Self::PasswordChanged
+            | Self::AddressChanged
+            | Self::AccountDeleted
+            | Self::AuthenticatorAdded => None,
         };
         Email {
             to: email.to_owned(),
@@ -110,6 +121,18 @@ impl Letter<'_> {
                 button: "",
                 after: "Thank you for diving with us!",
             },
+            (Self::AuthenticatorAdded, Language::Nb) => Text {
+                subject: "En kodeapp er koblet til Skill Trail",
+                before: "En kodeapp er nettopp koblet til administrasjonen av Skill Trail. Den åpnes fra nå av med passordet ditt og en kode fra appen.",
+                button: "",
+                after: "Var det ikke du som gjorde det? Da kan noen passordet ditt. Kjør «skill-trail admin reset» med en gang.",
+            },
+            (Self::AuthenticatorAdded, Language::En) => Text {
+                subject: "An authenticator app was added to Skill Trail",
+                before: "An authenticator app has just been added to the admin area of Skill Trail. From now on it opens with your password and a code from the app.",
+                button: "",
+                after: "Was it not you? Then somebody knows your password. Run “skill-trail admin reset” right away.",
+            },
         }
     }
 }
@@ -154,6 +177,7 @@ mod tests {
             Letter::PasswordChanged,
             Letter::AddressChanged,
             Letter::AccountDeleted,
+            Letter::AuthenticatorAdded,
         ];
         let mut subjects = std::collections::HashSet::new();
         for (number, letter) in letters.iter().enumerate() {
