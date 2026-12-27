@@ -30,6 +30,8 @@ const en = {
     passwordSaved: 'Your new password is saved. Sign in with it.',
     signInToConfirm: 'Sign in with your old address first. Then you can confirm the new one.',
     accountDeleted: 'The account is deleted.',
+    othersPages:
+      'Another reader has pages on this device that are not saved yet. They are lost if you go on. To save them, that reader has to sign in here first. Go on anyway?',
     forgot: 'Forgot your password?',
     forgotTitle: 'Choose a new password',
     forgotIntro: 'We send you a link to choose a new one.',
@@ -51,13 +53,16 @@ const en = {
     emailDoneTitle: 'Done',
     emailDone: 'You sign in with {email} from now on.',
     signedInTitle: 'Somebody is signed in',
-    signedIn:
-      'This invitation makes a new account, but {email} is signed in on this device. Sign out in the settings first. Then open the link again.',
+    signedIn: {
+      join: 'This invitation makes a new account, but {email} is signed in on this device. Sign out in the settings first. Then open the link again.',
+      'new-password':
+        'This link is for another account, but {email} is signed in on this device. Sign out in the settings first. Then open the link again.',
+    },
     usedUpTitle: 'This link does not work',
     usedUp: {
       join: 'It has been used already, it is too old, or there is a newer one. If you have joined, you can sign in. Otherwise, ask for a new invitation.',
       'new-password':
-        'It has been used already, it is too old, or there is a newer one. Choose “Forgot your password?” to get a new one.',
+        'It has been used already, it is too old, or there is a newer one. If you have just chosen a new password, sign in with it. Otherwise, choose “Forgot your password?” to get a new link.',
       'new-email':
         'It has been used already, it is too old, or it belongs to another account than the one that is signed in. You can ask for a new one in the settings, under your account.',
     },
@@ -71,6 +76,7 @@ const en = {
     show: 'Show',
     hide: 'Hide',
     showPassword: 'Show the password',
+    hidePassword: 'Hide the password',
     passwordHint: 'At least 15 characters. A few words are easy to remember.',
     yourPassword: 'Your password',
     currentPassword: 'Current password',
@@ -339,6 +345,8 @@ const nb: Copy = {
     passwordSaved: 'Det nye passordet er lagret. Logg inn med det.',
     signInToConfirm: 'Logg inn med den gamle adressen først. Så kan du bekrefte den nye.',
     accountDeleted: 'Kontoen er slettet.',
+    othersPages:
+      'En annen leser har sider på denne enheten som ikke er lagret ennå. De forsvinner hvis du går videre. For å lagre dem må den leseren logge inn her først. Vil du gå videre likevel?',
     forgot: 'Glemt passordet?',
     forgotTitle: 'Velg nytt passord',
     forgotIntro: 'Vi sender deg en lenke så du kan velge et nytt.',
@@ -360,13 +368,16 @@ const nb: Copy = {
     emailDoneTitle: 'Ferdig',
     emailDone: 'Fra nå av logger du inn med {email}.',
     signedInTitle: 'Noen er logget inn',
-    signedIn:
-      'Denne invitasjonen gir en ny konto, men {email} er logget inn på denne enheten. Logg ut i innstillingene først, og åpne lenka igjen.',
+    signedIn: {
+      join: 'Denne invitasjonen gir en ny konto, men {email} er logget inn på denne enheten. Logg ut i innstillingene først, og åpne lenka igjen.',
+      'new-password':
+        'Denne lenka gjelder en annen konto, men {email} er logget inn på denne enheten. Logg ut i innstillingene først, og åpne lenka igjen.',
+    },
     usedUpTitle: 'Denne lenka virker ikke',
     usedUp: {
       join: 'Den er brukt, for gammel eller erstattet av en nyere. Har du blitt med allerede, kan du logge inn. Hvis ikke, må du be om en ny invitasjon.',
       'new-password':
-        'Den er brukt, for gammel eller erstattet av en nyere. Velg «Glemt passordet?» for å få en ny.',
+        'Den er brukt, for gammel eller erstattet av en nyere. Har du nettopp valgt et nytt passord, kan du logge inn med det. Hvis ikke, velger du «Glemt passordet?» for å få en ny lenke.',
       'new-email':
         'Den er brukt, for gammel eller gjelder en annen konto enn den som er logget inn. Du kan be om en ny i innstillingene, under kontoen.',
     },
@@ -380,6 +391,7 @@ const nb: Copy = {
     show: 'Vis',
     hide: 'Skjul',
     showPassword: 'Vis passordet',
+    hidePassword: 'Skjul passordet',
     passwordHint: 'Minst 15 tegn. Noen få ord er lette å huske.',
     yourPassword: 'Passordet ditt',
     currentPassword: 'Nåværende passord',

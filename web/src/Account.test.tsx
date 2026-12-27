@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import App from './App'
 import type { FakeServer } from './demo/fakeServer'
-import { readStored } from './device'
+import { readStored, writeStored } from './device'
 import { stubServer } from './test/stubServer'
 
 vi.mock('./dive', () => import('./test/fakeDive'))
@@ -101,9 +101,13 @@ describe("the reader's own account", () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('That is not your password.')
     press('Cancel')
     expect(screen.queryByLabelText('Your password')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete the account' })).toHaveFocus()
+    writeStored('book', { bookId: 1, after: null })
     press('Delete the account')
+    expect(screen.getByLabelText('Your password')).toHaveFocus()
     type('Your password', server.account.password)
     press('Delete everything')
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('The account is deleted.')
     expect(readStored('account')).toBe(0)

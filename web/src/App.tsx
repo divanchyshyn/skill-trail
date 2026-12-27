@@ -8,10 +8,10 @@ import { Workspace } from './components/Workspace'
 import { BOOK_CHOICE_KEY } from './currentBook'
 import { forgetStored, onStoredChange, readStored, writeStored } from './device'
 import { SHOWN_FINDS_KEY } from './discoveries/logic'
-import { emailLinkFrom } from './emailLink'
+import { emailLinkFrom, leaveLinkAddress } from './emailLink'
 import { copyFor, type Copy } from './i18n'
 import { NOTEBOOK_KEY } from './notebook'
-import { SESSION_KEY } from './readingSession'
+import { SESSION_KEY, loadSession, unsaved } from './readingSession'
 import type { Language, Session } from './types'
 import { useOsloDate } from './useOsloDate'
 import { useRecords } from './useRecords'
@@ -37,6 +37,14 @@ const READER_KEYS = [
 function rememberAccount(accountId: number) {
   if ((readStored(ACCOUNT_KEY) ?? FIRST_ACCOUNT) !== accountId) READER_KEYS.forEach(forgetStored)
   writeStored(ACCOUNT_KEY, accountId)
+}
+
+/** Asks before the pages of another reader, which the server does not have yet, are lost. */
+function mayTakeOver(accountId: number | null, copy: Copy): boolean {
+  const owner = readStored(ACCOUNT_KEY) ?? FIRST_ACCOUNT
+  const isAnother = owner !== NOBODY && owner !== accountId
+  if (!isAnother || unsaved(loadSession()).length === 0) return true
+  return window.confirm(copy.gate.othersPages)
 }
 
 function forgetReader() {
@@ -141,10 +149,13 @@ export default function App() {
   const [link, setLink] = useState(() => emailLinkFrom(window.location.hash))
 
   const language = session?.language ?? gateLanguage
+  // A new address is confirmed by the one whose account it is for.
+  const signInFirst = !session && link?.page === 'new-email'
+  const linkIsOpen = link !== null && !signInFirst
 
   useEffect(() => {
-    document.documentElement.lang = language
-  }, [language])
+    document.documentElement.lang = linkIsOpen ? gateLanguage : language
+  }, [linkIsOpen, gateLanguage, language])
 
   const enter = useCallback((next: Session) => {
     rememberAccount(next.accountId)
@@ -201,7 +212,7 @@ export default function App() {
   }, [])
 
   function closeLink() {
-    window.history.replaceState(null, '', '#/')
+    leaveLinkAddress()
     setLink(null)
   }
 
@@ -210,14 +221,17 @@ export default function App() {
     setNotice('sessionExpired')
   }, [])
 
+  async function signIn(next: Session) {
+    if (mayTakeOver(next.accountId, copyFor(gateLanguage))) enter(next)
+    else await api.logout()
+  }
+
   if (checking) return <StartScreen copy={copyFor(language)} />
 
   if (bootError) {
     return <StartScreen copy={copyFor(language)} onRetry={startOver} />
   }
 
-  // A new address is confirmed by the one whose account it is for.
-  const signInFirst = !session && link?.page === 'new-email'
   if (link && !signInFirst) {
     return (
       <LinkPage
@@ -226,10 +240,12 @@ export default function App() {
         session={session}
         language={gateLanguage}
         onLanguageChange={setGateLanguage}
+        mayJoin={() => mayTakeOver(null, copyFor(gateLanguage))}
         onSession={enter}
+        onExpired={expire}
         onPasswordSaved={() => {
           closeLink()
-          // That signed this device out too, if it was signed in to that account.
+          // That signed this device out too, if it was signed in.
           startOver()
           setNotice('passwordSaved')
         }}
@@ -243,7 +259,7 @@ export default function App() {
       <Gate
         language={gateLanguage}
         onLanguageChange={setGateLanguage}
-        onAuthenticated={enter}
+        onAuthenticated={signIn}
         notice={signInFirst ? 'signInToConfirm' : notice}
       />
     )

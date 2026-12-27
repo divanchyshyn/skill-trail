@@ -31,8 +31,9 @@ use crate::{
 };
 
 /// When the answer depends on whether there is an account, it comes after this
-/// time, so that neither the answer nor the wait says it.
-const ANSWER_AFTER: Duration = Duration::from_secs(2);
+/// time, so that neither the answer nor the wait says it. The email has usually
+/// been sent by then. That matters, because the server may stand still after an answer.
+const ANSWER_AFTER: Duration = Duration::from_secs(3);
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -358,40 +359,43 @@ async fn set_forgotten_password(
 ) -> Result<StatusCode, ApiError> {
     let (account_id, password_hash) =
         password_for_link(&state, &body.token, Purpose::Password, body.password).await?;
-    let mut transaction = state.pool.begin().await?;
-    links::lock_account(&mut transaction, account_id).await?;
-    let link = links::redeem(
-        &mut transaction,
-        &body.token,
-        Purpose::Password,
-        state.clock.now(),
-    )
-    .await?;
-    let account_id: i64 = sqlx::query_scalar(
-        "UPDATE accounts SET password_hash = $3
-         WHERE id = $1 AND email = $2 AND blocked_at IS NULL
-         RETURNING id",
-    )
-    .bind(link.account_id)
-    .bind(&link.email)
-    .bind(&password_hash)
-    .fetch_optional(&mut *transaction)
-    .await?
-    .ok_or_else(ApiError::link_not_valid)?;
-    sqlx::query("DELETE FROM sessions WHERE account_id = $1")
-        .bind(account_id)
-        .execute(&mut *transaction)
+    to_the_end(async move {
+        let mut transaction = state.pool.begin().await?;
+        links::lock_account(&mut transaction, account_id).await?;
+        let link = links::redeem(
+            &mut transaction,
+            &body.token,
+            Purpose::Password,
+            state.clock.now(),
+        )
         .await?;
-    links::forget_all(&mut transaction, account_id).await?;
-    transaction.commit().await?;
+        let account_id: i64 = sqlx::query_scalar(
+            "UPDATE accounts SET password_hash = $3
+             WHERE id = $1 AND email = $2 AND blocked_at IS NULL
+             RETURNING id",
+        )
+        .bind(link.account_id)
+        .bind(&link.email)
+        .bind(&password_hash)
+        .fetch_optional(&mut *transaction)
+        .await?
+        .ok_or_else(ApiError::link_not_valid)?;
+        sqlx::query("DELETE FROM sessions WHERE account_id = $1")
+            .bind(account_id)
+            .execute(&mut *transaction)
+            .await?;
+        links::forget_all(&mut transaction, account_id).await?;
+        transaction.commit().await?;
 
-    let owner = Owner {
-        account_id: Some(account_id),
-        email: link.email,
-        language: link.language,
-    };
-    owner.tell(&state, Letter::PasswordChanged).await;
-    Ok(StatusCode::NO_CONTENT)
+        let owner = Owner {
+            account_id: Some(account_id),
+            email: link.email,
+            language: link.language,
+        };
+        owner.tell(&state, Letter::PasswordChanged).await;
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
 }
 
 /// Checks the new password before the link is used up, so that a bad one can be
@@ -418,35 +422,39 @@ async fn confirm_email(
     State(state): State<AppState>,
     ApiJson(body): ApiJson<TokenRequest>,
 ) -> Result<Json<SessionResponse>, ApiError> {
-    let mut transaction = state.pool.begin().await?;
-    links::lock_account(&mut transaction, Some(session.account_id)).await?;
-    let link = links::redeem(
-        &mut transaction,
-        &body.token,
-        Purpose::Email,
-        state.clock.now(),
-    )
-    .await?;
-    if link.account_id != Some(session.account_id) {
-        return Err(ApiError::link_not_valid());
-    }
-    sqlx::query("UPDATE accounts SET email = $2 WHERE id = $1")
-        .bind(session.account_id)
-        .bind(&link.email)
-        .execute(&mut *transaction)
-        .await
-        .map_err(address_error)?;
-    links::forget_all(&mut transaction, session.account_id).await?;
-    links::forget_invitation(&mut transaction, &link.email).await?;
-    transaction.commit().await?;
+    to_the_end(async move {
+        let mut transaction = state.pool.begin().await?;
+        links::lock_account(&mut transaction, Some(session.account_id)).await?;
+        let link = links::redeem(
+            &mut transaction,
+            &body.token,
+            Purpose::Email,
+            state.clock.now(),
+        )
+        .await?;
+        if link.account_id != Some(session.account_id) {
+            return Err(ApiError::link_not_valid());
+        }
+        // Before the address is taken, in the same order as somebody who joins with it.
+        links::forget_invitation(&mut transaction, &link.email).await?;
+        sqlx::query("UPDATE accounts SET email = $2 WHERE id = $1")
+            .bind(session.account_id)
+            .bind(&link.email)
+            .execute(&mut *transaction)
+            .await
+            .map_err(address_error)?;
+        links::forget_all(&mut transaction, session.account_id).await?;
+        transaction.commit().await?;
 
-    if let Ok(owner) = Owner::of(&session) {
-        owner.tell(&state, Letter::AddressChanged).await;
-    }
-    Ok(Json(SessionResponse {
-        email: Some(link.email),
-        ..session.into()
-    }))
+        if let Ok(owner) = Owner::of(&session) {
+            owner.tell(&state, Letter::AddressChanged).await;
+        }
+        Ok(Json(SessionResponse {
+            email: Some(link.email),
+            ..session.into()
+        }))
+    })
+    .await
 }
 
 fn address_error(error: sqlx::Error) -> ApiError {
@@ -476,29 +484,32 @@ async fn change_password(
     passwords::validate(&body.new_password, &owner.email)?;
     let password_hash = state.passwords.hash(body.new_password).await?;
 
-    let mut transaction = state.pool.begin().await?;
-    let changed = sqlx::query(
-        "UPDATE accounts SET password_hash = $3
-         WHERE id = $1 AND password_hash = $2 AND blocked_at IS NULL",
-    )
-    .bind(session.account_id)
-    .bind(&account.password_hash)
-    .bind(&password_hash)
-    .execute(&mut *transaction)
-    .await?;
-    if changed.rows_affected() == 0 {
-        return Err(ApiError::unauthorized());
-    }
-    sqlx::query("DELETE FROM sessions WHERE account_id = $1 AND token_hash <> $2")
+    to_the_end(async move {
+        let mut transaction = state.pool.begin().await?;
+        let changed = sqlx::query(
+            "UPDATE accounts SET password_hash = $3
+             WHERE id = $1 AND password_hash = $2 AND blocked_at IS NULL",
+        )
         .bind(session.account_id)
-        .bind(&session.token_hash)
+        .bind(&account.password_hash)
+        .bind(&password_hash)
         .execute(&mut *transaction)
         .await?;
-    links::forget_all(&mut transaction, session.account_id).await?;
-    transaction.commit().await?;
+        if changed.rows_affected() == 0 {
+            return Err(ApiError::unauthorized());
+        }
+        sqlx::query("DELETE FROM sessions WHERE account_id = $1 AND token_hash <> $2")
+            .bind(session.account_id)
+            .bind(&session.token_hash)
+            .execute(&mut *transaction)
+            .await?;
+        links::forget_all(&mut transaction, session.account_id).await?;
+        transaction.commit().await?;
 
-    owner.tell(&state, Letter::PasswordChanged).await;
-    Ok(StatusCode::NO_CONTENT)
+        owner.tell(&state, Letter::PasswordChanged).await;
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -568,18 +579,22 @@ async fn delete_account(
     }
     let mut owner = Owner::of(&session)?;
     let account = confirm(&state, client, &owner, body.password).await?;
-    let deleted =
-        sqlx::query("DELETE FROM accounts WHERE id = $1 AND password_hash = $2 AND NOT is_admin")
-            .bind(session.account_id)
-            .bind(&account.password_hash)
-            .execute(&state.pool)
-            .await?;
-    if deleted.rows_affected() == 0 {
-        return Err(ApiError::unauthorized());
-    }
-    owner.account_id = None;
-    owner.tell(&state, Letter::AccountDeleted).await;
-    Ok(signed_out(&state))
+    to_the_end(async move {
+        let deleted = sqlx::query(
+            "DELETE FROM accounts WHERE id = $1 AND password_hash = $2 AND NOT is_admin",
+        )
+        .bind(session.account_id)
+        .bind(&account.password_hash)
+        .execute(&state.pool)
+        .await?;
+        if deleted.rows_affected() == 0 {
+            return Err(ApiError::unauthorized());
+        }
+        owner.account_id = None;
+        owner.tell(&state, Letter::AccountDeleted).await;
+        Ok(signed_out(&state))
+    })
+    .await
 }
 
 /// Asks for the password again before something important. Somebody else may
@@ -594,6 +609,17 @@ async fn confirm(
         .await?
         .filter(|account| Some(account.id) == owner.account_id)
         .ok_or_else(ApiError::wrong_password)
+}
+
+/// Goes on when whoever asked has left. Otherwise somebody could change an account
+/// and leave at the right moment, and the owner would never hear of it.
+async fn to_the_end<T: Send + 'static>(
+    work: impl Future<Output = Result<T, ApiError>> + Send + 'static,
+) -> Result<T, ApiError> {
+    tokio::spawn(work).await.unwrap_or_else(|error| {
+        tracing::error!(%error, "a change of an account stopped");
+        Err(ApiError::internal())
+    })
 }
 
 /// Who gets a letter about an account.
@@ -614,12 +640,8 @@ impl Owner {
     }
 
     /// Waits until the letter is on its way, because the server may stand still
-    /// after an answer. It goes on when whoever asked does not wait.
-    async fn tell(self, state: &AppState, letter: Letter<'static>) {
-        let state = state.clone();
-        let sending = tokio::spawn(async move {
-            links::send_notice(&state, self.account_id, &self.email, self.language, letter).await;
-        });
-        let _ = sending.await;
+    /// after an answer.
+    async fn tell(&self, state: &AppState, letter: Letter<'_>) {
+        links::send_notice(state, self.account_id, &self.email, self.language, letter).await;
     }
 }

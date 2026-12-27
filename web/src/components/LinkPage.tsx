@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 
 import { ApiError, api } from '../api'
-import type { EmailLink } from '../emailLink'
+import { leaveLinkAddress, type EmailLink } from '../emailLink'
 import { copyFor } from '../i18n'
 import { problemText } from '../problem'
 import type { Language, OpenedLink, Session } from '../types'
@@ -15,8 +15,12 @@ interface LinkPageProps {
   session: Session | null
   language: Language
   onLanguageChange: (language: Language) => void
+  /** Asks first if joining would take something away from another reader. */
+  mayJoin: () => boolean
   /** Somebody has joined, or has another address now. */
   onSession: (session: Session) => void
+  /** The session has ended meanwhile. */
+  onExpired: () => void
   onPasswordSaved: () => void
   onClose: () => void
 }
@@ -29,7 +33,9 @@ export function LinkPage({
   session,
   language,
   onLanguageChange,
+  mayJoin,
   onSession,
+  onExpired,
   onPasswordSaved,
   onClose,
 }: LinkPageProps) {
@@ -71,6 +77,7 @@ export function LinkPage({
       await work()
     } catch (error) {
       if (isUsedUp(error)) setOpened('used-up')
+      else if (error instanceof ApiError && error.status === 401) onExpired()
       else setProblem(problemText(error, copy))
     } finally {
       setBusy(false)
@@ -111,12 +118,13 @@ export function LinkPage({
     )
   }
 
-  if (page === 'join' && session) {
+  if (page !== 'new-email' && session && session.email !== opened.email) {
     // Joining would sign the other account out, and lose pages that wait on this device.
+    // After a new password, the dive that opens would be the one of the other account.
     return frame(
       copy.link.signedInTitle,
       <>
-        <p>{copy.link.signedIn.replace('{email}', session.email ?? '')}</p>
+        <p>{copy.link.signedIn[page].replace('{email}', session.email ?? '')}</p>
         {close(copy.link.toDive)}
       </>,
     )
@@ -134,6 +142,7 @@ export function LinkPage({
     }
     const confirm = async () => {
       onSession(await api.confirmEmail(token))
+      leaveLinkAddress()
       setDone(true)
     }
     return frame(
@@ -161,6 +170,7 @@ export function LinkPage({
   const joining = page === 'join'
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (joining && !mayJoin()) return
     void run(async () => {
       if (joining) {
         onSession(await api.join(token, password, language))

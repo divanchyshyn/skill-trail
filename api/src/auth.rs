@@ -139,12 +139,16 @@ impl CurrentSession {
             return Ok(None);
         };
         // Only a session that still exists and is still valid: signing out, a new
-        // password and the end of the 30 days must stay final.
+        // password and the end of the 30 days must stay final. The account is locked
+        // first, as everywhere else.
         let renewed = sqlx::query(
-            "WITH renewed AS (
-                 UPDATE sessions SET expires_at = $1
-                 WHERE token_hash = $2 AND expires_at > $3
-                 RETURNING account_id
+            "WITH owner AS (
+                 SELECT id FROM accounts WHERE id = $5 FOR UPDATE
+             ), renewed AS (
+                 UPDATE sessions s SET expires_at = $1
+                 FROM owner
+                 WHERE s.token_hash = $2 AND s.expires_at > $3 AND s.account_id = owner.id
+                 RETURNING s.account_id
              )
              UPDATE accounts a SET last_seen_on = $4
              FROM renewed
@@ -154,6 +158,7 @@ impl CurrentSession {
         .bind(hash_token(&token))
         .bind(now)
         .bind(oslo_today(now))
+        .bind(self.account_id)
         .execute(&state.pool)
         .await?
         .rows_affected();

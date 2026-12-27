@@ -7,7 +7,7 @@
 use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
 use sqlx::{PgConnection, Postgres, Transaction};
-use tokio::sync::SemaphorePermit;
+use tokio::{sync::SemaphorePermit, time::timeout};
 
 use crate::{
     auth::{hash_token, new_token},
@@ -169,6 +169,17 @@ struct Desk<'a> {
     _place: SemaphorePermit<'a>,
 }
 
+/// The database needs a moment for this. If a connection to it has died, the
+/// others must not wait for the only place forever.
+async fn at_the_desk<T>(work: impl Future<Output = Result<T, ApiError>>) -> Result<T, ApiError> {
+    timeout(std::time::Duration::from_secs(10), work)
+        .await
+        .unwrap_or_else(|_| {
+            tracing::error!("preparing an email took too long");
+            Err(ApiError::internal())
+        })
+}
+
 /// How many emails of one kind may go out.
 struct Quota {
     kind: &'static str,
@@ -192,6 +203,37 @@ impl<'a> Desk<'a> {
 
     async fn close(self) -> sqlx::Result<()> {
         self.transaction.commit().await
+    }
+
+    /// Stores a link in place of the one before it.
+    async fn store(mut self, link: Link) -> Result<ReadyLink, ApiError> {
+        forget_expired(&mut self.transaction, self.now).await?;
+        sqlx::query(
+            "DELETE FROM email_links
+             WHERE purpose = $1 AND (account_id = $2 OR (purpose = 'invite' AND email = $3))",
+        )
+        .bind(link.purpose.as_str())
+        .bind(link.account_id)
+        .bind(&link.email)
+        .execute(&mut *self.transaction)
+        .await?;
+        let (token, token_hash) = new_token();
+        sqlx::query(
+            "INSERT INTO email_links
+                 (token_hash, purpose, email, account_id, language, created_at, expires_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        )
+        .bind(token_hash)
+        .bind(link.purpose.as_str())
+        .bind(&link.email)
+        .bind(link.account_id)
+        .bind(link.language.as_str())
+        .bind(self.now)
+        .bind(self.now + link.purpose.lifetime())
+        .execute(&mut *self.transaction)
+        .await?;
+        self.close().await?;
+        Ok(ReadyLink { link, token })
     }
 
     /// Counts an email before it is sent, or refuses it.
@@ -244,6 +286,15 @@ pub async fn send_password_link(
     account_id: i64,
     asked_by: AskedBy,
 ) -> Result<(), ApiError> {
+    let ready = at_the_desk(password_link(state, account_id, asked_by)).await?;
+    ready.send(state).await
+}
+
+async fn password_link(
+    state: &AppState,
+    account_id: i64,
+    asked_by: AskedBy,
+) -> Result<ReadyLink, ApiError> {
     let mut desk = Desk::open(state).await?;
     let (email, language): (String, String) = sqlx::query_as(
         "SELECT email, language FROM accounts
@@ -270,7 +321,7 @@ pub async fn send_password_link(
         account_id: Some(account_id),
         language: Language::from_db(&language).ok_or_else(ApiError::internal)?,
     };
-    send_link(state, desk, &link).await
+    desk.store(link).await
 }
 
 /// Sends a link to the address that an account is to have from now on. If somebody
@@ -280,6 +331,17 @@ pub async fn send_address_link(
     account_id: i64,
     new_email: &str,
 ) -> Result<(), ApiError> {
+    match at_the_desk(address_link(state, account_id, new_email)).await? {
+        Some(ready) => ready.send(state).await,
+        None => Ok(()),
+    }
+}
+
+async fn address_link(
+    state: &AppState,
+    account_id: i64,
+    new_email: &str,
+) -> Result<Option<ReadyLink>, ApiError> {
     let mut desk = Desk::open(state).await?;
     let language: String = sqlx::query_scalar(
         "SELECT language FROM accounts WHERE id = $1 AND blocked_at IS NULL FOR UPDATE",
@@ -301,7 +363,7 @@ pub async fn send_address_link(
     if taken {
         // It counts all the same. Otherwise the limit would tell what the answer does not.
         desk.close().await?;
-        return Ok(());
+        return Ok(None);
     }
     let link = Link {
         purpose: Purpose::Email,
@@ -309,7 +371,7 @@ pub async fn send_address_link(
         account_id: Some(account_id),
         language: Language::from_db(&language).ok_or_else(ApiError::internal)?,
     };
-    send_link(state, desk, &link).await
+    desk.store(link).await.map(Some)
 }
 
 /// Invites somebody. A second invitation to the same address replaces the first.
@@ -318,6 +380,15 @@ pub async fn send_invitation(
     email: &str,
     language: Language,
 ) -> Result<(), ApiError> {
+    let ready = at_the_desk(invitation(state, email, language)).await?;
+    ready.send(state).await
+}
+
+async fn invitation(
+    state: &AppState,
+    email: &str,
+    language: Language,
+) -> Result<ReadyLink, ApiError> {
     let mut desk = Desk::open(state).await?;
     let quota = Quota {
         kind: "invite",
@@ -347,7 +418,7 @@ pub async fn send_invitation(
         account_id: None,
         language,
     };
-    send_link(state, desk, &link).await
+    desk.store(link).await
 }
 
 /// Tells the owner what has happened to the account. It has happened already, so
@@ -359,7 +430,7 @@ pub async fn send_notice(
     language: Language,
     letter: Letter<'_>,
 ) {
-    let counted = async {
+    let counted = at_the_desk(async {
         let mut desk = Desk::open(state).await?;
         // The account can be gone by now.
         let account_id = lock_account(&mut desk.transaction, account_id).await?;
@@ -370,8 +441,8 @@ pub async fn send_notice(
         };
         desk.count(quota, account_id).await?;
         desk.close().await?;
-        Ok::<_, ApiError>(())
-    };
+        Ok(())
+    });
     if let Err(error) = counted.await {
         tracing::warn!(?error, "a notice was not sent");
     } else if let Err(error) = state.mailer.send(letter.to(email, language)).await {
@@ -379,59 +450,40 @@ pub async fn send_notice(
     }
 }
 
-/// Stores the link in place of the one before it, and sends it.
-async fn send_link(state: &AppState, mut desk: Desk<'_>, link: &Link) -> Result<(), ApiError> {
-    forget_expired(&mut desk.transaction, desk.now).await?;
-    sqlx::query(
-        "DELETE FROM email_links
-         WHERE purpose = $1 AND (account_id = $2 OR (purpose = 'invite' AND email = $3))",
-    )
-    .bind(link.purpose.as_str())
-    .bind(link.account_id)
-    .bind(&link.email)
-    .execute(&mut *desk.transaction)
-    .await?;
-    let (token, token_hash) = new_token();
-    sqlx::query(
-        "INSERT INTO email_links
-             (token_hash, purpose, email, account_id, language, created_at, expires_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)",
-    )
-    .bind(token_hash)
-    .bind(link.purpose.as_str())
-    .bind(&link.email)
-    .bind(link.account_id)
-    .bind(link.language.as_str())
-    .bind(desk.now)
-    .bind(desk.now + link.purpose.lifetime())
-    .execute(&mut *desk.transaction)
-    .await?;
-    desk.close().await?;
+/// A link that is stored and can be sent.
+struct ReadyLink {
+    link: Link,
+    token: String,
+}
 
-    // The address of the app is ours to know. A request could claim another one.
-    let address = format!(
-        "{}/#/{}/{token}",
-        state.public_origin(),
-        link.purpose.page()
-    );
-    let link_in_letter = address.as_str();
-    let letter = match link.purpose {
-        Purpose::Invite => Letter::Invitation {
-            link: link_in_letter,
-        },
-        Purpose::Password => Letter::NewPassword {
-            link: link_in_letter,
-        },
-        Purpose::Email => Letter::NewAddress {
-            link: link_in_letter,
-        },
-    };
-    state
-        .mailer
-        .send(letter.to(&link.email, link.language))
-        .await
-        .map_err(|error| {
-            tracing::warn!(%error, purpose = link.purpose.as_str(), "a link was not sent");
-            ApiError::email_not_sent()
-        })
+impl ReadyLink {
+    async fn send(&self, state: &AppState) -> Result<(), ApiError> {
+        let Link {
+            purpose,
+            email,
+            language,
+            ..
+        } = &self.link;
+        // The address of the app is ours to know. A request could claim another one.
+        let address = format!(
+            "{}/#/{}/{}",
+            state.public_origin(),
+            purpose.page(),
+            self.token
+        );
+        let link = address.as_str();
+        let letter = match purpose {
+            Purpose::Invite => Letter::Invitation { link },
+            Purpose::Password => Letter::NewPassword { link },
+            Purpose::Email => Letter::NewAddress { link },
+        };
+        state
+            .mailer
+            .send(letter.to(email, *language))
+            .await
+            .map_err(|error| {
+                tracing::warn!(%error, purpose = purpose.as_str(), "a link was not sent");
+                ApiError::email_not_sent()
+            })
+    }
 }
