@@ -22,7 +22,7 @@ How the current code works. [PRODUCT.md](PRODUCT.md) says what is still planned.
 | `reading_records` | The account, book, date, whole pages, active seconds, `updated_at`, `deleted_at`, and an optional `request_id` |
 | `submarine` | One row for each account, with the same number: the submarine's name, if it has one, and the parts chosen in the Workshop, in order |
 | `traffic` | How many bytes the server has sent on each day, and nothing about who asked |
-| `email_links` | The links sent by email that are still good: the SHA-256 hash of the secret in each, what it is for, where it went, the account (none for an invitation), the language and when it ends |
+| `email_links` | The links sent by email. What has ended is removed at the next sign-in or email: the SHA-256 hash of the secret in each, what it is for, where it went, the account (none for an invitation), the language and when it ends |
 | `sent_emails` | When an email was sent, of which kind and for which account, for a month. Never to which address |
 | `app_access` | The shared password from before there were accounts. Only versions from that time read it; a later migration removes it |
 
@@ -53,12 +53,13 @@ For now `account_id` is 1 when a statement does not name it, because the version
 There is no public sign-up. Somebody gets an account by an invitation, chooses a new password by a link when the old one is forgotten, and confirms a new address by a link to it. `api/src/links.rs` makes and redeems these links, `api/src/letters.rs` has the texts, and `api/src/mail.rs` hands them to Lettermint, a service in the Netherlands.
 
 - A link has a random secret of 256 bits behind the `#`, where browsers do not send it to the server and no log sees it. Only its hash is stored. The address in front of it is `PUBLIC_ORIGIN`, never what a request claims.
-- An invitation is good for seven days, the others for one hour, each for one use. A newer one replaces it. A new password or address ends all links of the account.
+- An invitation is good for seven days, the others for one hour, each for one use. A newer one replaces it. A new password or address ends all links of the account, and so does `skill-trail admin reset`.
 - Opening a link shows what it is for. Only the button uses it up, because some email programs open every link to check it.
 - A link to a new address works only for somebody who is signed in to that account. Otherwise a typing error would give the account to a stranger.
-- Asking for a new password gives the same answer after two seconds, whether there is an account or not, and also when the email could not be sent. So does asking for an address that somebody else has. What went wrong is in the log, without the address.
+- Asking for a new password gives the same answer after two seconds, whether there is an account or not, and also when the email could not be sent. So does asking for an address that somebody else has, except while the email service has trouble. What went wrong is in the log, without the address. The work behind these answers uses one database connection at a time, so that many requests for one account slow nobody else down.
 - After a new password, a new address or a deletion, an email tells the owner; about a new address, at the old one.
-- At most 250 emails go out in 31 days, because 300 a month are free. Links for forgotten passwords stop at 150, so strangers cannot use up the rest. One account gets three of each kind a day, and one visitor can ask ten times at once and then every two minutes.
+- At most 250 emails go out in 31 days, because 300 a month are free. At most 150 of them are links for forgotten passwords, so strangers cannot use up the rest. One account gets three links of each kind and ten notices a day, and one visitor can ask ten times at once and then every two minutes. Somebody who knows an address can use up its three links. The administrator can still send one.
+- Whoever changes an account together with its links or emails locks the row of the account first (`lock_account`), so that two of them never wait for each other.
 - There is room for 25 accounts, open invitations included.
 - `MAIL_ORIGIN` sends the letters to a stand-in instead. Tests always use one. Do not set it in production.
 

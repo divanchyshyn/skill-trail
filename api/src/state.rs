@@ -2,6 +2,7 @@ use std::{sync::Arc, time::Duration};
 
 use chrono::{DateTime, Utc};
 use sqlx::PgPool;
+use tokio::sync::Semaphore;
 
 use crate::{
     library::Library,
@@ -38,6 +39,8 @@ pub struct AppState {
     pub(crate) passwords: Arc<PasswordDesk>,
     pub(crate) library: Library,
     pub(crate) mailer: Mailer,
+    /// Emails are counted and links stored one at a time.
+    pub(crate) email_desk: Arc<Semaphore>,
 }
 
 impl AppState {
@@ -64,6 +67,7 @@ impl AppState {
             passwords: Arc::default(),
             library: Library::none(),
             mailer: Mailer::none(),
+            email_desk: Arc::new(Semaphore::new(1)),
         }
     }
 

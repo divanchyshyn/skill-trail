@@ -212,9 +212,11 @@ pub const MOST_ACCOUNTS: i64 = 25;
 pub const MOST_EMAILS_A_MONTH: i64 = 250;
 /// Strangers can ask for a new password for an address they know. That stops
 /// before nothing is left for invitations and for what the administrator sends.
-pub const MOST_PASSWORD_EMAILS_A_MONTH: i64 = 150;
-/// Of each kind, to one account.
-pub const MOST_EMAILS_A_DAY: i64 = 3;
+pub const MOST_PASSWORD_LINKS_A_MONTH: i64 = 150;
+/// Of each kind of link, to one account. The administrator can send more.
+pub const MOST_LINKS_A_DAY: i64 = 3;
+/// More than links, so that nobody can use them up quickly and then do something unnoticed.
+pub const MOST_NOTICES_A_DAY: i64 = 10;
 
 /// What an account may do that is expensive for the server or for others.
 pub struct AccountLimits {

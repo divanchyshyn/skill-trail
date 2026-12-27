@@ -16,12 +16,13 @@ use chrono::{TimeDelta, TimeZone, Utc};
 use common::{
     ADMIN_EMAIL, ADMIN_PASSWORD, ORIGIN, OTHER_EMAIL, OTHER_PASSWORD, Postbox, TestClock,
     admin_cookie, api, cookie_from, create_book, create_reading, json_body, login, other_cookie,
-    seed_admin, seed_other, state_with_mail, try_login,
+    seed_admin, seed_other, state_with_mail, try_login, waits_for_a_lock,
 };
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use skill_trail::{
     api::app,
+    db,
     domain::Language,
     links::{AskedBy, send_invitation, send_password_link},
     mail::{MailError, Mailer},
@@ -295,7 +296,7 @@ async fn nobody_learns_who_has_an_account_by_asking_for_a_password(pool: PgPool)
     // Fast, slower than the answer, or broken: it is the same for everybody.
     for (delay, trouble) in [
         (0, None),
-        (3, None),
+        (6, None),
         (0, Some(StatusCode::INTERNAL_SERVER_ERROR)),
     ] {
         setup.postbox.take_time(Duration::from_secs(delay));
@@ -308,7 +309,7 @@ async fn nobody_learns_who_has_an_account_by_asking_for_a_password(pool: PgPool)
         for (status, headers, body, time) in [&known, &blocked, &unknown] {
             assert_eq!(*status, StatusCode::NO_CONTENT);
             assert_eq!((headers, body), (&known.1, &known.2));
-            assert!((2.0..2.9).contains(&time.as_secs_f64()), "{time:?}");
+            assert!((2.0..5.0).contains(&time.as_secs_f64()), "{time:?}");
         }
         tokio::time::sleep(Duration::from_secs(delay)).await;
         let posted = setup.postbox.empty();
@@ -328,38 +329,39 @@ async fn nobody_learns_who_has_an_account_by_asking_for_a_password(pool: PgPool)
 async fn emails_are_limited_for_each_account_and_in_all(pool: PgPool) {
     let setup = setup(pool).await;
     let send = |account, asked_by| send_password_link(&setup.state, account, asked_by);
-    // At the same time, so that none is overlooked.
-    let results = tokio::join!(
-        send(2, AskedBy::Anybody),
-        send(2, AskedBy::Anybody),
-        send(2, AskedBy::Anybody),
-        send(2, AskedBy::Anybody),
-        send(2, AskedBy::Administrator),
-    );
-    let results = [results.0, results.1, results.2, results.3, results.4];
-    assert_eq!(results.iter().filter(|sent| sent.is_ok()).count(), 3);
+    for _ in 0..3 {
+        send(2, AskedBy::Anybody).await.unwrap();
+    }
+    assert!(send(2, AskedBy::Anybody).await.is_err());
     assert_eq!(setup.postbox.empty().len(), 3);
+    // Whoever used them up cannot keep the administrator from helping.
+    send(2, AskedBy::Administrator).await.unwrap();
+    setup.postbox.only_link(OTHER_EMAIL, "new-password");
     send(1, AskedBy::Anybody).await.unwrap();
     setup.later(TimeDelta::days(1));
     send(2, AskedBy::Anybody).await.unwrap();
 
-    // Strangers stop at 150 a month, and everybody at 250.
-    let fill = async |amount: i64| {
+    // Strangers get 150 links a month, and everybody together 250 emails.
+    let fill = async |kind: &str, amount: i64| {
         sqlx::query(
             "INSERT INTO sent_emails (sent_at, kind)
-             SELECT $1, 'notice' FROM generate_series(1, $2 - (SELECT count(*) FROM sent_emails))",
+             SELECT $1, $2 FROM generate_series(1, $3)",
         )
         .bind(setup.clock.now())
+        .bind(kind)
         .bind(amount)
         .execute(&setup.pool)
         .await
         .unwrap();
     };
-    fill(149).await;
+    assert_eq!(setup.count("sent_emails").await, 6);
+    // Other emails do not count as links of strangers.
+    fill("notice", 20).await;
+    fill("password", 143).await;
     send(1, AskedBy::Anybody).await.unwrap();
     assert!(send(1, AskedBy::Anybody).await.is_err());
     send(1, AskedBy::Administrator).await.unwrap();
-    fill(249).await;
+    fill("notice", 78).await;
     let invite = || send_invitation(&setup.state, GUEST, Language::Nb);
     invite().await.unwrap();
     assert!(invite().await.is_err());
@@ -371,6 +373,87 @@ async fn emails_are_limited_for_each_account_and_in_all(pool: PgPool) {
         1,
         "old ones are forgotten"
     );
+}
+
+#[sqlx::test]
+async fn many_requests_for_one_account_keep_nobody_else_waiting(pool: PgPool) {
+    let setup = setup(pool).await;
+    // The work for this account stands still, so all its requests are stuck.
+    let mut busy = setup.pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM accounts WHERE id = 2 FOR UPDATE")
+        .execute(&mut *busy)
+        .await
+        .unwrap();
+    let mut stuck = tokio::task::JoinSet::new();
+    for _ in 0..8 {
+        let app = setup.app.clone();
+        stuck.spawn(async move {
+            let uri = "/api/auth/forgot-password";
+            let body = json!({"email": OTHER_EMAIL});
+            api(&app, Method::POST, uri, Some(body), None)
+                .await
+                .status()
+        });
+    }
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let health = api(&setup.app, Method::GET, "/api/health", None, None);
+    let (status, _, _, time) = answer(health).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(time < Duration::from_secs(1), "{time:?}");
+    while let Some(status) = stuck.join_next().await {
+        assert_eq!(status.unwrap(), StatusCode::NO_CONTENT);
+    }
+    busy.rollback().await.unwrap();
+}
+
+#[sqlx::test]
+async fn using_a_link_while_a_newer_one_is_made_ends_well(pool: PgPool) {
+    let setup = setup(pool).await;
+    let cookie = other_cookie(&setup.app).await;
+    let body = json!({"email": "new@example.test", "password": OTHER_PASSWORD});
+    let asked = setup.post("/api/account/email", body, Some(&cookie)).await;
+    assert_eq!(asked.status(), StatusCode::NO_CONTENT);
+    let email = setup.postbox.only_link("new@example.test", "new-email");
+    let password = setup.password_link(OTHER_EMAIL).await;
+    for (uri, body) in [
+        ("/api/links/email", json!({"token": email})),
+        (
+            "/api/links/password",
+            json!({"token": password, "password": NEW_PASSWORD}),
+        ),
+    ] {
+        // What `send_link` does: first the account, then the link before this one.
+        let mut newer = setup.pool.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM accounts WHERE id = 2 FOR UPDATE")
+            .execute(&mut *newer)
+            .await
+            .unwrap();
+        let using = tokio::spawn({
+            let (app, cookie) = (setup.app.clone(), cookie.clone());
+            async move { api(&app, Method::POST, uri, Some(body), Some(&cookie)).await }
+        });
+        assert!(waits_for_a_lock(&setup.pool, &using).await, "{uri}");
+        sqlx::query("DELETE FROM email_links WHERE account_id = 2 AND purpose = $1")
+            .bind(uri.rsplit('/').next())
+            .execute(&mut *newer)
+            .await
+            .unwrap();
+        newer.commit().await.unwrap();
+        let late = using.await.unwrap();
+        expect_error(late, StatusCode::GONE, "link_not_valid").await;
+    }
+}
+
+#[sqlx::test]
+async fn a_reset_by_the_operator_ends_the_links_of_the_administrator(pool: PgPool) {
+    let setup = setup(pool).await;
+    let token = setup.password_link(ADMIN_EMAIL).await;
+    db::admin_reset(&setup.pool, ADMIN_EMAIL, NEW_PASSWORD)
+        .await
+        .unwrap();
+    let body = json!({"token": token, "password": "eight purple squids"});
+    let late = setup.post("/api/links/password", body, None).await;
+    expect_error(late, StatusCode::GONE, "link_not_valid").await;
 }
 
 #[sqlx::test]
@@ -520,6 +603,8 @@ async fn a_new_address_counts_once_its_owner_has_confirmed_it(pool: PgPool) {
     );
     let token = setup.postbox.only_link(new, "new-email");
 
+    let to_old_address = setup.password_link(OTHER_EMAIL).await;
+
     // Whoever gets the letter by mistake cannot take the account over with it.
     let confirm = async |cookie| {
         let body = json!({"token": token});
@@ -543,6 +628,9 @@ async fn a_new_address_counts_once_its_owner_has_confirmed_it(pool: PgPool) {
     let body = json!({"token": invitation, "password": NEW_PASSWORD, "language": "en"});
     let invited = setup.post("/api/links/join", body, None).await;
     expect_error(invited, StatusCode::GONE, "link_not_valid").await;
+    let body = json!({"token": to_old_address, "password": NEW_PASSWORD});
+    let forgotten = setup.post("/api/links/password", body, None).await;
+    expect_error(forgotten, StatusCode::GONE, "link_not_valid").await;
 }
 
 #[sqlx::test]
@@ -673,11 +761,19 @@ async fn the_link_stands_in_the_letter_and_only_its_hash_here(pool: PgPool) {
 #[sqlx::test]
 async fn without_an_email_service_the_answer_says_so_to_everybody(pool: PgPool) {
     seed_admin(&pool).await;
+    seed_other(&pool).await;
     let clock = TestClock::new(Utc.with_ymd_and_hms(2026, 12, 21, 12, 0, 0).unwrap());
     let app = app(state_with_mail(pool, clock, Mailer::none()), None);
     for email in [ADMIN_EMAIL, "nobody@example.test"] {
         let uri = "/api/auth/forgot-password";
         let response = api(&app, Method::POST, uri, Some(json!({"email": email})), None).await;
+        expect_error(response, StatusCode::BAD_GATEWAY, "email_not_sent").await;
+    }
+    let cookie = admin_cookie(&app).await;
+    for email in [OTHER_EMAIL, "free@example.test"] {
+        let body = json!({"email": email, "password": ADMIN_PASSWORD});
+        let uri = "/api/account/email";
+        let response = api(&app, Method::POST, uri, Some(body), Some(&cookie)).await;
         expect_error(response, StatusCode::BAD_GATEWAY, "email_not_sent").await;
     }
 }

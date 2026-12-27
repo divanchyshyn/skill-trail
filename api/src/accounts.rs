@@ -12,7 +12,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::FromRow;
-use tokio::time::{sleep, timeout};
+use tokio::time::sleep;
 
 use crate::{
     api::{ApiJson, is_unique_violation},
@@ -180,6 +180,7 @@ async fn start_session(
         .bind(now)
         .execute(&mut *transaction)
         .await?;
+    links::forget_expired(&mut transaction, now).await?;
     sqlx::query(
         "DELETE FROM sessions
          WHERE token_hash IN (
@@ -312,7 +313,7 @@ async fn join(
     State(state): State<AppState>,
     ApiJson(body): ApiJson<JoinRequest>,
 ) -> Result<Response, ApiError> {
-    let password_hash =
+    let (_, password_hash) =
         password_for_link(&state, &body.token, Purpose::Invite, body.password).await?;
     let mut transaction = state.pool.begin().await?;
     let link = links::redeem(
@@ -355,9 +356,10 @@ async fn set_forgotten_password(
     State(state): State<AppState>,
     ApiJson(body): ApiJson<ForgottenPasswordRequest>,
 ) -> Result<StatusCode, ApiError> {
-    let password_hash =
+    let (account_id, password_hash) =
         password_for_link(&state, &body.token, Purpose::Password, body.password).await?;
     let mut transaction = state.pool.begin().await?;
+    links::lock_account(&mut transaction, account_id).await?;
     let link = links::redeem(
         &mut transaction,
         &body.token,
@@ -393,19 +395,20 @@ async fn set_forgotten_password(
 }
 
 /// Checks the new password before the link is used up, so that a bad one can be
-/// corrected. Without a valid link there is no slow work to do.
+/// corrected. Without a valid link there is no slow work to do. Returns the
+/// account of the link and the hash of the password.
 async fn password_for_link(
     state: &AppState,
     token: &str,
     purpose: Purpose,
     password: String,
-) -> Result<String, ApiError> {
+) -> Result<(Option<i64>, String), ApiError> {
     let link = links::find(state, token).await?;
     if link.purpose != purpose {
         return Err(ApiError::link_not_valid());
     }
     passwords::validate(&password, &link.email)?;
-    state.passwords.hash(password).await
+    Ok((link.account_id, state.passwords.hash(password).await?))
 }
 
 /// The link proves that the address works, and the session that it is the owner
@@ -416,6 +419,7 @@ async fn confirm_email(
     ApiJson(body): ApiJson<TokenRequest>,
 ) -> Result<Json<SessionResponse>, ApiError> {
     let mut transaction = state.pool.begin().await?;
+    links::lock_account(&mut transaction, Some(session.account_id)).await?;
     let link = links::redeem(
         &mut transaction,
         &body.token,
@@ -505,7 +509,9 @@ struct NewEmailRequest {
 }
 
 /// Sends a link to the new address. Nothing changes until it is used. An address
-/// that somebody else has gets no link, and the answer does not say so.
+/// that somebody else has gets no link, and the answer does not say so. Only while
+/// the email service has trouble is there a difference: somebody who is signed in
+/// should learn that no email is coming.
 async fn ask_for_new_email(
     session: CurrentSession,
     State(state): State<AppState>,
@@ -518,6 +524,9 @@ async fn ask_for_new_email(
         return Err(ApiError::validation("That is your address already."));
     }
     confirm(&state, client, &owner, body.password).await?;
+    if !state.mailer.is_connected() {
+        return Err(ApiError::email_not_sent());
+    }
     let (sent, ()) = tokio::join!(
         links::send_address_link(&state, session.account_id, &email),
         sleep(ANSWER_AFTER),
@@ -604,12 +613,13 @@ impl Owner {
         })
     }
 
-    /// Usually takes a moment. If it takes longer, nobody has to wait for it.
+    /// Waits until the letter is on its way, because the server may stand still
+    /// after an answer. It goes on when whoever asked does not wait.
     async fn tell(self, state: &AppState, letter: Letter<'static>) {
         let state = state.clone();
         let sending = tokio::spawn(async move {
             links::send_notice(&state, self.account_id, &self.email, self.language, letter).await;
         });
-        let _ = timeout(ANSWER_AFTER, sending).await;
+        let _ = sending.await;
     }
 }

@@ -4,7 +4,7 @@ use sqlx::{PgConnection, PgPool, migrate::Migrator};
 
 use crate::{
     domain::{Language, normalize_email},
-    passwords,
+    links, passwords,
 };
 
 static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
@@ -225,7 +225,7 @@ pub async fn admin_take_over(pool: &PgPool, email: &str, password: &str) -> anyh
 }
 
 /// Lets the administrator back in with a new address and password, whatever
-/// happened before, and signs out every device of that account.
+/// happened before, signs out every device of that account and ends its links.
 pub async fn admin_reset(pool: &PgPool, email: &str, password: &str) -> anyhow::Result<()> {
     let (email, password_hash) = checked_credentials(email, password)?;
     let mut transaction = pool.begin().await.context("start the reset")?;
@@ -253,6 +253,9 @@ pub async fn admin_reset(pool: &PgPool, email: &str, password: &str) -> anyhow::
         .execute(&mut *transaction)
         .await
         .context("sign out every device")?;
+    links::forget_all(&mut transaction, admin)
+        .await
+        .context("end the links")?;
     transaction.commit().await.context("commit the reset")
 }
 

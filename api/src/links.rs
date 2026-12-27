@@ -7,13 +7,17 @@
 use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
 use sqlx::{PgConnection, Postgres, Transaction};
+use tokio::sync::SemaphorePermit;
 
 use crate::{
     auth::{hash_token, new_token},
     domain::Language,
     error::ApiError,
     letters::Letter,
-    limits::{MOST_ACCOUNTS, MOST_EMAILS_A_DAY, MOST_EMAILS_A_MONTH, MOST_PASSWORD_EMAILS_A_MONTH},
+    limits::{
+        MOST_ACCOUNTS, MOST_EMAILS_A_MONTH, MOST_LINKS_A_DAY, MOST_NOTICES_A_DAY,
+        MOST_PASSWORD_LINKS_A_MONTH,
+    },
     state::AppState,
 };
 
@@ -129,11 +133,109 @@ pub async fn forget_invitation(connection: &mut PgConnection, email: &str) -> sq
     Ok(())
 }
 
+/// Clears away what has ended. Whatever somebody else is busy with can wait for the next time.
+pub async fn forget_expired(connection: &mut PgConnection, now: DateTime<Utc>) -> sqlx::Result<()> {
+    sqlx::query(
+        "DELETE FROM email_links WHERE token_hash IN (
+             SELECT token_hash FROM email_links WHERE expires_at <= $1 FOR UPDATE SKIP LOCKED
+         )",
+    )
+    .bind(now)
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+/// Keeps an account as it is until the transaction is over. Whoever changes an
+/// account together with its links or emails has to do this first, so that two
+/// of them never wait for each other.
+pub async fn lock_account(
+    connection: &mut PgConnection,
+    account_id: Option<i64>,
+) -> sqlx::Result<Option<i64>> {
+    sqlx::query_scalar("SELECT id FROM accounts WHERE id = $1 FOR UPDATE")
+        .bind(account_id)
+        .fetch_optional(connection)
+        .await
+}
+
+/// The work in the database before an email goes out, for one email at a time.
+/// However many are asked for, they never hold more than one connection. If they
+/// took more, everybody would have to wait, and the wait would tell that there is
+/// an account behind an address.
+struct Desk<'a> {
+    transaction: Transaction<'static, Postgres>,
+    now: DateTime<Utc>,
+    _place: SemaphorePermit<'a>,
+}
+
+/// How many emails of one kind may go out.
+struct Quota {
+    kind: &'static str,
+    a_day: i64,
+    a_month: i64,
+}
+
+impl<'a> Desk<'a> {
+    async fn open(state: &'a AppState) -> Result<Self, ApiError> {
+        let place = state
+            .email_desk
+            .acquire()
+            .await
+            .map_err(|_| ApiError::internal())?;
+        Ok(Self {
+            transaction: state.pool.begin().await?,
+            now: state.clock.now(),
+            _place: place,
+        })
+    }
+
+    async fn close(self) -> sqlx::Result<()> {
+        self.transaction.commit().await
+    }
+
+    /// Counts an email before it is sent, or refuses it.
+    async fn count(&mut self, quota: Quota, account_id: Option<i64>) -> Result<(), ApiError> {
+        // For the moment when two versions of the app are running.
+        sqlx::query("LOCK TABLE sent_emails IN SHARE ROW EXCLUSIVE MODE")
+            .execute(&mut *self.transaction)
+            .await?;
+        sqlx::query("DELETE FROM sent_emails WHERE sent_at <= $1")
+            .bind(self.now - Duration::days(31))
+            .execute(&mut *self.transaction)
+            .await?;
+        let (all, of_this_kind, today): (i64, i64, i64) = sqlx::query_as(
+            "SELECT count(*),
+                    count(*) FILTER (WHERE kind = $2),
+                    count(*) FILTER (WHERE account_id = $1 AND kind = $2 AND sent_at > $3)
+             FROM sent_emails",
+        )
+        .bind(account_id)
+        .bind(quota.kind)
+        .bind(self.now - Duration::days(1))
+        .fetch_one(&mut *self.transaction)
+        .await?;
+        if all >= MOST_EMAILS_A_MONTH || of_this_kind >= quota.a_month || today >= quota.a_day {
+            let kind = quota.kind;
+            tracing::warn!(kind, all, of_this_kind, today, "too many emails were sent");
+            return Err(ApiError::too_many_emails());
+        }
+        sqlx::query("INSERT INTO sent_emails (sent_at, kind, account_id) VALUES ($1, $2, $3)")
+            .bind(self.now)
+            .bind(quota.kind)
+            .bind(account_id)
+            .execute(&mut *self.transaction)
+            .await?;
+        Ok(())
+    }
+}
+
 /// Who asked for a link to choose a new password.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum AskedBy {
-    /// Anybody who typed the address. They cannot use up all the emails there are.
+    /// Anybody who typed the address. They must not use up all the emails there are.
     Anybody,
+    /// Can still help when somebody else has used up the links for the day.
     Administrator,
 }
 
@@ -142,31 +244,33 @@ pub async fn send_password_link(
     account_id: i64,
     asked_by: AskedBy,
 ) -> Result<(), ApiError> {
-    let now = state.clock.now();
-    let mut transaction = state.pool.begin().await?;
-    // Locked first, always before the emails: deleting an account does it in that order.
+    let mut desk = Desk::open(state).await?;
     let (email, language): (String, String) = sqlx::query_as(
         "SELECT email, language FROM accounts
          WHERE id = $1 AND email IS NOT NULL AND blocked_at IS NULL
          FOR UPDATE",
     )
     .bind(account_id)
-    .fetch_optional(&mut *transaction)
+    .fetch_optional(&mut *desk.transaction)
     .await?
     .ok_or_else(ApiError::account_not_found)?;
-    let language = Language::from_db(&language).ok_or_else(ApiError::internal)?;
-    let most = match asked_by {
-        AskedBy::Anybody => MOST_PASSWORD_EMAILS_A_MONTH,
-        AskedBy::Administrator => MOST_EMAILS_A_MONTH,
+    let (a_day, a_month) = match asked_by {
+        AskedBy::Anybody => (MOST_LINKS_A_DAY, MOST_PASSWORD_LINKS_A_MONTH),
+        AskedBy::Administrator => (MOST_EMAILS_A_MONTH, MOST_EMAILS_A_MONTH),
     };
-    count_email(&mut transaction, "password", Some(account_id), most, now).await?;
+    let quota = Quota {
+        kind: "password",
+        a_day,
+        a_month,
+    };
+    desk.count(quota, Some(account_id)).await?;
     let link = Link {
         purpose: Purpose::Password,
         email,
         account_id: Some(account_id),
-        language,
+        language: Language::from_db(&language).ok_or_else(ApiError::internal)?,
     };
-    send_link(state, transaction, &link, now).await
+    send_link(state, desk, &link).await
 }
 
 /// Sends a link to the address that an account is to have from now on. If somebody
@@ -176,30 +280,27 @@ pub async fn send_address_link(
     account_id: i64,
     new_email: &str,
 ) -> Result<(), ApiError> {
-    let now = state.clock.now();
-    let mut transaction = state.pool.begin().await?;
+    let mut desk = Desk::open(state).await?;
     let language: String = sqlx::query_scalar(
         "SELECT language FROM accounts WHERE id = $1 AND blocked_at IS NULL FOR UPDATE",
     )
     .bind(account_id)
-    .fetch_optional(&mut *transaction)
+    .fetch_optional(&mut *desk.transaction)
     .await?
     .ok_or_else(ApiError::account_not_found)?;
-    count_email(
-        &mut transaction,
-        "email",
-        Some(account_id),
-        MOST_EMAILS_A_MONTH,
-        now,
-    )
-    .await?;
+    let quota = Quota {
+        kind: "email",
+        a_day: MOST_LINKS_A_DAY,
+        a_month: MOST_EMAILS_A_MONTH,
+    };
+    desk.count(quota, Some(account_id)).await?;
     let taken: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM accounts WHERE email = $1)")
         .bind(new_email)
-        .fetch_one(&mut *transaction)
+        .fetch_one(&mut *desk.transaction)
         .await?;
     if taken {
         // It counts all the same. Otherwise the limit would tell what the answer does not.
-        transaction.commit().await?;
+        desk.close().await?;
         return Ok(());
     }
     let link = Link {
@@ -208,7 +309,7 @@ pub async fn send_address_link(
         account_id: Some(account_id),
         language: Language::from_db(&language).ok_or_else(ApiError::internal)?,
     };
-    send_link(state, transaction, &link, now).await
+    send_link(state, desk, &link).await
 }
 
 /// Invites somebody. A second invitation to the same address replaces the first.
@@ -217,10 +318,13 @@ pub async fn send_invitation(
     email: &str,
     language: Language,
 ) -> Result<(), ApiError> {
-    let now = state.clock.now();
-    let mut transaction = state.pool.begin().await?;
-    // This also makes sure that two invitations are counted one after the other.
-    count_email(&mut transaction, "invite", None, MOST_EMAILS_A_MONTH, now).await?;
+    let mut desk = Desk::open(state).await?;
+    let quota = Quota {
+        kind: "invite",
+        a_day: MOST_EMAILS_A_MONTH,
+        a_month: MOST_EMAILS_A_MONTH,
+    };
+    desk.count(quota, None).await?;
     let (exists, others): (bool, i64) = sqlx::query_as(
         "SELECT EXISTS (SELECT 1 FROM accounts WHERE email = $1),
                 (SELECT count(*) FROM accounts)
@@ -228,8 +332,8 @@ pub async fn send_invitation(
                    WHERE purpose = 'invite' AND email <> $1 AND expires_at > $2)",
     )
     .bind(email)
-    .bind(now)
-    .fetch_one(&mut *transaction)
+    .bind(desk.now)
+    .fetch_one(&mut *desk.transaction)
     .await?;
     if exists {
         return Err(ApiError::account_exists());
@@ -243,7 +347,7 @@ pub async fn send_invitation(
         account_id: None,
         language,
     };
-    send_link(state, transaction, &link, now).await
+    send_link(state, desk, &link).await
 }
 
 /// Tells the owner what has happened to the account. It has happened already, so
@@ -256,17 +360,16 @@ pub async fn send_notice(
     letter: Letter<'_>,
 ) {
     let counted = async {
-        let mut transaction = state.pool.begin().await?;
-        let now = state.clock.now();
-        count_email(
-            &mut transaction,
-            "notice",
-            account_id,
-            MOST_EMAILS_A_MONTH,
-            now,
-        )
-        .await?;
-        transaction.commit().await?;
+        let mut desk = Desk::open(state).await?;
+        // The account can be gone by now.
+        let account_id = lock_account(&mut desk.transaction, account_id).await?;
+        let quota = Quota {
+            kind: "notice",
+            a_day: MOST_NOTICES_A_DAY,
+            a_month: MOST_EMAILS_A_MONTH,
+        };
+        desk.count(quota, account_id).await?;
+        desk.close().await?;
         Ok::<_, ApiError>(())
     };
     if let Err(error) = counted.await {
@@ -276,62 +379,17 @@ pub async fn send_notice(
     }
 }
 
-/// Counts an email before it is sent, or refuses it. Nobody else can count until
-/// the transaction is over.
-async fn count_email(
-    transaction: &mut Transaction<'_, Postgres>,
-    kind: &str,
-    account_id: Option<i64>,
-    most_a_month: i64,
-    now: DateTime<Utc>,
-) -> Result<(), ApiError> {
-    sqlx::query("LOCK TABLE sent_emails IN SHARE ROW EXCLUSIVE MODE")
-        .execute(&mut **transaction)
-        .await?;
-    sqlx::query("DELETE FROM sent_emails WHERE sent_at <= $1")
-        .bind(now - Duration::days(31))
-        .execute(&mut **transaction)
-        .await?;
-    let (all, today): (i64, i64) = sqlx::query_as(
-        "SELECT count(*),
-                count(*) FILTER (WHERE account_id = $1 AND kind = $2 AND sent_at > $3)
-         FROM sent_emails",
-    )
-    .bind(account_id)
-    .bind(kind)
-    .bind(now - Duration::days(1))
-    .fetch_one(&mut **transaction)
-    .await?;
-    if all >= most_a_month || today >= MOST_EMAILS_A_DAY {
-        tracing::warn!(kind, all, today, "too many emails have been sent");
-        return Err(ApiError::too_many_emails());
-    }
-    sqlx::query("INSERT INTO sent_emails (sent_at, kind, account_id) VALUES ($1, $2, $3)")
-        .bind(now)
-        .bind(kind)
-        .bind(account_id)
-        .execute(&mut **transaction)
-        .await?;
-    Ok(())
-}
-
 /// Stores the link in place of the one before it, and sends it.
-async fn send_link(
-    state: &AppState,
-    mut transaction: Transaction<'_, Postgres>,
-    link: &Link,
-    now: DateTime<Utc>,
-) -> Result<(), ApiError> {
+async fn send_link(state: &AppState, mut desk: Desk<'_>, link: &Link) -> Result<(), ApiError> {
+    forget_expired(&mut desk.transaction, desk.now).await?;
     sqlx::query(
         "DELETE FROM email_links
-         WHERE expires_at <= $1
-            OR (purpose = $2 AND (account_id = $3 OR (purpose = 'invite' AND email = $4)))",
+         WHERE purpose = $1 AND (account_id = $2 OR (purpose = 'invite' AND email = $3))",
     )
-    .bind(now)
     .bind(link.purpose.as_str())
     .bind(link.account_id)
     .bind(&link.email)
-    .execute(&mut *transaction)
+    .execute(&mut *desk.transaction)
     .await?;
     let (token, token_hash) = new_token();
     sqlx::query(
@@ -344,11 +402,11 @@ async fn send_link(
     .bind(&link.email)
     .bind(link.account_id)
     .bind(link.language.as_str())
-    .bind(now)
-    .bind(now + link.purpose.lifetime())
-    .execute(&mut *transaction)
+    .bind(desk.now)
+    .bind(desk.now + link.purpose.lifetime())
+    .execute(&mut *desk.transaction)
     .await?;
-    transaction.commit().await?;
+    desk.close().await?;
 
     // The address of the app is ours to know. A request could claim another one.
     let address = format!(

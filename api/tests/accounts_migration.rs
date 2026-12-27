@@ -21,6 +21,11 @@ const BEFORE: [&str; 8] = [
     include_str!("../migrations/0008_book_covers.sql"),
 ];
 const ACCOUNTS: &str = include_str!("../migrations/0009_accounts.sql");
+/// The app of today needs these too.
+const AFTER: [&str; 2] = [
+    include_str!("../migrations/0010_traffic.sql"),
+    include_str!("../migrations/0011_email_links.sql"),
+];
 
 async fn run(pool: &PgPool, sql: &str) {
     sqlx::raw_sql(sql).execute(pool).await.unwrap();
@@ -47,6 +52,9 @@ async fn the_family_keeps_its_records_and_stays_signed_in(pool: PgPool) {
         .unwrap();
 
     run(&pool, ACCOUNTS).await;
+    for migration in AFTER {
+        run(&pool, migration).await;
+    }
 
     let app = test_app(pool.clone(), TestClock::default_test());
     let tablet = Some("skill_trail_session=tablet");
