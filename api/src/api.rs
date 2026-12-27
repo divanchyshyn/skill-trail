@@ -170,7 +170,7 @@ async fn is_signed_in(state: &AppState, token: Option<String>) -> bool {
 }
 
 /// Counts what is sent, piece by piece as it leaves. A download that is broken
-/// off counts only as far as it came.
+/// off counts as far as it had left, which is nearly all of a small file.
 fn counted(mut response: Response, state: AppState, client: Client, today: NaiveDate) -> Response {
     let length = length(&response);
     if length > 0 {

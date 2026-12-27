@@ -283,7 +283,8 @@ pub async fn load_export_snapshot(pool: &PgPool, account_id: i64) -> Result<Expo
     Ok(snapshot)
 }
 
-pub fn build_archive(exported_at: DateTime<Utc>, snapshot: &ExportSnapshot) -> Result<Vec<u8>> {
+/// The text of `skill-trail.json`.
+pub fn document_json(exported_at: DateTime<Utc>, snapshot: &ExportSnapshot) -> Result<String> {
     let exported_at = exported_at.to_rfc3339_opts(SecondsFormat::Secs, true);
     let document = ExportDocument {
         format_version: FORMAT_VERSION,
@@ -295,7 +296,11 @@ pub fn build_archive(exported_at: DateTime<Utc>, snapshot: &ExportSnapshot) -> R
     };
     let mut json = serde_json::to_string_pretty(&document).context("serialize export JSON")?;
     json.push('\n');
+    Ok(json)
+}
 
+pub fn build_archive(exported_at: DateTime<Utc>, snapshot: &ExportSnapshot) -> Result<Vec<u8>> {
+    let json = document_json(exported_at, snapshot)?;
     let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
     archive

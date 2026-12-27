@@ -155,6 +155,15 @@ async fn files_stop_for_strangers_when_the_day_is_used_up(pool: PgPool) {
             assert_eq!(status, StatusCode::OK, "it is the next day");
         }
     }
+    // The new day has an amount of its own, also for the instance that has seen both.
+    sqlx::query("UPDATE traffic SET bytes = $2 WHERE day = $1")
+        .bind(today.succ_opt())
+        .bind(FULL_DAY)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let refused = load(&app, "/assets/large.js", "203.0.113.8").await;
+    assert_eq!(refused, StatusCode::SERVICE_UNAVAILABLE);
 }
 
 #[sqlx::test]
