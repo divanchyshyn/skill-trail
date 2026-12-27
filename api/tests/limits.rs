@@ -12,8 +12,8 @@ use axum::{
 };
 use chrono::{NaiveDate, TimeZone, Utc};
 use common::{
-    ORIGIN, StaticFixture, TestClock, admin_cookie, api, create_book, json_body, other_cookie,
-    seed_admin, seed_other, test_app,
+    ORIGIN, StaticFixture, TestClock, admin_cookie, api, create_book, create_reading, expect_error,
+    json_body, other_cookie, seed_admin, seed_other, test_app,
 };
 use http_body_util::BodyExt;
 use serde_json::json;
@@ -296,8 +296,9 @@ async fn an_account_has_room_for_a_hundred_thousand_readings(pool: PgPool) {
     // Deleted ones take up room as well.
     sqlx::query(
         "INSERT INTO reading_records
-             (account_id, book_id, activity_date, pages, active_seconds, deleted_at)
-         SELECT 1, $1, DATE '2026-12-01', 1, 60, now() FROM generate_series(1, 99999)",
+             (account_id, book_id, activity_date, pages, active_seconds, created_at, deleted_at)
+         SELECT 1, $1, DATE '2026-12-01', 1, 60, DATE '2026-12-01', now()
+         FROM generate_series(1, 99999)",
     )
     .bind(book)
     .execute(&pool)
@@ -327,6 +328,33 @@ async fn an_account_has_room_for_a_hundred_thousand_readings(pool: PgPool) {
     assert_eq!(json_body(refused).await["error"]["code"], "account_full");
     // The one that is stored can still be confirmed to a device that missed the answer.
     assert_eq!(add("a").await.status(), StatusCode::OK);
+}
+
+#[sqlx::test]
+async fn an_account_cannot_be_filled_with_readings_in_a_day(pool: PgPool) {
+    let app = test_app(pool.clone(), TestClock::default_test());
+    seed_admin(&pool).await;
+    let cookie = admin_cookie(&app).await;
+    let book = create_book(&app, &cookie, "A long one").await["id"].as_i64();
+    let add = || create_reading(&app, &cookie, book.unwrap(), "2026-12-20", 1, 60);
+    // Without an id of the client, and deleted at once, they count as well.
+    sqlx::query(
+        "INSERT INTO reading_records
+             (account_id, book_id, activity_date, pages, active_seconds, deleted_at)
+         SELECT 1, $1, DATE '2026-12-01', 1, 60, now() FROM generate_series(1, 999)",
+    )
+    .bind(book)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(add().await.status(), StatusCode::CREATED);
+    expect_error(add().await, StatusCode::CONFLICT, "account_full").await;
+
+    sqlx::query("UPDATE reading_records SET created_at = created_at - interval '1 day'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(add().await.status(), StatusCode::CREATED);
 }
 
 #[sqlx::test]

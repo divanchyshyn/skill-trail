@@ -39,7 +39,7 @@ A release starts only when the user asks for it. It takes about four minutes.
 **From the moment a release starts until it has finished, nobody merges anything into `main`.** Tell the other sessions before you start and when it is done. If `main` changes, the release stops, and a migration may already have been applied.
 
 1. On GitHub, open **Actions → Release to production → Run workflow** on `main`, and approve it when asked.
-2. If the release contains new migrations, this first run stops and lists them, with the database untouched. Check that the version now live still works with them, and take a snapshot in Neon. Then run the workflow again with `schema_change` set to `reviewed-with-snapshot` and the snapshot's name in `snapshot_reference`. That name is public.
+2. If the release contains new migrations, this first run stops and lists them, with the database untouched. Check that the version now live still works with them, and take a snapshot in Neon. Then run the workflow again with `schema_change` set to `reviewed-with-snapshot` and the snapshot's name in `snapshot_reference`. That name is public. The free plan has room for one snapshot, so delete the one before. **Delete each within 90 days**: it also holds accounts that are deleted later, and the privacy page promises that they are gone by then.
 3. Open the site and check it. Add a line to [Release history](#release-history).
 
 What the workflow does: it takes the exact image that CI built and tested for the latest commit on `main`, applies confirmed migrations, starts the new version without visitors, checks it, then sends it all traffic. If a check fails, the old version stays or comes back, but **a migration is not undone**. It cannot tell whether a snapshot really exists, and it never signs in or writes data.
@@ -70,6 +70,12 @@ $previousRevision = '<PREVIOUS_REVISION>'
 Then check the site and `/api/health`.
 
 To undo a migration, restore the Neon snapshot. This has not been practised, so make a plan first.
+
+## When the database has used up its month
+
+Neon gives 100 hours a month for free, counted for its size 1. At the smallest size, 0.25, that is 400 hours; the database falls asleep after five minutes without a question. A month has more hours than that, so somebody who asks for something every few minutes, day and night, can use them all up. Nobody needs an account for that. Then the site answers with errors until the next month begins, and nothing is lost.
+
+Look at the hours in the Neon project now and then. If they run out, wait for the new month; a paid plan is the user's decision. Under the settings of the compute, keep the largest size at 0.25, or the hours go up to eight times as fast.
 
 ## Switch the site off
 

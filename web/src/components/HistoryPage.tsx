@@ -4,7 +4,7 @@ import { ApiError, api } from '../api'
 import { waterBehindWords as water } from '../dive/waterColour'
 import { formatDay, formatDuration, formatNumber, pageWord } from '../format'
 import type { Copy } from '../i18n'
-import { loggedDays, type LoggedReading } from '../logbook'
+import { loggedDays, titlesOf, type LoggedReading } from '../logbook'
 import type { Book, Language, NewReading, Reading } from '../types'
 import { storedPicture } from './DiveScene'
 import { ReadingFields } from './ReadingFields'
@@ -39,6 +39,7 @@ export function HistoryPage({
   const [message, setMessage] = useState<Message | null>(null)
 
   const days = useMemo(() => loggedDays(readings), [readings])
+  const titles = useMemo(() => titlesOf(books), [books])
   const editing = readings.find((reading) => reading.id === editingId)
   const picture = storedPicture()
 
@@ -90,7 +91,9 @@ export function HistoryPage({
       >
         <span className="reading-depth">{formatNumber(reading.depth, language)} m</span>{' '}
         <span className="reading-what">
-          <span className={sameBook ? 'visually-hidden' : undefined}>{reading.bookTitle} </span>
+          <span className={sameBook ? 'visually-hidden' : undefined}>
+            {titles.get(reading.bookId)}{' '}
+          </span>
           <small className={reading.pages === 1 ? 'visually-hidden' : undefined}>
             {formatNumber(reading.pages, language)} {pageWord(reading.pages, language)}
           </small>

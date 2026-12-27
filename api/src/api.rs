@@ -8,7 +8,7 @@ use axum::{
         HeaderMap, HeaderValue, Method, StatusCode,
         header::{
             CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_SECURITY_POLICY,
-            CONTENT_TYPE, ORIGIN, SET_COOKIE,
+            CONTENT_TYPE, ORIGIN, SET_COOKIE, STRICT_TRANSPORT_SECURITY,
         },
     },
     middleware::{self, Next},
@@ -36,7 +36,7 @@ use crate::{
     error::ApiError,
     export::{build_archive, load_export_snapshot},
     library::{Edition, LibraryError, PictureId},
-    limits::{Client, MOST_BOOKS, MOST_READINGS},
+    limits::{Client, MOST_BOOKS, MOST_READINGS, MOST_READINGS_A_DAY},
     state::AppState,
     workshop::{Submarine, SubmarineRow, is_part, normalize_name},
 };
@@ -147,6 +147,11 @@ async fn request_guard(State(state): State<AppState>, request: Request, next: Ne
         HeaderValue::from_static("nosniff"),
     );
     headers.insert("x-frame-options", HeaderValue::from_static("DENY"));
+    // Browsers obey this only over HTTPS, so it does nothing during development.
+    headers.insert(
+        STRICT_TRANSPORT_SECURITY,
+        HeaderValue::from_static("max-age=31536000"),
+    );
     headers.insert("referrer-policy", HeaderValue::from_static("no-referrer"));
     headers.insert(
         "permissions-policy",
@@ -612,17 +617,17 @@ async fn create_reading(
     }
 
     let result = sqlx::query_as::<_, ReadingRow>(
-        "WITH inserted AS (
-             INSERT INTO reading_records
-                 (account_id, book_id, activity_date, pages, active_seconds, request_id)
-             SELECT $1, $2, $3, $4, $5, $6
-             WHERE (SELECT count(*) FROM reading_records WHERE account_id = $1) < $7
-             ON CONFLICT DO NOTHING
-             RETURNING id, book_id, activity_date, pages, active_seconds
-         )
-         SELECT i.id, i.book_id, b.title AS book_title, i.activity_date, i.pages, i.active_seconds
-         FROM inserted i
-         JOIN books b ON b.id = i.book_id",
+        "INSERT INTO reading_records
+             (account_id, book_id, activity_date, pages, active_seconds, request_id)
+         SELECT $1, $2, $3, $4, $5, $6
+         FROM (
+             SELECT count(*) AS all_of_them,
+                    count(*) FILTER (WHERE created_at > now() - interval '1 day') AS new_ones
+             FROM reading_records WHERE account_id = $1
+         ) AS stored
+         WHERE stored.all_of_them < $7 AND stored.new_ones < $8
+         ON CONFLICT DO NOTHING
+         RETURNING id, book_id, activity_date, pages, active_seconds",
     )
     .bind(session.account_id)
     .bind(body.book_id)
@@ -631,6 +636,7 @@ async fn create_reading(
     .bind(body.active_seconds)
     .bind(&body.request_id)
     .bind(MOST_READINGS)
+    .bind(MOST_READINGS_A_DAY)
     .fetch_optional(&state.pool)
     .await;
     match result {
@@ -653,10 +659,9 @@ async fn reading_from_earlier_attempt(
     request_id: &Option<String>,
 ) -> Result<ReadingRow, ApiError> {
     sqlx::query_as::<_, ReadingRow>(
-        "SELECT r.id, r.book_id, b.title AS book_title, r.activity_date, r.pages, r.active_seconds
-         FROM reading_records r
-         JOIN books b ON b.id = r.book_id
-         WHERE r.account_id = $1 AND r.request_id = $2",
+        "SELECT id, book_id, activity_date, pages, active_seconds
+         FROM reading_records
+         WHERE account_id = $1 AND request_id = $2",
     )
     .bind(account_id)
     .bind(request_id)
@@ -675,19 +680,14 @@ async fn update_reading(
     body.validate(oslo_today(state.clock.now()))?;
 
     let result = sqlx::query_as::<_, ReadingRow>(
-        "WITH changed AS (
-             UPDATE reading_records
-             SET book_id = $3,
-                 activity_date = $4,
-                 pages = $5,
-                 active_seconds = $6,
-                 updated_at = $7
-             WHERE account_id = $1 AND id = $2 AND deleted_at IS NULL
-             RETURNING id, book_id, activity_date, pages, active_seconds
-         )
-         SELECT c.id, c.book_id, b.title AS book_title, c.activity_date, c.pages, c.active_seconds
-         FROM changed c
-         JOIN books b ON b.id = c.book_id",
+        "UPDATE reading_records
+         SET book_id = $3,
+             activity_date = $4,
+             pages = $5,
+             active_seconds = $6,
+             updated_at = $7
+         WHERE account_id = $1 AND id = $2 AND deleted_at IS NULL
+         RETURNING id, book_id, activity_date, pages, active_seconds",
     )
     .bind(session.account_id)
     .bind(id)
@@ -735,11 +735,11 @@ async fn get_progress(
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     let rows = sqlx::query_as::<_, ReadingRow>(
-        "SELECT r.id, r.book_id, b.title AS book_title, r.activity_date, r.pages, r.active_seconds
-         FROM reading_records r
-         JOIN books b ON b.id = r.book_id
-         WHERE r.account_id = $1 AND r.deleted_at IS NULL
-         ORDER BY r.activity_date, r.id",
+        // Without the titles. Repeated in every reading, they would make the answer many times larger.
+        "SELECT id, book_id, activity_date, pages, active_seconds
+         FROM reading_records
+         WHERE account_id = $1 AND deleted_at IS NULL
+         ORDER BY activity_date, id",
     )
     .bind(session.account_id)
     .fetch_all(&state.pool)

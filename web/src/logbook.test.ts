@@ -6,7 +6,6 @@ import type { Reading } from './types'
 const reading = (id: number, activityDate: string, pages = 1): Reading => ({
   id,
   bookId: 1,
-  bookTitle: 'Månebok',
   activityDate,
   pages,
   activeSeconds: 240 * pages,

@@ -105,7 +105,7 @@ export function GrownUpArea({
       menu={<WorkspaceNav page={page} copy={copy} onNavigate={onNavigate} />}
     >
       {page === 'progress' && (
-        <ProgressPage progress={progress} language={language} copy={copy} />
+        <ProgressPage progress={progress} books={books} language={language} copy={copy} />
       )}
 
       {page === 'history' && (

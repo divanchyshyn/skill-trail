@@ -76,7 +76,7 @@ async fn manual_readings_validate_persist_and_belong_to_the_shared_workspace(poo
     let saved = create_reading(&app, &cookie, book_id, "2026-12-20", 2, 480).await;
     assert_eq!(saved.status(), StatusCode::CREATED);
     let saved = json_body(saved).await;
-    assert_eq!(saved["bookTitle"], "Månebok");
+    assert_eq!(saved["bookId"], book_id);
     assert_eq!(saved["activityDate"], "2026-12-20");
     assert_eq!(saved["pages"], 2);
     assert_eq!(saved["activeSeconds"], 480);

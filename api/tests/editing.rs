@@ -45,7 +45,6 @@ async fn readings_can_be_corrected_and_soft_deleted_and_database_can_restore_the
     let changed = json_body(changed).await;
     assert_eq!(changed["id"], id);
     assert_eq!(changed["bookId"], night_book);
-    assert_eq!(changed["bookTitle"], "Nattboken");
     assert_eq!(changed["activityDate"], "2026-12-21");
     assert_eq!(changed["pages"], 4);
     assert_eq!(changed["activeSeconds"], 720);
@@ -68,7 +67,7 @@ async fn readings_can_be_corrected_and_soft_deleted_and_database_can_restore_the
     assert_eq!(progress["summary"]["secondsPerPage"], 180.0);
     assert_eq!(progress["summary"]["currentStreakDays"], 1);
     assert_eq!(progress["readings"].as_array().unwrap().len(), 1);
-    assert_eq!(progress["readings"][0]["bookTitle"], "Nattboken");
+    assert_eq!(progress["readings"][0]["bookId"], night_book);
     assert_eq!(progress["readings"][0]["activityDate"], "2026-12-21");
 
     let deleted = api(&app, Method::DELETE, &edit_uri, None, Some(&cookie)).await;
@@ -268,7 +267,6 @@ async fn a_book_title_can_be_corrected_without_changing_its_records(pool: PgPool
         json_body(api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await).await;
     assert_eq!(progress["readings"][0]["id"], reading_id);
     assert_eq!(progress["readings"][0]["bookId"], book_id);
-    assert_eq!(progress["readings"][0]["bookTitle"], "Måneboka");
     assert_eq!(progress["summary"]["totalSeconds"], 480);
 
     let other_uri = format!("/api/books/{other_id}");

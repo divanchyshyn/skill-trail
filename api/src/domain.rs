@@ -128,7 +128,6 @@ pub fn current_streak(today: NaiveDate, dates: &[NaiveDate]) -> i32 {
 pub struct ReadingRow {
     pub id: i64,
     pub book_id: i64,
-    pub book_title: String,
     pub activity_date: NaiveDate,
     pub pages: i32,
     pub active_seconds: i32,
@@ -158,7 +157,6 @@ pub struct ProgressSummary {
 pub struct ReadingProgress {
     pub id: i64,
     pub book_id: i64,
-    pub book_title: String,
     pub activity_date: NaiveDate,
     pub pages: i32,
     pub active_seconds: i32,
@@ -171,7 +169,6 @@ impl ReadingProgress {
             seconds_per_page: row.active_seconds as f64 / row.pages as f64,
             id: row.id,
             book_id: row.book_id,
-            book_title: row.book_title,
             activity_date: row.activity_date,
             pages: row.pages,
             active_seconds: row.active_seconds,
@@ -263,7 +260,6 @@ mod tests {
         ReadingRow {
             id,
             book_id: 1,
-            book_title: "Bok".to_string(),
             activity_date,
             pages,
             active_seconds,

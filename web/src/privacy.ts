@@ -55,7 +55,7 @@ export function privacyText(language: Language, { name, email }: Contact): Priva
           {
             title: 'Hvor lenge',
             items: [
-              'Til du sletter kontoen. Det gjør du selv i innstillingene, under kontoen. Da forsvinner alt fra appen med en gang, og fra sikkerhetskopiene innen 90 dager.',
+              'Til du sletter kontoen. Det gjør du selv i innstillingene, under kontoen. Da forsvinner alt fra appen med en gang, og fra sikkerhetskopiene innen 90 dager. Like lenge står det i en logg hva som skjedde med et kontonummer, men ikke hvem det var.',
               'En enkelt side som du sletter, skjules først og forsvinner for godt sammen med kontoen.',
             ],
           },
@@ -110,7 +110,7 @@ export function privacyText(language: Language, { name, email }: Contact): Priva
           {
             title: 'For how long',
             items: [
-              'Until you delete the account. You do that yourself in the settings, under your account. Everything leaves the app at once, and the backups within 90 days.',
+              'Until you delete the account. You do that yourself in the settings, under your account. Everything leaves the app at once, and the backups within 90 days. For just as long, a log says what happened to an account number, but not whose it was.',
               'A single page that you delete is hidden first, and goes for good together with the account.',
             ],
           },

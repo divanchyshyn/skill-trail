@@ -54,12 +54,6 @@ impl<K: Eq + Hash> Allowance<K> {
         Ok(())
     }
 
-    /// Whether `take` would refuse now.
-    pub fn is_used_up(&self, key: &K) -> bool {
-        let now = Instant::now();
-        when_full(&self.entries(), key, now) + self.refill - now > self.burst
-    }
-
     /// Uses up what has been spent already, however much that is.
     pub fn charge(&self, key: K, amount: u32) {
         self.charge_at(key, amount, Instant::now());
@@ -208,6 +202,8 @@ pub const MOST_BOOKS: i64 = 1_000;
 /// Every page read with the clock is one: thirty a day for nine years. Deleted
 /// ones count, because they stay stored.
 pub const MOST_READINGS: i64 = 100_000;
+/// Nobody reads that much. It takes months to fill an account on purpose.
+pub const MOST_READINGS_A_DAY: i64 = 1_000;
 /// The devices that can be signed in. One more signs out the one unused for longest.
 pub const MOST_SESSIONS: i64 = 50;
 
@@ -223,6 +219,15 @@ pub const MOST_PASSWORD_LINKS_A_MONTH: i64 = 150;
 pub const MOST_LINKS_A_DAY: i64 = 3;
 /// More than links, so that nobody can use them up quickly and then do something unnoticed.
 pub const MOST_NOTICES_A_DAY: i64 = 10;
+/// Of each kind, to one account. So nobody can use up what there is for everybody.
+pub const MOST_OF_A_KIND_A_MONTH: i64 = 30;
+/// Only for what the administrator sends, and for notices to the administrator.
+pub const EMAILS_FOR_ADMINISTRATOR: i64 = 30;
+
+/// Wrong codes for the admin area in a day. The password was right each time, so
+/// the administrator is told soon, and a guess in a million gets few tries.
+pub const WRONG_CODES_BEFORE_WARNING: usize = 5;
+pub const MOST_WRONG_CODES_A_DAY: usize = 20;
 
 /// What an account may do that is expensive for the server or for others.
 pub struct AccountLimits {
@@ -237,7 +242,7 @@ impl Default for AccountLimits {
     fn default() -> Self {
         Self {
             library: Allowance::new(60, Duration::from_secs(20)),
-            exports: Allowance::new(5, Duration::from_secs(600)),
+            exports: Allowance::new(5, Duration::from_secs(3600)),
             export_place: Semaphore::new(1),
         }
     }

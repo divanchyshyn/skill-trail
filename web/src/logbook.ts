@@ -1,6 +1,11 @@
 import { METRES_PER_PAGE } from './depth'
 import type { WaitingReading } from './readingSession'
-import type { Reading } from './types'
+import type { Book, Reading } from './types'
+
+/** A reading only has the number of its book. */
+export function titlesOf(books: Book[]): Map<number, string> {
+  return new Map(books.map(({ id, title }) => [id, title]))
+}
 
 export function sortOldestFirst(readings: Reading[]): Reading[] {
   return [...readings].sort(

@@ -25,7 +25,7 @@ How the current code works. [PRODUCT.md](PRODUCT.md) says what is still planned.
 | `email_links` | The links sent by email. What has ended is removed at the next sign-in or email: the SHA-256 hash of the secret in each, what it is for, where it went, the account (none for an invitation), the language and when it ends |
 | `sent_emails` | When an email was sent, of which kind and for which account, for a month. Never to which address |
 | `admin_authenticator` | The secret that the administrator's authenticator app shares with the server, when a code from it was first used, and the last half minute whose code was used |
-| `security_events` | What has happened to accounts: when, what and to which account, by number. No email addresses |
+| `security_events` | What has happened to accounts: when, what and to which account, by number. No email addresses. What a reader can do again and again is only noted five times a day |
 
 The database repeats the important rules: valid language, non-empty titles, positive pages and seconds, a book of the same account, and a short name for the submarine. Deleting an account's row removes everything that belongs to it.
 
@@ -44,7 +44,7 @@ The database repeats the important rules: valid language, non-empty titles, posi
 - One network address gets 600 requests at once and then 10 a second. It can load 300 MB at once, and that amount grows back within a day.
 - All visitors together get 2 GB a day, counted as the bytes leave (`api/src/traffic.rs`). After that the files of the app go only to devices that are signed in, until midnight in Oslo. The page itself and the API always answer, and the page has a line of text for when the app does not load. The amount is stored after every 5 MB, because an instance that goes to sleep forgets the rest. A stranger with several addresses can use up a day on purpose. Then nobody can start on a new device before midnight, but the bill stays small.
 - These limits bound the data, not the number of requests: Google counts a refused request too.
-- An account has room for 1,000 books, 100,000 readings (deleted ones count) and 50 signed-in devices; one more signs out the one unused for longest. It can put 60 questions to the library at once and then one every 20 seconds, and make 5 exports at once and then one every 10 minutes. The numbers are in `api/src/limits.rs`.
+- An account has room for 1,000 books, 100,000 readings (deleted ones count), 1,000 of them stored within a day, and 50 signed-in devices; one more signs out the one unused for longest. It can put 60 questions to the library at once and then one every 20 seconds, and make 5 exports at once and then one an hour. The numbers are in `api/src/limits.rs`.
 - Every change must come from the configured origin. The content security policy allows scripts, images and connections from the app's own origin only, and camera and microphone are turned off.
 
 ## Links by email
@@ -57,7 +57,7 @@ There is no public sign-up. Somebody gets an account by an invitation, chooses a
 - A link to a new address works only for somebody who is signed in to that account. Otherwise a typing error would give the account to a stranger.
 - Asking for a new password gives the same answer after three seconds, whether there is an account or not, and also when the email could not be sent. So does asking for an address that somebody else has, except while the email service has trouble. What went wrong is in the log, without the address. The work behind these answers uses one database connection at a time, so that many requests for one account slow nobody else down.
 - After a new password, a new address or a deletion, an email tells the owner; about a new address, at the old one.
-- At most 250 emails go out in 31 days, because 300 a month are free. At most 150 of them are links for forgotten passwords, so strangers cannot use up the rest. One account gets three links of each kind and ten notices a day, and one visitor can ask ten times at once and then every two minutes. Somebody who knows an address can use up its three links. The administrator can still send one.
+- At most 250 emails go out in 31 days, because 300 a month are free. At most 150 of them are links for forgotten passwords, so strangers cannot use up the rest. The last 30 are for what the administrator sends and is told, so no reader can use up all of them. One account gets three links of each kind and ten notices a day, and thirty of each in the month, and one visitor can ask ten times at once and then every two minutes. Somebody who knows an address can use up its three links. The administrator can still send one.
 - Whoever changes an account together with its links or emails locks the row of the account first (`lock_account`), so that two of them never wait for each other.
 - There is room for 25 accounts, open invitations included.
 - Every email ends with a link to the privacy page.
@@ -69,7 +69,7 @@ The administrator invites people and helps them with their accounts at `#/admin`
 
 - It is locked twice: with the password, and with six digits from an authenticator app (`api/src/totp.rs`, RFC 6238). They open it for 15 minutes and on that device only.
 - The password alone is enough to add the app the first time, so do that right after setting up the administrator. An email tells the administrator about it. After that only `skill-trail admin reset` removes the app, for example when the phone is lost.
-- A code counts for the half minute it belongs to and the ones before and after, and opens the area once. Five wrong codes are allowed, then one every five minutes. Then an email tells the administrator, at most once a day, because whoever tries codes has the password.
+- A code counts for the half minute it belongs to and the ones before and after, and opens the area once. Five wrong codes are allowed, then one every five minutes, and never more than 20 in a day. After the fifth in a day an email tells the administrator, because whoever tries codes has the password. `skill-trail admin reset` starts the count over.
 - The secret of the app is stored as it is, because the server has to calculate with it. It is not in the export or the backup.
 - The administrator's own account cannot be blocked, signed out or deleted there. Nobody can become administrator over HTTP.
 - Blocking ends the sessions of the account and its links at once. The records stay until the account is deleted.
@@ -177,7 +177,7 @@ It has no password hashes and no links. The command never replaces a file, reads
 - A part that this version of the app does not know is kept, not refused: it may come from a later version.
 - Everything is written in one transaction, so a failure leaves no data behind. Two books with the same title, for example, are only found by the database.
 - Accounts, books and readings keep their numbers, because the order of readings on the same day depends on them. New ones continue after the highest restored number.
-- The export has no created or changed times. Restored rows get the time of the restore; no screen shows it.
+- The export has no created or changed times. Restored readings get the day they were read, and the other rows the time of the restore; no screen shows it.
 - Error messages name records by number and never quote titles, email addresses or the submarine's name, because they can end up in cloud logs.
 
 ## Frontend

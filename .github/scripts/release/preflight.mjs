@@ -44,17 +44,22 @@ export function assertRequiredJobs(jobs, required = REQUIRED_CI_JOBS) {
 
 export function selectArtifact(artifacts, sha) {
   const prefix = `skill-trail-image-${sha}-`;
-  const candidates = artifacts
-    .filter(
-      (artifact) =>
-        artifact.name.startsWith(prefix) &&
-        !artifact.expired &&
-        Number.isSafeInteger(artifact.size_in_bytes) &&
-        artifact.size_in_bytes > 0,
-    )
-    .sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at));
+  const candidates = artifacts.filter(
+    (artifact) =>
+      artifact.name.startsWith(prefix) &&
+      !artifact.expired &&
+      Number.isSafeInteger(artifact.size_in_bytes) &&
+      artifact.size_in_bytes > 0,
+  );
   if (candidates.length === 0) {
     fail("The verified CI run has no live image artifact for this commit.");
+  }
+  // Every job of a run can store files, so a second image may come from somewhere else.
+  if (candidates.length > 1) {
+    fail(
+      "The verified CI run has more than one image for this commit. " +
+        "If all its jobs were run again, delete the older one; otherwise find out where it comes from.",
+    );
   }
   return candidates[0];
 }

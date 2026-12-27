@@ -9,6 +9,7 @@ use crate::state::AppState;
 const KEPT_DAYS: i64 = 90;
 /// Far more than there will be, unless somebody makes them on purpose.
 const MOST_EVENTS: i64 = 10_000;
+const MOST_REPEATS_A_DAY: i64 = 5;
 
 /// Each one also has a sentence in both languages in `web/src/i18n.ts`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,7 +33,7 @@ pub enum Event {
     AuthenticatorAdded,
     AdminOpened,
     WrongCode,
-    /// So many that there are none left for now.
+    /// So many in a day that somebody may be guessing.
     CodesUsedUp,
     /// `skill-trail admin reset`
     AdminReset,
@@ -62,6 +63,12 @@ impl Event {
             Self::AdminReset => "admin_reset",
         }
     }
+
+    /// Whoever is signed in can do these again and again. After a few in a day
+    /// they say nothing new, and would push everything else out of the log.
+    fn can_be_repeated(self) -> bool {
+        matches!(self, Self::PasswordChanged | Self::OthersSignedOut)
+    }
 }
 
 /// Belongs in the transaction of what has happened, if there is one.
@@ -71,13 +78,46 @@ pub async fn record(
     account_id: Option<i64>,
     now: DateTime<Utc>,
 ) -> sqlx::Result<()> {
-    sqlx::query("INSERT INTO security_events (happened_at, kind, account_id) VALUES ($1, $2, $3)")
-        .bind(now)
-        .bind(event.as_str())
-        .bind(account_id)
-        .execute(connection)
-        .await?;
+    sqlx::query(
+        "INSERT INTO security_events (happened_at, kind, account_id)
+         SELECT $1, $2, $3
+         WHERE NOT $4 OR $5 > (
+             SELECT count(*) FROM security_events
+             WHERE kind = $2 AND account_id = $3 AND happened_at > $6
+         )",
+    )
+    .bind(now)
+    .bind(event.as_str())
+    .bind(account_id)
+    .bind(event.can_be_repeated())
+    .bind(MOST_REPEATS_A_DAY)
+    .bind(now - Duration::days(1))
+    .execute(connection)
+    .await?;
     Ok(())
+}
+
+/// When wrong codes were typed in the last day, the first one first. A reset by
+/// the operator starts over, because the password is a new one.
+pub async fn wrong_codes(
+    connection: &mut PgConnection,
+    account_id: i64,
+    now: DateTime<Utc>,
+) -> sqlx::Result<Vec<DateTime<Utc>>> {
+    sqlx::query_scalar(
+        "SELECT happened_at FROM security_events
+         WHERE kind = $1 AND account_id = $2 AND happened_at > $3 AND id > (
+             SELECT COALESCE(max(id), 0) FROM security_events
+             WHERE kind = $4 AND account_id = $2
+         )
+         ORDER BY happened_at",
+    )
+    .bind(Event::WrongCode.as_str())
+    .bind(account_id)
+    .bind(now - Duration::days(1))
+    .bind(Event::AdminReset.as_str())
+    .fetch_all(connection)
+    .await
 }
 
 /// Says whether it was the first time in a day.

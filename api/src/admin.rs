@@ -21,7 +21,7 @@ use crate::{
     error::ApiError,
     events::{self, Event},
     letters::Letter,
-    limits::Client,
+    limits::{Client, MOST_WRONG_CODES_A_DAY, WRONG_CODES_BEFORE_WARNING},
     links::{self, AskedBy},
     state::AppState,
     totp,
@@ -176,6 +176,11 @@ async fn open(
         let now = state.clock.now();
         let mut transaction = state.pool.begin().await?;
         links::lock_account(&mut transaction, Some(account_id)).await?;
+        let wrong = events::wrong_codes(&mut transaction, account_id, now).await?;
+        if wrong.len() >= MOST_WRONG_CODES_A_DAY {
+            let wait = wrong[0] + Duration::days(1) - now;
+            return Err(ApiError::too_many_codes(wait.num_seconds().unsigned_abs()));
+        }
         let (secret, is_new): (Vec<u8>, bool) = sqlx::query_as(
             // Locked, so that nobody puts another secret in its place meanwhile.
             "SELECT secret, confirmed_at IS NULL FROM admin_authenticator
@@ -205,7 +210,7 @@ async fn open(
         if !is_right {
             events::record(&mut transaction, Event::WrongCode, Some(account_id), now).await?;
             // The password was right, so this may be somebody who should not have it.
-            let is_guessing = state.admin_codes.is_used_up(&account_id)
+            let is_guessing = wrong.len() + 1 >= WRONG_CODES_BEFORE_WARNING
                 && events::record_once_a_day(&mut transaction, Event::CodesUsedUp, account_id, now)
                     .await?;
             transaction.commit().await?;

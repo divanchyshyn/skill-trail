@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
 import { nearestPoint, paceByBook, paceScale, paceTrend } from './bookPace'
+import { newBook } from './demo/fakeServer'
 import type { Reading } from './types'
+
+const books = [newBook(1, 'Bok 1'), newBook(2, 'Bok 2')]
 
 let id = 0
 const reading = (bookId: number, activityDate: string, secondsPerPage = 240, pages = 1): Reading => ({
   id: (id += 1),
   bookId,
-  bookTitle: `Bok ${bookId}`,
   activityDate,
   pages,
   activeSeconds: secondsPerPage * pages,
@@ -15,26 +17,32 @@ const reading = (bookId: number, activityDate: string, secondsPerPage = 240, pag
 })
 
 const book = (...seconds: number[]) =>
-  paceByBook(seconds.map((value) => reading(1, '2026-12-01', value)))[0]
+  paceByBook(seconds.map((value) => reading(1, '2026-12-01', value)), books)[0]
 
 describe('time per page in each book', () => {
   it('puts the book read last first and counts pages from the start of each', () => {
-    const books = paceByBook([
-      reading(2, '2026-12-03', 200),
-      reading(1, '2026-12-01', 300),
-      reading(1, '2026-12-02', 240, 3),
-      reading(2, '2026-12-04', 220),
-      reading(1, '2026-12-03', 180),
-    ])
-    expect(books.map(({ title, pages }) => [title, pages])).toEqual([
+    const paces = paceByBook(
+      [
+        reading(2, '2026-12-03', 200),
+        reading(1, '2026-12-01', 300),
+        reading(1, '2026-12-02', 240, 3),
+        reading(2, '2026-12-04', 220),
+        reading(1, '2026-12-03', 180),
+      ],
+      books,
+    )
+    expect(paces.map(({ title, pages }) => [title, pages])).toEqual([
       ['Bok 2', 2],
       ['Bok 1', 5],
     ])
-    expect(books[1].points.map(({ at }) => at)).toEqual([1, 3, 5])
+    expect(paces[1].points.map(({ at }) => at)).toEqual([1, 3, 5])
   })
 
   it('divides all seconds by all pages', () => {
-    const [only] = paceByBook([reading(1, '2026-12-01', 600), reading(1, '2026-12-02', 240, 2)])
+    const [only] = paceByBook(
+      [reading(1, '2026-12-01', 600), reading(1, '2026-12-02', 240, 2)],
+      books,
+    )
     expect(only.secondsPerPage).toBe(360)
   })
 })

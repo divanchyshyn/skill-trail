@@ -1,5 +1,5 @@
-import { sortOldestFirst } from './logbook'
-import type { Reading } from './types'
+import { sortOldestFirst, titlesOf } from './logbook'
+import type { Book, Reading } from './types'
 
 export interface PacePoint {
   id: number
@@ -20,12 +20,13 @@ export interface BookPace {
 }
 
 /** Time per page in each book, the book read last first. */
-export function paceByBook(readings: Reading[]): BookPace[] {
+export function paceByBook(readings: Reading[], all: Book[]): BookPace[] {
+  const titles = titlesOf(all)
   const books = new Map<number, BookPace & { seconds: number }>()
   for (const reading of sortOldestFirst(readings)) {
     const book = books.get(reading.bookId) ?? {
       bookId: reading.bookId,
-      title: reading.bookTitle,
+      title: titles.get(reading.bookId) ?? '',
       pages: 0,
       seconds: 0,
       secondsPerPage: 0,

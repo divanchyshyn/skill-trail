@@ -81,12 +81,16 @@ test("selects only a live nonempty artifact belonging to this commit", () => {
       artifact("something-else"),
       artifact(`skill-trail-image-${SHA}-999`, { expired: true }),
       artifact(`skill-trail-image-${SHA}-998`, { size_in_bytes: 0 }),
-      artifact(`skill-trail-image-${SHA}-997`, { created_at: "2026-12-22T11:00:00Z" }),
-      artifact(`skill-trail-image-${SHA}-996`, { created_at: "2026-12-22T12:00:00Z" }),
+      artifact(`skill-trail-image-${SHA}-996`),
     ],
     SHA,
   );
   assert.equal(selected.name, `skill-trail-image-${SHA}-996`);
+});
+
+test("refuses to choose between two images", () => {
+  const images = [1, 2].map((number) => artifact(`skill-trail-image-${SHA}-${number}`));
+  assert.throws(() => selectArtifact(images, SHA), /more than one image/);
 });
 
 test("rejects missing or expired image artifacts", () => {

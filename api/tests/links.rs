@@ -20,7 +20,7 @@ use skill_trail::{
     api::app,
     db,
     domain::Language,
-    links::{AskedBy, send_invitation, send_password_link},
+    links::{AskedBy, send_address_link, send_invitation, send_password_link},
     mail::{MailError, Mailer},
     state::Clock,
 };
@@ -299,6 +299,59 @@ async fn emails_are_limited_for_each_account_and_in_all(pool: PgPool) {
         1,
         "old ones are forgotten"
     );
+}
+
+#[sqlx::test]
+async fn one_account_cannot_use_up_the_emails_of_everybody(pool: PgPool) {
+    let setup = setup(pool).await;
+    let sent = async |kind: &str, account: Option<i64>, amount: i64| {
+        sqlx::query(
+            "INSERT INTO sent_emails (sent_at, kind, account_id)
+             SELECT $1, $2, $3 FROM generate_series(1, $4)",
+        )
+        .bind(setup.clock.now() - TimeDelta::days(2))
+        .bind(kind)
+        .bind(account)
+        .bind(amount)
+        .execute(&setup.pool)
+        .await
+        .unwrap();
+    };
+    let change_password = async |cookie: &str, old: &str, new: &str| {
+        let body = json!({"password": old, "newPassword": new});
+        let uri = "/api/account/password";
+        let done = api(&setup.app, Method::PUT, uri, Some(body), Some(cookie)).await;
+        assert_eq!(done.status(), StatusCode::NO_CONTENT);
+        setup.postbox.empty().len()
+    };
+    let (cookie, admin) = (
+        other_cookie(&setup.app).await,
+        admin_cookie(&setup.app).await,
+    );
+    // Thirty of each kind in a month, but the administrator always hears of a change.
+    for account in [1, 2] {
+        sent("notice", Some(account), 30).await;
+    }
+    sent("email", Some(2), 29).await;
+    let first = "eight purple squids";
+    assert_eq!(change_password(&cookie, OTHER_PASSWORD, first).await, 0);
+    assert_eq!(change_password(&admin, ADMIN_PASSWORD, first).await, 1);
+    let ask = || send_address_link(&setup.state, 2, GUEST);
+    ask().await.unwrap();
+    assert!(ask().await.is_err());
+    setup.postbox.empty();
+
+    // The last thirty are for the administrator.
+    sent("notice", None, 220 - setup.count("sent_emails").await).await;
+    let send = |asked_by| send_password_link(&setup.state, 2, asked_by);
+    assert!(send(AskedBy::Anybody).await.is_err());
+    send(AskedBy::Administrator).await.unwrap();
+    send_invitation(&setup.state, GUEST, Language::Nb)
+        .await
+        .unwrap();
+    setup.postbox.empty();
+    assert_eq!(change_password(&admin, first, ADMIN_PASSWORD).await, 1);
+    assert_eq!(setup.count("sent_emails").await, 223);
 }
 
 #[sqlx::test]

@@ -1,4 +1,4 @@
-use std::io::{Cursor, Write};
+use std::io::{self, BufWriter, Cursor, Write};
 
 use anyhow::{Context, Result};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -8,10 +8,7 @@ use sqlx::{FromRow, PgPool, Postgres, Transaction};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
-use crate::{
-    domain::{Language, ReadingRow},
-    workshop::SubmarineRow,
-};
+use crate::{domain::Language, workshop::SubmarineRow};
 
 /// The version of `skill-trail.json`. Raise it when the format changes, and
 /// teach `restore` to read both versions so older backups stay usable.
@@ -82,7 +79,7 @@ impl From<BookRow> for ExportBook {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, FromRow, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ExportReading {
     pub id: i64,
@@ -92,20 +89,6 @@ pub struct ExportReading {
     pub pages: i32,
     pub active_seconds: i32,
     pub seconds_per_page: f64,
-}
-
-impl From<ReadingRow> for ExportReading {
-    fn from(row: ReadingRow) -> Self {
-        Self {
-            seconds_per_page: row.active_seconds as f64 / row.pages as f64,
-            id: row.id,
-            book_id: row.book_id,
-            book_title: row.book_title,
-            activity_date: row.activity_date,
-            pages: row.pages,
-            active_seconds: row.active_seconds,
-        }
-    }
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -161,10 +144,11 @@ fn csv_text(value: &str) -> String {
     format!("\"{}\"", safe.replace('"', "\"\""))
 }
 
-fn books_csv(books: &[ExportBook]) -> String {
-    let mut output = String::from("\u{feff}book_id,title,finished_on,pages\r\n");
+fn write_books_csv(mut output: impl Write, books: &[ExportBook]) -> io::Result<()> {
+    output.write_all("\u{feff}book_id,title,finished_on,pages\r\n".as_bytes())?;
     for book in books {
-        output.push_str(&format!(
+        write!(
+            output,
             "{},{},{},{}\r\n",
             book.id,
             csv_text(&book.title),
@@ -176,17 +160,19 @@ fn books_csv(books: &[ExportBook]) -> String {
                 .and_then(|cover| cover.pages)
                 .map(|pages| pages.to_string())
                 .unwrap_or_default(),
-        ));
+        )?;
     }
-    output
+    output.flush()
 }
 
-fn readings_csv(readings: &[ExportReading]) -> String {
-    let mut output = String::from(
-        "\u{feff}reading_id,activity_date,book_id,book_title,pages,active_seconds,seconds_per_page\r\n",
-    );
+fn write_readings_csv(mut output: impl Write, readings: &[ExportReading]) -> io::Result<()> {
+    output.write_all(
+        "\u{feff}reading_id,activity_date,book_id,book_title,pages,active_seconds,seconds_per_page\r\n"
+            .as_bytes(),
+    )?;
     for reading in readings {
-        output.push_str(&format!(
+        write!(
+            output,
             "{},{},{},{},{},{},{:.3}\r\n",
             reading.id,
             reading.activity_date,
@@ -195,9 +181,9 @@ fn readings_csv(readings: &[ExportReading]) -> String {
             reading.pages,
             reading.active_seconds,
             reading.seconds_per_page,
-        ));
+        )?;
     }
-    output
+    output.flush()
 }
 
 /// Start the read-only transaction used for one export and establish its snapshot.
@@ -251,8 +237,9 @@ pub async fn read_export_snapshot(
     .into_iter()
     .map(ExportBook::from)
     .collect();
-    let readings = sqlx::query_as::<_, ReadingRow>(
-        "SELECT r.id, r.book_id, b.title AS book_title, r.activity_date, r.pages, r.active_seconds
+    let readings = sqlx::query_as::<_, ExportReading>(
+        "SELECT r.id, r.book_id, b.title AS book_title, r.activity_date, r.pages, r.active_seconds,
+                r.active_seconds::float8 / r.pages AS seconds_per_page
          FROM reading_records r
          JOIN books b ON b.id = r.book_id
          WHERE r.account_id = $1 AND r.deleted_at IS NULL
@@ -261,10 +248,7 @@ pub async fn read_export_snapshot(
     .bind(account_id)
     .fetch_all(&mut **transaction)
     .await
-    .context("read readings for export")?
-    .into_iter()
-    .map(ExportReading::from)
-    .collect();
+    .context("read readings for export")?;
     Ok(ExportSnapshot {
         settings,
         submarine,
@@ -283,8 +267,12 @@ pub async fn load_export_snapshot(pool: &PgPool, account_id: i64) -> Result<Expo
     Ok(snapshot)
 }
 
-/// The text of `skill-trail.json`.
-pub fn document_json(exported_at: DateTime<Utc>, snapshot: &ExportSnapshot) -> Result<String> {
+/// Writes `skill-trail.json`.
+pub fn write_document(
+    mut output: impl Write,
+    exported_at: DateTime<Utc>,
+    snapshot: &ExportSnapshot,
+) -> Result<()> {
     let exported_at = exported_at.to_rfc3339_opts(SecondsFormat::Secs, true);
     let document = ExportDocument {
         format_version: FORMAT_VERSION,
@@ -294,32 +282,29 @@ pub fn document_json(exported_at: DateTime<Utc>, snapshot: &ExportSnapshot) -> R
         books: &snapshot.books,
         reading_records: &snapshot.readings,
     };
-    let mut json = serde_json::to_string_pretty(&document).context("serialize export JSON")?;
-    json.push('\n');
-    Ok(json)
+    serde_json::to_writer_pretty(&mut output, &document).context("write export JSON")?;
+    output.write_all(b"\n")?;
+    output.flush()?;
+    Ok(())
 }
 
 pub fn build_archive(exported_at: DateTime<Utc>, snapshot: &ExportSnapshot) -> Result<Vec<u8>> {
-    let json = document_json(exported_at, snapshot)?;
+    // Each file is written straight into the archive, so that nothing is in memory twice.
     let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
     archive
         .start_file(JSON_ENTRY, options)
         .context("start export JSON entry")?;
-    archive
-        .write_all(json.as_bytes())
-        .context("write export JSON entry")?;
+    write_document(BufWriter::new(&mut archive), exported_at, snapshot)?;
     archive
         .start_file("books.csv", options)
         .context("start books CSV entry")?;
-    archive
-        .write_all(books_csv(&snapshot.books).as_bytes())
+    write_books_csv(BufWriter::new(&mut archive), &snapshot.books)
         .context("write books CSV entry")?;
     archive
         .start_file("reading_records.csv", options)
         .context("start readings CSV entry")?;
-    archive
-        .write_all(readings_csv(&snapshot.readings).as_bytes())
+    write_readings_csv(BufWriter::new(&mut archive), &snapshot.readings)
         .context("write readings CSV entry")?;
     let cursor = archive.finish().context("finish export archive")?;
     Ok(cursor.into_inner())

@@ -3,20 +3,21 @@ import { useMemo } from 'react'
 import { paceByBook, paceScale } from '../bookPace'
 import { formatDuration, formatLongTime, formatNumber } from '../format'
 import type { Copy } from '../i18n'
-import type { Language, Progress } from '../types'
+import type { Book, Language, Progress } from '../types'
 import { BookPaceChart } from './BookPaceChart'
 
 interface ProgressPageProps {
   progress: Progress
+  books: Book[]
   language: Language
   copy: Copy
 }
 
 /** The totals, and the time per page through each book. */
-export function ProgressPage({ progress, language, copy }: ProgressPageProps) {
+export function ProgressPage({ progress, books, language, copy }: ProgressPageProps) {
   const { summary, readings } = progress
-  const books = useMemo(() => paceByBook(readings), [readings])
-  const scale = useMemo(() => paceScale(books), [books])
+  const paces = useMemo(() => paceByBook(readings, books), [readings, books])
+  const scale = useMemo(() => paceScale(paces), [paces])
 
   const numbers: [label: string, value: string][] = [
     [copy.progress.streak, formatNumber(summary.currentStreakDays, language)],
@@ -40,12 +41,12 @@ export function ProgressPage({ progress, language, copy }: ProgressPageProps) {
         ))}
       </dl>
 
-      {books.length > 0 && (
+      {paces.length > 0 && (
         <section className="paces" aria-labelledby="paces-title">
           <h2 id="paces-title">{copy.progress.byBookTitle}</h2>
           <p className="form-note">{copy.progress.byBookNote}</p>
           <div>
-            {books.map((book) => (
+            {paces.map((book) => (
               <BookPaceChart
                 key={book.bookId}
                 copy={copy}
