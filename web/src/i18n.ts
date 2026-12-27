@@ -522,7 +522,7 @@ const nb: Copy = {
     inviteLanguage: 'Språk i e-posten',
     inviteButton: 'Send invitasjon',
     invited: 'Invitasjonen er på vei til {email}.',
-    invitationsTitle: 'Åpne invitasjoner',
+    invitationsTitle: 'Invitasjoner som venter',
     invitationDates: 'Sendt {sent}, virker til {end}',
     cancelInvitation: 'Trekk tilbake invitasjonen',
     invitationCancelled: 'Lenka til {email} virker ikke lenger.',
