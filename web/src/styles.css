@@ -711,6 +711,19 @@ a {
   font-size: 1.2rem;
 }
 
+.account-address {
+  overflow-wrap: anywhere;
+}
+
+.account-form {
+  width: 100%;
+  max-width: 26rem;
+}
+
+.account-form > :is(.form-note, .form-actions, .password-field) {
+  margin-bottom: 0.6rem;
+}
+
 .switch-row {
   display: flex;
   width: 100%;

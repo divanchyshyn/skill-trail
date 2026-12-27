@@ -22,7 +22,7 @@ import {
 } from '../readingSession'
 import { isNearlyRead, stationAt, stationsOf } from '../stations'
 import { LONGEST_PAGE_MS, elapsedMs, elapsedWholeSeconds } from '../stopwatch'
-import type { Book, Language, NewReading } from '../types'
+import type { Book, Language, NewReading, Session } from '../types'
 import { osloDate } from '../useOsloDate'
 import type { Records } from '../useRecords'
 import { useRoute } from '../useRoute'
@@ -57,6 +57,9 @@ interface WorkspaceProps {
   /** Ends the session on the server and forgets what this device keeps. */
   onSignOut: () => Promise<void>
   logoutError: boolean
+  account: Session
+  onSession: (session: Session) => void
+  onAccountDeleted: () => void
 }
 
 /** Everything behind the password: the dive, the reading screen and the grown-up area. */
@@ -70,6 +73,9 @@ export function Workspace({
   onLanguageChange,
   onSignOut,
   logoutError,
+  account,
+  onSession,
+  onAccountDeleted,
 }: WorkspaceProps) {
   const { progress, books, session, change, sync, changeSubmarine, changeBook } = records
   const { clock, waiting } = session
@@ -425,6 +431,9 @@ export function Workspace({
           signingOut={signingOut}
           logoutError={logoutError}
           onSignOut={() => void signOut()}
+          account={account}
+          onSession={onSession}
+          onAccountDeleted={onAccountDeleted}
         />
       )}
     </>

@@ -8,6 +8,13 @@ export interface Session {
   language: Language
 }
 
+/** What a link from an email is for, and for which address. */
+export interface OpenedLink {
+  purpose: 'invite' | 'password' | 'email'
+  email: string
+  language: Language
+}
+
 export interface Book {
   id: number
   title: string

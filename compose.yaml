@@ -58,6 +58,16 @@ services:
       target: web-dev
     command: ["node", "e2e/library.mjs"]
 
+  # Stands in for the email service in the browser tests, and shows them the letters.
+  mail:
+    profiles: ["e2e"]
+    build:
+      context: .
+      target: web-dev
+    command: ["node", "e2e/mail.mjs"]
+    ports:
+      - "127.0.0.1:${MAIL_PORT:-18091}:8091"
+
   db-test:
     image: postgres:17
     profiles: ["test"]

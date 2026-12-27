@@ -693,13 +693,66 @@
   padding: max(1.1rem, env(safe-area-inset-top)) 1.1rem max(1.1rem, env(safe-area-inset-bottom));
 }
 
-.gate form {
+.gate-box,
+.gate-box form {
   display: flex;
   width: 100%;
   max-width: 24rem;
   flex-direction: column;
   gap: 0.9rem;
+}
+
+.gate-box {
   margin: min(8dvh, 5rem) auto auto;
+}
+
+.gate-box p {
+  line-height: 1.5;
+}
+
+.gate-box .main-button {
+  min-height: 3.9rem;
+  margin-top: 0.4rem;
+  font-size: 1.4rem;
+}
+
+.gate-notice {
+  padding: 0.75rem 0.9rem;
+  border-radius: 0.8rem;
+  background: var(--key);
+}
+
+.gate-address {
+  overflow-wrap: anywhere;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.large-field[readonly] {
+  border-color: var(--edge);
+  color: var(--light-soft);
+  font-size: 1.1rem;
+}
+
+/* The button that shows the password lies over the end of the field. */
+
+.password-field {
+  position: relative;
+}
+
+.password-field input {
+  padding-right: 5.2rem;
+}
+
+.password-field button {
+  position: absolute;
+  inset: 0.3rem 0.3rem 0.3rem auto;
+  min-width: 4.4rem;
+  border: 0;
+  border-radius: 0.75rem;
+  color: var(--light-soft);
+  background: transparent;
+  font-weight: 600;
 }
 
 .gate img {

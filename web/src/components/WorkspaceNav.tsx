@@ -1,6 +1,13 @@
 import type { MouseEvent } from 'react'
 
-import { menuLabel, menuPages, pageHash, type GrownUpPage, type MenuPage } from '../workspacePages'
+import {
+  menuLabel,
+  menuPageOf,
+  menuPages,
+  pageHash,
+  type GrownUpPage,
+  type MenuPage,
+} from '../workspacePages'
 import type { Copy } from '../i18n'
 
 function NavIcon({ page }: { page: MenuPage }) {
@@ -58,7 +65,7 @@ export function WorkspaceNav({ page, copy, onNavigate }: WorkspaceNavProps) {
     onNavigate(next)
   }
 
-  const open: MenuPage = page === 'notebook' ? 'history' : page
+  const open = menuPageOf(page)
 
   return (
     <nav className="area-menu" aria-label={copy.workspace.navLabel}>

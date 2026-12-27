@@ -5,6 +5,19 @@ import { osloDate } from '../src/useOsloDate'
 export const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? 'admin@example.test'
 export const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? 'three blue whales'
 
+const MAIL_URL = process.env.E2E_MAIL_URL ?? 'http://127.0.0.1:18091'
+
+/** The link in the newest email to this address. */
+export async function linkSentTo(email: string): Promise<string> {
+  const letters = (await (await fetch(`${MAIL_URL}/letters`)).json()) as { to: string; text: string }[]
+  const links = letters
+    .filter((letter) => letter.to === email)
+    .flatMap((letter) => letter.text.match(/https?:\/\/\S+/) ?? [])
+  const link = links.at(-1)
+  if (!link) throw new Error(`No link was sent to ${email}.`)
+  return link
+}
+
 export interface SeededReading {
   bookId: number
   activityDate: string
@@ -28,10 +41,10 @@ export async function call<T>(page: Page, method: string, path: string, body?: u
   )
 }
 
-export async function signIn(page: Page) {
+export async function signIn(page: Page, password = ADMIN_PASSWORD, email = ADMIN_EMAIL) {
   await page.goto('/')
-  await page.getByLabel('E-post').fill(ADMIN_EMAIL)
-  await page.getByLabel('Passord').fill(ADMIN_PASSWORD)
+  await page.getByLabel('E-post').fill(email)
+  await page.getByLabel('Passord', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Logg inn' }).click()
   await expect(page.getByRole('heading', { level: 1, name: /Depth|Dybde/ })).toBeVisible()
 }
@@ -92,7 +105,7 @@ export const find = (page: Page) => page.getByRole('dialog').filter({ hasText: '
 export const closeFind = (page: Page) => find(page).getByRole('button', { name: 'Continue' }).click()
 
 /** Opens a page of the grown-up area from wherever the app is. */
-export async function openPage(page: Page, name: string) {
+export async function openPage(page: Page, name: string | RegExp) {
   const grownUps = page.getByRole('button', { name: /^(For grown-ups|For voksne)$/ })
   const menu = page.locator('nav.area-menu')
   await expect(grownUps.or(menu)).toBeVisible()

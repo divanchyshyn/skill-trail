@@ -50,6 +50,9 @@ export function renderGrownUps({
       onLanguageChange={vi.fn()}
       onSignOut={vi.fn(async () => undefined)}
       logoutError={false}
+      account={{ accountId: 1, email: 'reader@example.test', admin: false, language: shown }}
+      onSession={vi.fn()}
+      onAccountDeleted={vi.fn()}
     />
   )
   const view = render(workspace(language))

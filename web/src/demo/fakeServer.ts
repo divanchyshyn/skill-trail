@@ -4,6 +4,7 @@ import type {
   Edition,
   Language,
   NewReading,
+  OpenedLink,
   Progress,
   Reading,
   Session,
@@ -16,6 +17,8 @@ function json(body: unknown, status = 200): Response {
     headers: { 'Content-Type': 'application/json' },
   })
 }
+
+const done = () => new Response(null, { status: 204 })
 
 const failure = (status: number, code: string) => json({ error: { code, message: code } }, status)
 
@@ -65,6 +68,12 @@ export class FakeServer {
   signedIn = true
   /** Who signs in here, and with which password. */
   account = { id: 1, email: 'reader@example.test', password: 'three blue whales', admin: false }
+  /** How many other devices are signed in. */
+  otherDevices = 0
+  /** The links from emails that are still good, by their secret. */
+  links = new Map<string, OpenedLink>()
+  /** Every address that a link was sent to. */
+  sentTo: string[] = []
   language: Language = 'en'
   books: Book[] = [newBook(1, 'Månebok')]
   /** What the library has. A search finds the titles with any of its words. */
@@ -74,7 +83,7 @@ export class FakeServer {
   parts: string[] = []
   today = '2026-12-21'
   /** `offline` fails before the server is reached, `lost-answer` after it has done its work. */
-  trouble: 'offline' | 'lost-answer' | 'refuses-readings' | 'no-room' | 'no-library' | null = null
+  trouble: 'offline' | 'lost-answer' | 'refuses-readings' | 'no-room' | 'no-library' | 'no-email' | null = null
   /** How often somebody asked, with an answer or without. */
   calls = 0
 
@@ -158,9 +167,13 @@ export class FakeServer {
     }
     if (call === 'POST /api/auth/logout') {
       this.signedIn = false
-      return new Response(null, { status: 204 })
+      return done()
     }
+    const emailed = this.answerAboutLinks(call, body)
+    if (emailed) return emailed
     if (!this.signedIn) return failure(401, 'unauthorized')
+    const aboutAccount = this.changeAccount(call, body)
+    if (aboutAccount) return aboutAccount
     switch (call) {
       case 'GET /api/auth/session':
         return json(this.session())
@@ -206,6 +219,63 @@ export class FakeServer {
     return this.change(init?.method ?? 'GET', String(input).split('/').slice(2), body)
   }
 
+  /** What somebody can do with a link from an email, or to get one, without being signed in. */
+  private answerAboutLinks(call: string, body: Record<string, unknown>): Response | null {
+    if (call === 'POST /api/auth/forgot-password') {
+      if (this.trouble === 'no-email') return failure(502, 'email_not_sent')
+      if (body.email === this.account.email) this.sentTo.push(this.account.email)
+      return done()
+    }
+    if (!/^POST \/api\/links\/(open|join|password)$/.test(call)) return null
+    const link = this.links.get(String(body.token))
+    if (!link) return failure(410, 'link_not_valid')
+    if (call === 'POST /api/links/open') return json(link)
+    const password = String(body.password)
+    if (password.length < 15) return failure(422, 'password_length')
+    this.links.delete(String(body.token))
+    if (call === 'POST /api/links/password') {
+      this.account.password = password
+      this.signedIn = false
+      return done()
+    }
+    this.account = { id: this.account.id + 1, email: link.email, password, admin: false }
+    this.books = []
+    this.readings = []
+    this.language = body.language as Language
+    this.signedIn = true
+    return json(this.session())
+  }
+
+  /** What somebody can do with their own account. */
+  private changeAccount(call: string, body: Record<string, unknown>): Response | null {
+    if (call === 'POST /api/account/sign-out-others') {
+      const signedOut = this.otherDevices
+      this.otherDevices = 0
+      return json({ signedOut })
+    }
+    if (call === 'POST /api/links/email') {
+      const link = this.links.get(String(body.token))
+      if (!link) return failure(410, 'link_not_valid')
+      this.links.delete(String(body.token))
+      this.account.email = link.email
+      return json(this.session())
+    }
+    if (!/^(PUT|POST) \/api\/account\//.test(call)) return null
+    if (body.password !== this.account.password) return failure(403, 'wrong_password')
+    if (call === 'PUT /api/account/password') {
+      if (String(body.newPassword).length < 15) return failure(422, 'password_length')
+      this.account.password = String(body.newPassword)
+      this.otherDevices = 0
+    } else if (call === 'POST /api/account/email') {
+      if (this.trouble === 'no-email') return failure(502, 'email_not_sent')
+      if (!String(body.email).includes('@')) return failure(422, 'validation_error')
+      this.sentTo.push(String(body.email))
+    } else if (call === 'POST /api/account/delete') {
+      this.signedIn = false
+    }
+    return done()
+  }
+
   /** Requests about one book or reading: /api/readings/{id} and /api/books/{id}(/finish or /cover). */
   private change(
     method: string,
@@ -217,7 +287,7 @@ export class FakeServer {
       if (index < 0) return failure(404, 'reading_not_found')
       if (method === 'DELETE') {
         this.readings.splice(index, 1)
-        return new Response(null, { status: 204 })
+        return done()
       }
       Object.assign(this.readings[index], body)
       return json(this.view(this.readings[index]))
