@@ -179,15 +179,6 @@ impl ApiError {
         )
     }
 
-    /// The id marks a reading that this account does not have.
-    pub fn request_id_taken() -> Self {
-        Self::new(
-            StatusCode::CONFLICT,
-            "request_id_taken",
-            "That request id cannot be used.",
-        )
-    }
-
     pub fn book_exists() -> Self {
         Self::new(
             StatusCode::CONFLICT,

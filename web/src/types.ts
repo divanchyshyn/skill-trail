@@ -3,7 +3,7 @@ export type Language = 'nb' | 'en'
 /** Who is signed in. */
 export interface Session {
   accountId: number
-  email: string | null
+  email: string
   admin: boolean
   language: Language
 }
@@ -30,7 +30,7 @@ export interface AdminDoor {
 
 export interface AdminAccount {
   id: number
-  email: string | null
+  email: string
   admin: boolean
   joinedAt: string
   lastSeenOn: string | null

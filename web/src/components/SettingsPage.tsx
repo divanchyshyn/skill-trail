@@ -19,7 +19,7 @@ interface SettingsPageProps {
   logoutError: boolean
   onSignOut: () => void
   onWorkshop: () => void
-  email: string | null
+  email: string
   onAccount: () => void
   /** Only for the administrator. */
   onAdmin?: () => void

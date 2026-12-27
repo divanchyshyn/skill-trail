@@ -129,7 +129,7 @@ async fn set_up_authenticator(
     client: Client,
     ApiJson(body): ApiJson<PasswordRequest>,
 ) -> Result<Json<Value>, ApiError> {
-    let owner = Owner::of(&session)?;
+    let owner = Owner::of(&session);
     confirm(&state, client, &owner, body.password).await?;
     let secret = totp::new_secret();
     let stored = sqlx::query(
@@ -164,7 +164,7 @@ async fn open(
     client: Client,
     ApiJson(body): ApiJson<OpenRequest>,
 ) -> Result<Json<Value>, ApiError> {
-    let owner = Owner::of(&session)?;
+    let owner = Owner::of(&session);
     let account_id = session.account_id;
     confirm(&state, client, &owner, body.password).await?;
     state
@@ -261,7 +261,7 @@ async fn close(
 #[serde(rename_all = "camelCase")]
 struct AccountRow {
     id: i64,
-    email: Option<String>,
+    email: String,
     #[serde(rename = "admin")]
     is_admin: bool,
     #[serde(rename = "joinedAt")]
@@ -477,7 +477,7 @@ async fn delete(
     to_the_end(async move {
         let mut transaction = state.pool.begin().await?;
         somebody_else(&mut transaction, id).await?;
-        let (email, language): (Option<String>, String) =
+        let (email, language): (String, String) =
             sqlx::query_as("DELETE FROM accounts WHERE id = $1 RETURNING email, language")
                 .bind(id)
                 .fetch_one(&mut *transaction)
@@ -485,7 +485,7 @@ async fn delete(
         let now = state.clock.now();
         events::record(&mut transaction, Event::Deleted, Some(id), now).await?;
         transaction.commit().await?;
-        if let (Some(email), Some(language)) = (email, Language::from_db(&language)) {
+        if let Some(language) = Language::from_db(&language) {
             let owner = Owner {
                 account_id: None,
                 email,

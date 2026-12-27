@@ -125,7 +125,7 @@ export function LinkPage({
     return frame(
       copy.link.signedInTitle,
       <>
-        <p>{copy.link.signedIn[page].replace('{email}', session.email ?? '')}</p>
+        <p>{copy.link.signedIn[page].replace('{email}', session.email)}</p>
         {close(copy.link.toDive)}
       </>,
     )

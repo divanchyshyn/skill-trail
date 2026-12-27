@@ -37,6 +37,11 @@ function service(overrides = {}) {
                     secretKeyRef: { name: "skill-trail-database-url", key: "latest" },
                   },
                 },
+                {
+                  name: "MAIL_TOKEN",
+                  valueFrom: { secretKeyRef: { name: "skill-trail-mail-token", key: "latest" } },
+                },
+                { name: "CONTACT", value: "Kari Nordmann <kari@example.test>" },
                 { name: "PUBLIC_ORIGIN", value: PUBLIC_ORIGIN },
                 { name: "RUST_LOG", value: "info" },
               ],
@@ -118,6 +123,43 @@ test("refuses changed concurrency, limits, origin, secret or image", () => {
   ]) {
   assert.match(errors, new RegExp(text));
   }
+});
+
+function variable(service, name) {
+  return service.spec.template.spec.containers[0].env.find((entry) => entry.name === name);
+}
+
+test("wants a contact that the app can read, and never shows it", () => {
+  for (const value of [undefined, " ", "Kari kari@example.test", "<kari@example.test>", "Kari <kari>", "Kari <a@b.test> x"]) {
+    const changed = service();
+    variable(changed, "CONTACT").value = value;
+    assert.deepEqual(serviceConfigErrors(changed), ["CONTACT does not have the expected form."]);
+  }
+  const fromSecret = service();
+  variable(fromSecret, "CONTACT").valueFrom = { secretKeyRef: { name: "contact", key: "latest" } };
+  assert.equal(serviceConfigErrors(fromSecret).length, 1);
+});
+
+test("wants the token for emails from its own secret, and never shows it", () => {
+  const expected = ["MAIL_TOKEN is not the expected Secret Manager reference."];
+  const wrongSecret = service();
+  variable(wrongSecret, "MAIL_TOKEN").valueFrom.secretKeyRef.name = "skill-trail-database-url";
+  assert.deepEqual(serviceConfigErrors(wrongSecret), expected);
+  const inTheOpen = service();
+  delete variable(inTheOpen, "MAIL_TOKEN").valueFrom;
+  variable(inTheOpen, "MAIL_TOKEN").value = "made-up-token";
+  assert.deepEqual(serviceConfigErrors(inTheOpen), expected);
+});
+
+test("only a rollback goes on without the contact and the token", () => {
+  const without = service();
+  const container = without.spec.template.spec.containers[0];
+  container.env = container.env.filter(({ name }) => !["CONTACT", "MAIL_TOKEN"].includes(name));
+  assert.match(serviceConfigErrors(without).join("\n"), /environment names/);
+  assert.deepEqual(serviceConfigErrors(without, { isRollback: true }), []);
+  assert.deepEqual(serviceConfigErrors(service(), { isRollback: true }), []);
+  container.env.push({ name: "CONTACT", value: "Kari" }, { name: "DEBUG", value: "1" });
+  assert.equal(serviceConfigErrors(without, { isRollback: true }).length, 2);
 });
 
 test("refuses an additional service container", () => {

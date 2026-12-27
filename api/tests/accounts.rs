@@ -193,22 +193,6 @@ async fn one_account_can_neither_see_nor_change_anything_of_another(pool: PgPool
         );
     }
 
-    // An id that another account has used does not lead to its reading.
-    let mut repeated = taken(&own_book);
-    repeated["requestId"] = json!("page-1");
-    let repeated = api(
-        &app,
-        Method::POST,
-        "/api/readings",
-        Some(repeated),
-        Some(&stranger),
-    )
-    .await;
-    assert_eq!(repeated.status(), StatusCode::CONFLICT);
-    assert_eq!(
-        json_body(repeated).await["error"]["code"],
-        "request_id_taken"
-    );
     assert_eq!(rows(&pool).await, before, "nothing may have changed");
 
     // What the stranger does set stays with the stranger.
@@ -227,6 +211,21 @@ async fn one_account_can_neither_see_nor_change_anything_of_another(pool: PgPool
     ] {
         let response = api(&app, method, uri, Some(body), Some(&stranger)).await;
         assert_eq!(response.status(), StatusCode::OK, "{uri}");
+    }
+    // Also a page with an id that the owner has used for another one.
+    let mut page = taken(&own_book);
+    page["requestId"] = json!("page-1");
+    for status in [StatusCode::CREATED, StatusCode::OK] {
+        let response = api(
+            &app,
+            Method::POST,
+            "/api/readings",
+            Some(page.clone()),
+            Some(&stranger),
+        )
+        .await;
+        assert_eq!(response.status(), status);
+        assert_eq!(json_body(response).await["bookId"], own_book);
     }
     assert_eq!(view(&app, &owner).await, unchanged);
 }

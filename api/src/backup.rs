@@ -36,9 +36,7 @@ pub fn records_entry(account_id: i64) -> String {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct BackupAccount {
     pub id: i64,
-    /// Missing only until `admin init` has given the first account an owner.
-    #[serde(deserialize_with = "Option::deserialize")]
-    pub email: Option<String>,
+    pub email: String,
     #[sqlx(rename = "is_admin")]
     pub admin: bool,
     pub created_at: DateTime<Utc>,

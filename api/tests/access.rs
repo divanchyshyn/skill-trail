@@ -173,17 +173,11 @@ async fn the_administrator_is_set_up_once_and_only_with_a_good_password(pool: Pg
     ] {
         assert!(db::admin_init(&pool, email, password).await.is_err());
     }
-    let nothing_there = db::admin_take_over(&pool, ADMIN_EMAIL, ADMIN_PASSWORD).await;
-    assert!(nothing_there.is_err());
     db::admin_init(&pool, ADMIN_EMAIL, ADMIN_PASSWORD)
         .await
         .unwrap();
-    for again in [
-        db::admin_init(&pool, OTHER_EMAIL, OTHER_PASSWORD).await,
-        db::admin_take_over(&pool, OTHER_EMAIL, OTHER_PASSWORD).await,
-    ] {
-        assert!(again.is_err());
-    }
+    let again = db::admin_init(&pool, OTHER_EMAIL, OTHER_PASSWORD).await;
+    assert!(again.unwrap_err().to_string().contains("already has"));
 
     let session = admin_cookie(&app).await;
     let other = try_login(&app, OTHER_EMAIL, OTHER_PASSWORD).await;

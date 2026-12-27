@@ -8,6 +8,9 @@ export const MIGRATION_JOB = "skill-trail-migrate";
 export const RUNTIME_SERVICE_ACCOUNT =
   "skill-trail-run@skill-trail-prod.iam.gserviceaccount.com";
 export const DATABASE_SECRET = "skill-trail-database-url";
+export const MAIL_SECRET = "skill-trail-mail-token";
+/** `Name <address>`, as `Contact::parse` in api/src/config.rs reads it: the app does not start with anything else. */
+const CONTACT_SHAPE = /^[^<>]*[^<>\s][^<>]*<\s*[^<>\s@]+@[^<>\s@]+\s*>$/;
 export const PUBLIC_ORIGIN = "https://skilltrail.divanchyshyn.com";
 
 export class ConfigError extends Error {}
@@ -41,7 +44,8 @@ function checkContainer(errors, container, { image, env }) {
 
   const variables = Array.isArray(container.env) ? container.env : [];
   const names = variables.map((variable) => variable.name).sort();
-  mismatch(errors, "environment names", names, Object.keys(env).sort());
+  const expected = Object.keys(env).filter((name) => names.includes(name) || !env[name].mayBeMissing);
+  mismatch(errors, "environment names", names, expected.sort());
   for (const name of Object.keys(env)) {
     const variable = variables.find((candidate) => candidate.name === name);
     if (!variable) {
@@ -55,6 +59,11 @@ function checkContainer(errors, container, { image, env }) {
         !["latest", undefined].includes(reference?.key)
       ) {
         errors.push(`${name} is not the expected Secret Manager reference.`);
+      }
+    } else if (env[name].shape) {
+      // The logs of this check are public, so it never shows the value.
+      if (!env[name].shape.test(variable.value?.trim() ?? "") || variable.valueFrom !== undefined) {
+        errors.push(`${name} does not have the expected form.`);
       }
     } else {
       mismatch(errors, `${name} value`, variable.value, env[name].value);
@@ -72,7 +81,8 @@ function checkAnnotation(errors, annotations, key, expected) {
   }
 }
 
-export function serviceConfigErrors(service, { image } = {}) {
+/** Going back must be possible also before the email service and the contact have been set up. */
+export function serviceConfigErrors(service, { image, isRollback = false } = {}) {
   const errors = [];
   mismatch(errors, "service name", service?.metadata?.name, SERVICE);
   const template = service?.spec?.template;
@@ -94,7 +104,9 @@ export function serviceConfigErrors(service, { image } = {}) {
   checkContainer(errors, spec.containers?.[0], {
     image,
     env: {
+      CONTACT: { shape: CONTACT_SHAPE, mayBeMissing: isRollback },
       DATABASE_URL: { secret: { name: DATABASE_SECRET } },
+      MAIL_TOKEN: { secret: { name: MAIL_SECRET }, mayBeMissing: isRollback },
       PUBLIC_ORIGIN: { value: PUBLIC_ORIGIN },
       RUST_LOG: { value: "info" },
     },
@@ -185,9 +197,9 @@ function failOn(errors) {
 
 function main() {
   const [mode, file, extra] = process.argv.slice(2);
-  if (!["service", "job", "traffic", "rollback-target"].includes(mode) || !file) {
+  if (!["service", "job", "traffic", "rollback-service", "rollback-target"].includes(mode) || !file) {
     throw new ConfigError(
-      "Usage: runtime-config.mjs service|job|traffic FILE [IMAGE] or rollback-target FILE REPOSITORY",
+      "Usage: runtime-config.mjs service|job|traffic|rollback-service FILE [IMAGE] or rollback-target FILE REPOSITORY",
     );
   }
   const value = JSON.parse(readFileSync(file, "utf8"));
@@ -195,6 +207,8 @@ function main() {
     console.log(servingRevision(value.status?.traffic));
   } else if (mode === "service") {
     failOn(serviceConfigErrors(value, { image: extra }));
+  } else if (mode === "rollback-service") {
+    failOn(serviceConfigErrors(value, { isRollback: true }));
   } else if (mode === "rollback-target") {
     if (!extra) {
       throw new ConfigError("rollback-target requires the production image repository.");

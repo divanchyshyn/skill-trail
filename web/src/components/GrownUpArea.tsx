@@ -170,7 +170,7 @@ export function GrownUpArea({
       )}
 
       {page === 'admin' && account.admin && (
-        <AdminPage copy={copy} language={language} email={account.email ?? ''} />
+        <AdminPage copy={copy} language={language} email={account.email} />
       )}
     </AppFrame>
   )

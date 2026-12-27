@@ -652,7 +652,7 @@ async fn reading_from_earlier_attempt(
     account_id: i64,
     request_id: &Option<String>,
 ) -> Result<ReadingRow, ApiError> {
-    let row = sqlx::query_as::<_, ReadingRow>(
+    sqlx::query_as::<_, ReadingRow>(
         "SELECT r.id, r.book_id, b.title AS book_title, r.activity_date, r.pages, r.active_seconds
          FROM reading_records r
          JOIN books b ON b.id = r.book_id
@@ -661,20 +661,9 @@ async fn reading_from_earlier_attempt(
     .bind(account_id)
     .bind(request_id)
     .fetch_optional(&state.pool)
-    .await?;
-    if let Some(row) = row {
-        return Ok(row);
-    }
-    let readings: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM reading_records WHERE account_id = $1")
-            .bind(account_id)
-            .fetch_one(&state.pool)
-            .await?;
-    Err(if readings < MOST_READINGS {
-        ApiError::request_id_taken()
-    } else {
-        ApiError::account_full()
-    })
+    .await?
+    // It was not stored before, so there was no room for it.
+    .ok_or_else(ApiError::account_full)
 }
 
 async fn update_reading(

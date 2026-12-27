@@ -187,43 +187,18 @@ pub async fn admin_init(pool: &PgPool, email: &str, password: &str) -> anyhow::R
         .execute(&mut *transaction)
         .await
         .context("lock the accounts")?;
-    let owners: Vec<Option<String>> = sqlx::query_scalar("SELECT email FROM accounts LIMIT 2")
-        .fetch_all(&mut *transaction)
+    let is_new: bool = sqlx::query_scalar("SELECT NOT EXISTS (SELECT 1 FROM accounts)")
+        .fetch_one(&mut *transaction)
         .await
         .context("look for accounts")?;
-    match owners.as_slice() {
-        [] => create_account(&mut transaction, &email, &password_hash, Language::En, true)
-            .await
-            .context("create the account")?,
-        [None] => bail!(
-            "There are records from before there were accounts. Run `skill-trail admin take-over` to make them the administrator's."
-        ),
-        _ => bail!("The app already has an account; refusing to change it."),
-    };
-    transaction.commit().await.context("commit the setup")
-}
-
-/// Makes the records from before there were accounts the administrator's, once.
-/// Whoever is signed in stays so: it is the same family as before.
-///
-/// It is not a part of `admin_init`, so that nobody takes over the live records
-/// who only wants to set up a new database and has the wrong address.
-pub async fn admin_take_over(pool: &PgPool, email: &str, password: &str) -> anyhow::Result<()> {
-    let (email, password_hash) = checked_credentials(email, password)?;
-    let taken = sqlx::query(
-        "UPDATE accounts SET email = $1, password_hash = $2, is_admin = TRUE
-         WHERE email IS NULL AND NOT EXISTS (SELECT 1 FROM accounts WHERE is_admin)",
-    )
-    .bind(&email)
-    .bind(&password_hash)
-    .execute(pool)
-    .await
-    .context("give the records an owner")?;
     ensure!(
-        taken.rows_affected() == 1,
-        "There are no records without an owner; nothing was changed."
+        is_new,
+        "The app already has an account; refusing to change it."
     );
-    Ok(())
+    create_account(&mut transaction, &email, &password_hash, Language::En, true)
+        .await
+        .context("create the account")?;
+    transaction.commit().await.context("commit the setup")
 }
 
 /// Lets the administrator back in with a new address and password, whatever

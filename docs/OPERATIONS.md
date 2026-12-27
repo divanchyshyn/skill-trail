@@ -12,11 +12,12 @@ A backup is saved **every night at 03:00**; see [Backup and restore](#backup-and
 | --- | --- |
 | Google Cloud project | `skill-trail-prod`, region `europe-north1` (Finland) |
 | Cloud Run service | `skill-trail`: 1 vCPU, 512 MiB, concurrency 20, 60 s timeout, minimum 0, **maximum 1**, port 8080 |
-| Service variables | `PUBLIC_ORIGIN=https://skilltrail.divanchyshyn.com`, `RUST_LOG=info` |
+| Service variables | `PUBLIC_ORIGIN=https://skilltrail.divanchyshyn.com`, `RUST_LOG=info`, and `CONTACT`: the name and address on the privacy page. Do not write them here |
 | Migration job | `skill-trail-migrate`: one task, no retries |
 | Images | Artifact Registry repository `skill-trail`, image `app` |
 | Database | Neon project `Skill Trail`, free plan, `aws-eu-central-1` (Frankfurt), database `skill_trail` |
 | Database address | Secret Manager secret `skill-trail-database-url`, stored in `europe-north1` only |
+| Email | [Lettermint](#email), as `no-reply@mail.divanchyshyn.com`; its token is the secret `skill-trail-mail-token`, stored in `europe-north1` only |
 | Runs the site | `skill-trail-run@skill-trail-prod.iam.gserviceaccount.com` |
 | Runs releases | `skill-trail-release@skill-trail-prod.iam.gserviceaccount.com`, through GitHub, without a stored key |
 | Backups | Private bucket `skill-trail-prod-backups` in `europe-north1`; job and timer `skill-trail-backup` |
@@ -27,9 +28,9 @@ A backup is saved **every night at 03:00**; see [Backup and restore](#backup-and
 Rules for production:
 
 - Use the production Google account, never the one from the early hosting experiment. Do not write account addresses or billing IDs here.
-- Agents never read the database address or any password. To change the address, the user adds a new secret version. If it leaks, rotate it in Neon.
+- Agents never read the database address, the email token or any password. To change one of the first two, the user adds a new secret version. If it leaks, rotate it in Neon or Lettermint.
 - Keep the minimum at 0 and add no keep-warm traffic. Changing region or plan is the user's decision.
-- Keep the last five working images, and check before deleting any.
+- Keep the last five working images, and check before deleting any. Also keep the one of `skill-trail-00041-ceq` while there are Neon snapshots from before 2026-12-28; [Release history](#release-history) says why.
 
 ## Release
 
@@ -89,12 +90,12 @@ The app itself also limits what visitors can load; [ARCHITECTURE.md](ARCHITECTUR
 
 Only when the user asks, and never as a test. Nobody but the user sees the email address and the password. They type both into their own window; they travel in a secret that exists for a few minutes, and a job with the image that is already live reads it. Nothing is built or deployed.
 
-There are three commands. `init` makes the administrator's account in an empty database and refuses any other. `take-over` is needed once, after migration 9: it makes the records from before there were accounts the administrator's, and devices that are signed in stay signed in. `reset` gives the administrator a new address and password and signs their devices out; the records and the language stay. It also removes the authenticator app, so it is the way back in when the phone is lost. During a [restore](#restore-the-live-site), nobody signs in until the restore is finished.
+There are two commands. `init` makes the administrator's account in an empty database and refuses any other. `reset` gives the administrator a new address and password and signs their devices out; the records and the language stay. It also removes the authenticator app, so it is the way back in when the phone is lost. During a [restore](#restore-the-live-site), nobody signs in until the restore is finished.
 
 **1. The agent prepares.** Set the values from [Manual release](#manual-release) first, and stay in one window.
 
 ```powershell
-$mode = 'reset'   # or 'take-over', once after migration 9; or 'init', in an empty database
+$mode = 'reset'   # or 'init', in an empty database
 $name = 'skill-trail-access'
 $accountsSa = 'skill-trail-accounts@skill-trail-prod.iam.gserviceaccount.com'
 $common = "--project=$env:ST_GCP_PROJECT"
@@ -151,8 +152,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Go to step 4.' }
 
 The run must end with `has successfully completed`, and the log must have a line **with the time of this run**:
 
-- `take-over`: `The records that were here now belong to the administrator's account.`
-- `reset`: `The administrator has a new address and password and is signed out everywhere.`
+- `reset`: `The administrator has a new address and password, is signed out everywhere and has no authenticator app any more. …`
 - `init`: `Created the administrator's account.`
 
 The log also shows earlier runs of the same day. If one of the two is missing, do not run the job again: the change may have been made just before it stopped. Do step 4 and let the user try to sign in. If that does not work, start again from step 1.
@@ -347,13 +347,19 @@ $execution = (& $gcloud run jobs executions list --job=$migrationJob `
   --image=$image --allow-unauthenticated --port=8080 `
   --cpu=1 --memory=512Mi --concurrency=20 --min-instances=0 --max-instances=1 --timeout=60 `
   --service-account=$runtimeSa `
-  --set-secrets='DATABASE_URL=skill-trail-database-url:latest' `
-  --set-env-vars="PUBLIC_ORIGIN=https://$env:ST_DOMAIN,RUST_LOG=info" --quiet
+  --set-secrets='DATABASE_URL=skill-trail-database-url:latest,MAIL_TOKEN=skill-trail-mail-token:latest' `
+  --update-env-vars="PUBLIC_ORIGIN=https://$env:ST_DOMAIN,RUST_LOG=info" --quiet
 
+$revision = (& $gcloud run services describe $env:ST_SERVICE --region=$env:ST_GCP_REGION `
+  --project=$env:ST_GCP_PROJECT --format='value(status.latestCreatedRevisionName)' | Select-Object -Last 1).Trim()
+& $gcloud run services update-traffic $env:ST_SERVICE --region=$env:ST_GCP_REGION `
+  --project=$env:ST_GCP_PROJECT --to-revisions="${revision}=100"
 $serviceUrl = (& $gcloud run services describe $env:ST_SERVICE --region=$env:ST_GCP_REGION `
   --project=$env:ST_GCP_PROJECT --format='value(status.url)' | Select-Object -Last 1).Trim()
-Write-Output $serviceUrl
+Write-Output "$revision`n$serviceUrl"
 ```
+
+The traffic always belongs to one named revision, so a new one has no visitors before the second command.
 
 **4. Check** that the page loads, the database is up, the logs show no errors, and the limits match the table above:
 
@@ -374,6 +380,44 @@ Write-Output $serviceUrl
 & $gcloud run jobs update skill-trail-backup `
   --region=$env:ST_GCP_REGION --project=$env:ST_GCP_PROJECT --image=$image --quiet
 ```
+
+## Email
+
+The app sends its links and notices through [Lettermint](https://lettermint.co/), on the free plan: 300 emails a month, kept there for 28 days, in the EU only. Leave tracking of opened emails and links off if the plan ever offers it. The user has the account, with one project and one token. Until Lettermint has approved a new account, it sends to its own members only.
+
+The project sends as `mail.divanchyshyn.com`. Cloudflare has the records for that, all **DNS only**: two CNAME records for DKIM, the CNAME record `lm-bounces.mail` and a TXT record for DMARC. Lettermint shows what belongs in them under **Domains**.
+
+If no emails arrive, look for `was not sent` in the logs. The reason is there, without the address. Without the token the app works, but sends nothing.
+
+**To set it up**, set the values from [Manual release](#manual-release) first. The agent makes an empty secret that the site can read:
+
+```powershell
+& $gcloud secrets create skill-trail-mail-token --project=$env:ST_GCP_PROJECT `
+  --replication-policy=user-managed --locations=$env:ST_GCP_REGION
+& $gcloud secrets add-iam-policy-binding skill-trail-mail-token --project=$env:ST_GCP_PROJECT `
+  --member="serviceAccount:$runtimeSa" --role=roles/secretmanager.secretAccessor
+```
+
+The user makes a token in the Lettermint project under **API tokens** and pastes it into the secret in [Secret Manager](https://console.cloud.google.com/security/secret-manager?project=skill-trail-prod) with **New version**. Then the site is told where it is:
+
+```powershell
+& $gcloud run services update $env:ST_SERVICE --region=$env:ST_GCP_REGION `
+  --project=$env:ST_GCP_PROJECT '--update-secrets=MAIL_TOKEN=skill-trail-mail-token:latest'
+```
+
+**To change the token**, the user makes a new one and adds it as the next version. The site reads it when it starts, so wait 20 minutes without opening it. Ask for a new password there, and delete the old token at Lettermint when the email has come.
+
+## The contact on the privacy page
+
+It comes from the variable `CONTACT`. The user types it, with a space before the `<`:
+
+```powershell
+$contact = Read-Host 'Name <address>'
+& $gcloud run services update $env:ST_SERVICE `
+  --region=$env:ST_GCP_REGION --project=$env:ST_GCP_PROJECT "--update-env-vars=^|^CONTACT=$contact"
+```
+
+Both `update` commands make a revision without visitors, and the next release brings the change live. **A release needs both values and stops before it changes anything if one is missing.** To bring a new contact live at once, move the traffic to that revision as under [Rollback](#rollback), but only if the last release went well and nothing was rolled back since: the new revision has the version that was deployed last.
 
 ## Domain
 
@@ -429,10 +473,8 @@ $env:CLOUDSDK_PYTHON = ($py | Select-Object -Last 1).Trim()
 
 On 2026-12-25 a release of `3d4e7e7` ([51854543442](https://github.com/divanchyshyn/skill-trail/actions/runs/51854543442)) applied **migration 6** and then stopped, because `main` had changed meanwhile. The next release went live without a new migration.
 
-Migrations 7 and 8 only add tables, so `skill-trail-00020-mub` and `skill-trail-00023-mac` work with the changed database and can be used for rollback. This was tried locally. While one of them runs, backups contain no covers, and it cannot restore a backup made by a newer version.
+Migration 9 gives every record an owner. On the live site, the command `take-over` of `skill-trail-00041-ceq` made the administrator that owner on 2026-12-27. The versions before that revision know nothing about accounts and show all records to whoever has the old shared password. **Do not use them for rollback.** Migration 13 shuts them out: once it has run, they do not work any more.
 
-Migration 9 gives every record an owner. On the live site, [`take-over`](#set-up-or-reset-the-administrators-account) ran on 2026-12-27, right after the release. Do the same after restoring a Neon snapshot from before it: until then nobody can sign in anew, because no account has an address.
+A Neon snapshot from before that day has no owner for the records yet. After restoring one, run the migration job: it stops at migration 13. Then make the administrator the owner with the steps under [Set up or reset the administrator's account](#set-up-or-reset-the-administrators-account), with `$mode = 'take-over'` and `$image` set to the image of `skill-trail-00041-ceq`. The log must say `The records that were here now belong to the administrator's account.` Then run the migration job again.
 
-The versions before it still work with the changed database, but **they know nothing about accounts and show all records to whoever has the old shared password**. Use them for rollback only while the administrator has the only account. The old password then works again, and devices that signed in with an email address have to sign in anew. They cannot restore the backups of the versions after them, so the backup job keeps the new version.
-
-Migration 4 replaced the old accounts with one shared password, so **revisions before `skill-trail-00011-wez` cannot be used for rollback**. Detailed records of the first releases and the domain setup are in the [earlier version of this document](https://github.com/divanchyshyn/skill-trail/blob/156e96d39abee5f4063c212285366449f5b35530/docs/OPERATIONS.md#dated-deployment-records).
+Detailed records of the first releases and the domain setup are in the [earlier version of this document](https://github.com/divanchyshyn/skill-trail/blob/156e96d39abee5f4063c212285366449f5b35530/docs/OPERATIONS.md#dated-deployment-records).

@@ -248,7 +248,7 @@ function Accounts({ copy, language, accounts, change }: AccountsProps) {
     void run(async () => {
       await change(() => api.changeAccount(account.id, action))
       setDeleting(null)
-      return copy.admin.done[action].replace('{email}', account.email ?? '')
+      return copy.admin.done[action].replace('{email}', account.email)
     })
   }
 
@@ -277,7 +277,7 @@ function Accounts({ copy, language, accounts, change }: AccountsProps) {
             {deleting === account.id ? (
               <>
                 <p ref={takeFocus} tabIndex={-1}>
-                  {copy.admin.deleteAsk.replace('{email}', account.email ?? '')}
+                  {copy.admin.deleteAsk.replace('{email}', account.email)}
                 </p>
                 <div className="form-actions">
                   <button

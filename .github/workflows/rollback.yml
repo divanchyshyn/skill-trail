@@ -74,7 +74,7 @@ jobs:
           fi
           gcloud run services describe "$GCP_SERVICE" \
             --project="$GCP_PROJECT" --region="$GCP_REGION" --format=json > service-current.json
-          node .github/scripts/release/runtime-config.mjs service service-current.json
+          node .github/scripts/release/runtime-config.mjs rollback-service service-current.json
           current="$(node .github/scripts/release/runtime-config.mjs traffic service-current.json)"
           if [ "$TARGET_REVISION" = "$current" ]; then
             echo "That revision already receives all production traffic." >&2
