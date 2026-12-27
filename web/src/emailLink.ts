@@ -1,3 +1,6 @@
+/** Where the privacy page is. Every email leads there too. */
+export const PRIVACY_ADDRESS = '#/privacy'
+
 /** The pages that a link in an email leads to. The server makes these addresses. */
 const pages = ['join', 'new-password', 'new-email'] as const
 

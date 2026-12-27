@@ -28,6 +28,8 @@ services:
       BIND_ADDR: ${BIND_ADDR:-0.0.0.0:8080}
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://127.0.0.1:5173}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      # Who runs the app, as `Name <address>`, for the privacy page.
+      CONTACT: ${CONTACT:-}
       # Empty means the National Library itself.
       LIBRARY_ORIGIN: ${LIBRARY_ORIGIN:-}
       # Empty means that no email is sent.

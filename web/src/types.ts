@@ -8,6 +8,12 @@ export interface Session {
   language: Language
 }
 
+/** Who runs the app. Null when the server has not been told. */
+export interface Contact {
+  name: string | null
+  email: string | null
+}
+
 /** What a link from an email is for, and for which address. */
 export interface OpenedLink {
   purpose: 'invite' | 'password' | 'email'

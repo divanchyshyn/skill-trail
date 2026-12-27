@@ -697,6 +697,14 @@ a {
 
 /* Settings */
 
+.text-link {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  align-self: center;
+  color: var(--light-soft);
+}
+
 .settings-group {
   display: grid;
   justify-items: start;

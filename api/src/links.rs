@@ -446,7 +446,11 @@ pub async fn send_notice(
     });
     if let Err(error) = counted.await {
         tracing::warn!(?error, "a notice was not sent");
-    } else if let Err(error) = state.mailer.send(letter.to(email, language)).await {
+    } else if let Err(error) = state
+        .mailer
+        .send(letter.to(email, language, state.public_origin()))
+        .await
+    {
         tracing::warn!(%error, "a notice was not sent");
     }
 }
@@ -480,7 +484,7 @@ impl ReadyLink {
         };
         state
             .mailer
-            .send(letter.to(email, *language))
+            .send(letter.to(email, *language, state.public_origin()))
             .await
             .map_err(|error| {
                 tracing::warn!(%error, purpose = purpose.as_str(), "a link was not sent");

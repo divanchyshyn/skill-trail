@@ -1,6 +1,7 @@
 import { copyFor } from '../i18n'
 import type {
   Book,
+  Contact,
   Edition,
   Language,
   NewReading,
@@ -59,6 +60,8 @@ export class FakeServer {
   signedIn = true
   /** Who signs in here, and with which password. */
   account = { id: 1, email: 'reader@example.test', password: 'three blue whales', admin: false }
+  /** Who runs the app. */
+  contact: Contact = { name: null, email: null }
   /** The accounts of others, for when this one is the administrator's. */
   admin = new FakeAdmin()
   /** How many other devices are signed in. */
@@ -162,6 +165,7 @@ export class FakeServer {
       this.signedIn = false
       return done()
     }
+    if (call === 'GET /api/contact') return json(this.contact)
     const emailed = this.answerAboutLinks(call, body)
     if (emailed) return emailed
     if (!this.signedIn) return failure(401, 'unauthorized')

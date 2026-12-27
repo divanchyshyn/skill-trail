@@ -9,7 +9,7 @@ use axum::{
 use common::{ORIGIN, StaticFixture, TestClock, api, api_with_origin, json_body, test_app};
 use http_body_util::BodyExt;
 use serde_json::json;
-use skill_trail::{api::app, state::AppState};
+use skill_trail::{api::app, config::Contact, state::AppState};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use tower::ServiceExt;
 
@@ -43,6 +43,22 @@ async fn health_reports_the_real_database_as_up() {
 
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(json_body(response).await, json!({"ok": true, "db": "up"}));
+}
+
+#[tokio::test]
+async fn the_contact_is_for_everybody_and_may_be_missing() {
+    let state = AppState::with_clock(test_pool().await, ORIGIN, false, TestClock::default_test());
+    let nobody = get(&app(state.clone(), None), "/api/contact").await;
+    assert_eq!(
+        json_body(nobody).await,
+        json!({"name": null, "email": null})
+    );
+    let state = state.with_contact(Contact::parse("Kari Nordmann <kari@example.test>"));
+    let somebody = get(&app(state, None), "/api/contact").await;
+    assert_eq!(
+        json_body(somebody).await,
+        json!({"name": "Kari Nordmann", "email": "kari@example.test"})
+    );
 }
 
 #[tokio::test]

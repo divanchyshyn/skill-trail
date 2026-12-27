@@ -4,6 +4,7 @@ import { api } from '../api'
 import type { Copy } from '../i18n'
 import type { Session } from '../types'
 import { PasswordField } from './PasswordField'
+import { PrivacyLink } from './PrivacyLink'
 import { SettingsGroup } from './SettingsGroup'
 import { useRequest } from './useRequest'
 
@@ -48,6 +49,7 @@ export function AccountPage({ copy, account, onSession, onDeleted }: AccountPage
           <DeleteAccount copy={copy} email={account.email ?? ''} onDeleted={onDeleted} />
         )}
       </SettingsGroup>
+      <PrivacyLink copy={copy} />
     </div>
   )
 }

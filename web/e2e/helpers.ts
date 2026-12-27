@@ -7,12 +7,12 @@ export const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? 'three blue whal
 
 const MAIL_URL = process.env.E2E_MAIL_URL ?? 'http://127.0.0.1:18091'
 
-/** The link in the newest email to this address. */
+/** The newest link that was sent to this address. */
 export async function linkSentTo(email: string): Promise<string> {
   const letters = (await (await fetch(`${MAIL_URL}/letters`)).json()) as { to: string; text: string }[]
   const links = letters
     .filter((letter) => letter.to === email)
-    .flatMap((letter) => letter.text.match(/https?:\/\/\S+/) ?? [])
+    .flatMap((letter) => letter.text.match(/https?:\S+#\/(join|new-password|new-email)\/\S+/)?.[0] ?? [])
   const link = links.at(-1)
   if (!link) throw new Error(`No link was sent to ${email}.`)
   return link

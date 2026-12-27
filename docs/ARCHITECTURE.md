@@ -63,6 +63,7 @@ There is no public sign-up. Somebody gets an account by an invitation, chooses a
 - At most 250 emails go out in 31 days, because 300 a month are free. At most 150 of them are links for forgotten passwords, so strangers cannot use up the rest. One account gets three links of each kind and ten notices a day, and one visitor can ask ten times at once and then every two minutes. Somebody who knows an address can use up its three links. The administrator can still send one.
 - Whoever changes an account together with its links or emails locks the row of the account first (`lock_account`), so that two of them never wait for each other.
 - There is room for 25 accounts, open invitations included.
+- Every email ends with a link to the privacy page.
 - `MAIL_ORIGIN` sends the letters to a stand-in instead. Tests always use one. Do not set it in production.
 
 ## Admin area
@@ -91,11 +92,12 @@ A grown-up can look a title up in the open catalogue of the National Library of 
 
 ## API
 
-JSON fields are camelCase and dates are `YYYY-MM-DD`. Everything needs a session except health, `login`, `logout`, `forgot-password` and the links other than `email`. Unknown fields are rejected.
+JSON fields are camelCase and dates are `YYYY-MM-DD`. Everything needs a session except health, the contact, `login`, `logout`, `forgot-password` and the links other than `email`. Unknown fields are rejected.
 
 | Method and path | Purpose |
 | --- | --- |
 | `GET /api/health` | Database check |
+| `GET /api/contact` | `{name, email}` of whoever runs the app, or `null` in both |
 | `POST /api/auth/login` | `{email, password}`, returns the session and sets the cookie |
 | `POST /api/auth/logout` | Ends the session |
 | `GET /api/auth/session` | `{accountId, email, admin, language}`, or 401 |
@@ -190,6 +192,7 @@ It has no password hashes and no links. The command never replaces a file, reads
 - Lines typed on the notebook page (`web/src/notebook.ts`) are kept on the device too, and go to the server as waiting pages.
 - The links in emails open `#/join/…`, `#/new-password/…` and `#/new-email/…` (`web/src/emailLink.ts`, `web/src/components/LinkPage.tsx`). Opening the page uses nothing up; pressing the button does. The secret stays in the address until then, because a phone may load the page again when somebody comes back from a password manager, and leaves the address and the history entry afterwards.
 - Signing out removes what the device remembers about reading. The choice to hide the clock stays. The device also remembers whose reading it holds: when another account signs in, everything is removed first, so waiting pages never reach somebody else's records (`web/src/App.tsx`). If the server does not have some of those pages yet, the device asks before that.
+- `#/privacy` is the privacy page, for everybody. Its texts are in `web/src/privacy.ts`: change them together with what is stored, who keeps it and for how long. Who runs the app comes from the variable `CONTACT`, because this repository is public.
 - The admin page (`web/src/components/AdminPage.tsx`) takes everything off the screen when the 15 minutes are over, and asks the server again when a phone wakes up.
 - `web/src/dive/` draws the submarine with three.js. `web/src/components/DiveScene.tsx` downloads it after sign-in, only for the dive. It is built in short slices so the page stays responsive; until it is ready, or without WebGL, the last picture or plain water is shown.
 - The Workshop (`web/src/components/WorkshopScreen.tsx`) lies over the running dive, so there is only ever one 3D scene. It tells the dive which part to try on and what the camera should turn to. Trying on is not stored.

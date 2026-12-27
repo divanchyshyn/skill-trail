@@ -7,6 +7,7 @@ import { problemText } from '../problem'
 import type { Language, OpenedLink, Session } from '../types'
 import { GateFrame } from './GateFrame'
 import { PasswordField } from './PasswordField'
+import { PrivacyLink } from './PrivacyLink'
 
 const purposes = { join: 'invite', 'new-password': 'password', 'new-email': 'email' } as const
 
@@ -219,6 +220,7 @@ export function LinkPage({
             ? copy.link.joinButton
             : copy.account.savePassword}
       </button>
+      {joining && <PrivacyLink copy={copy} />}
     </form>,
   )
 }

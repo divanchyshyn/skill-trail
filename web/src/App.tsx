@@ -4,11 +4,12 @@ import { ApiError, api, onSessionEnded } from './api'
 import { PICTURE_KEY, SEEN_DEPTH_KEY } from './components/DiveScene'
 import { Gate, type GateNotice } from './components/Gate'
 import { LinkPage } from './components/LinkPage'
+import { PrivacyPage } from './components/PrivacyPage'
 import { Workspace } from './components/Workspace'
 import { BOOK_CHOICE_KEY } from './currentBook'
 import { forgetStored, onStoredChange, readStored, writeStored } from './device'
 import { SHOWN_FINDS_KEY } from './discoveries/logic'
-import { emailLinkFrom, leaveLinkAddress } from './emailLink'
+import { PRIVACY_ADDRESS, emailLinkFrom, leaveLinkAddress } from './emailLink'
 import { copyFor, type Copy } from './i18n'
 import { NOTEBOOK_KEY } from './notebook'
 import { SESSION_KEY, loadSession, unsaved } from './readingSession'
@@ -147,6 +148,9 @@ export default function App() {
   const [gateLanguage, setGateLanguage] = useState<Language>('nb')
   const [notice, setNotice] = useState<GateNotice | null>(null)
   const [link, setLink] = useState(() => emailLinkFrom(window.location.hash))
+  const [privacy, setPrivacy] = useState<'from-here' | 'from-outside' | null>(
+    window.location.hash === PRIVACY_ADDRESS ? 'from-outside' : null,
+  )
 
   const language = session?.language ?? gateLanguage
   // A new address is confirmed by the one whose account it is for.
@@ -202,7 +206,10 @@ export default function App() {
 
   // A link can also be opened where the app is open already.
   useEffect(() => {
-    const follow = () => setLink(emailLinkFrom(window.location.hash))
+    const follow = () => {
+      setLink(emailLinkFrom(window.location.hash))
+      setPrivacy(window.location.hash === PRIVACY_ADDRESS ? 'from-here' : null)
+    }
     window.addEventListener('hashchange', follow)
     window.addEventListener('popstate', follow)
     return () => {
@@ -224,6 +231,18 @@ export default function App() {
   async function signIn(next: Session) {
     if (mayTakeOver(next.accountId, copyFor(gateLanguage))) enter(next)
     else await api.logout()
+  }
+
+  if (privacy) {
+    const close = () => {
+      if (privacy === 'from-here') {
+        window.history.back()
+        return
+      }
+      leaveLinkAddress()
+      setPrivacy(null)
+    }
+    return <PrivacyPage language={language} onClose={close} />
   }
 
   if (checking) return <StartScreen copy={copyFor(language)} />

@@ -10,6 +10,7 @@ const en = {
     retry: 'Try again',
     signOut: 'Sign out',
     language: 'Language',
+    privacy: 'Privacy',
     logoutFailed: 'Could not sign out. Try again.',
     failed: 'That did not work. Try again.',
     loadFailed: 'Could not load Skill Trail. Try again.',
@@ -98,7 +99,7 @@ const en = {
     signedOutMany: '{count} other devices are signed out.',
     deleteTitle: 'Delete the account',
     deleteNote:
-      'Everything goes, for good: the books, the pages and the submarine. You can save a copy under Settings first.',
+      'Everything goes, for good: the books, the pages and the submarine. You can save a copy under Settings first. Backups keep it for up to 90 days.',
     deleteOpen: 'Delete the account',
     deleteConfirm: 'Delete everything',
     adminStays: 'This is the administrator’s account. It cannot be deleted here.',
@@ -406,6 +407,7 @@ const nb: Copy = {
     retry: 'Prøv igjen',
     signOut: 'Logg ut',
     language: 'Språk',
+    privacy: 'Personvern',
     logoutFailed: 'Kunne ikke logge ut. Prøv igjen.',
     failed: 'Det gikk ikke. Prøv igjen.',
     loadFailed: 'Kunne ikke laste Skill Trail. Prøv igjen.',
@@ -494,7 +496,7 @@ const nb: Copy = {
     signedOutMany: '{count} andre enheter er logget ut.',
     deleteTitle: 'Slett kontoen',
     deleteNote:
-      'Alt forsvinner for godt: bøkene, sidene og ubåten. Du kan lagre en kopi under Innstillinger først.',
+      'Alt forsvinner for godt: bøkene, sidene og ubåten. Du kan lagre en kopi under Innstillinger først. Sikkerhetskopiene har det i opptil 90 dager.',
     deleteOpen: 'Slett kontoen',
     deleteConfirm: 'Slett alt',
     adminStays: 'Dette er administratorens konto. Den kan ikke slettes her.',

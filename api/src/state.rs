@@ -5,6 +5,7 @@ use sqlx::PgPool;
 use tokio::sync::Semaphore;
 
 use crate::{
+    config::Contact,
     library::Library,
     limits::{AccountLimits, Allowance, Client, SignInLimits},
     mail::Mailer,
@@ -41,6 +42,7 @@ pub struct AppState {
     pub(crate) passwords: Arc<PasswordDesk>,
     pub(crate) library: Library,
     pub(crate) mailer: Mailer,
+    pub(crate) contact: Option<Contact>,
     /// Emails are counted and links stored one at a time.
     pub(crate) email_desk: Arc<Semaphore>,
 }
@@ -70,6 +72,7 @@ impl AppState {
             passwords: Arc::default(),
             library: Library::none(),
             mailer: Mailer::none(),
+            contact: None,
             email_desk: Arc::new(Semaphore::new(1)),
         }
     }
@@ -82,6 +85,10 @@ impl AppState {
     /// Who takes the emails. Without this none is sent.
     pub fn with_mailer(self, mailer: Mailer) -> Self {
         Self { mailer, ..self }
+    }
+
+    pub fn with_contact(self, contact: Option<Contact>) -> Self {
+        Self { contact, ..self }
     }
 
     pub(crate) fn public_origin(&self) -> &str {
