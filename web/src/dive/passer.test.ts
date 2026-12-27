@@ -1,7 +1,8 @@
 import { PerspectiveCamera, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { createPasser, type Passer, type PasserView } from './passer'
+import { createPasser, type Passer } from './passer'
+import type { VisitView } from './visitor'
 import { createLampUniforms, createWaterUniforms } from './waterShader'
 
 const cod: Passer = {
@@ -16,11 +17,12 @@ const camera = new PerspectiveCamera(60, 0.5)
 camera.position.set(6, 1, 6)
 camera.lookAt(0, 0, 0)
 camera.updateMatrixWorld()
-const view = (changes: Partial<PasserView> = {}): PasserView => ({
+const view = (changes: Partial<VisitView> = {}): VisitView => ({
   camera,
   target: new Vector3(),
   depth: 100,
-  resting: true,
+  lift: 0,
+  shown: 1,
   still: false,
   ...changes,
 })
@@ -29,35 +31,51 @@ const uniformsOf = (passer: ReturnType<typeof createPasser>) =>
   (passer.mesh.material as unknown as { uniforms: Record<'uMiddle' | 'uAlong' | 'uAbove', { value: Vector3 }> }).uniforms
 
 /** Lets this many seconds go by, and says in how many of them the animal could be seen. */
-function watch(passer: ReturnType<typeof createPasser>, seconds: number, changes?: Partial<PasserView>) {
+function watch(passer: ReturnType<typeof createPasser>, seconds: number, changes?: Partial<VisitView>) {
   let seen = 0
   for (let tenth = 0; tenth < seconds * 10; tenth += 1) {
-    if (passer.update(view(changes), 0.1)) seen += 0.1
+    if (passer.update(view(changes), 0.1) === 'seen') seen += 0.1
   }
   return seen
 }
 
 describe('the animal that swims by', () => {
-  const start = (passer: Passer | null) => {
+  const start = (passer: Passer, changes?: Partial<VisitView>) => {
     const swimming = createPasser(createWaterUniforms(), createLampUniforms())
-    swimming.set(passer)
+    swimming.begin(passer, view(changes))
     return swimming
   }
 
-  it('comes, goes, and comes back after a while', () => {
+  it('crosses the picture once and is gone', () => {
     const passer = start(cod)
-    expect(watch(passer, 2)).toBe(0)
-    const first = watch(passer, 22)
-    expect(first).toBeGreaterThan(5)
-    expect(first).toBeLessThan(20)
-    expect(passer.mesh.visible).toBe(false)
-    expect(watch(passer, 30)).toBeGreaterThan(5)
+    const seen = watch(passer, 30)
+    expect(seen).toBeGreaterThan(5)
+    expect(seen).toBeLessThan(20)
+    expect(passer.update(view(), 0.1)).toBe('gone')
   })
 
-  it('does not come while the boat sinks', () => {
+  it('comes from the other side the next time', () => {
     const passer = start(cod)
-    expect(watch(passer, 30, { resting: false })).toBe(0)
-    expect(watch(passer, 15)).toBeGreaterThan(0)
+    const { uAlong } = uniformsOf(passer)
+    watch(passer, 1)
+    const first = uAlong.value.clone()
+    passer.begin(cod, view())
+    watch(passer, 1)
+    expect(first.dot(uAlong.value)).toBeLessThan(0)
+  })
+
+  it('can be seen until the last one of a group has passed', () => {
+    expect(watch(start({ ...cod, count: 9 }), 60)).toBeGreaterThan(watch(start(cod), 60) + 3)
+  })
+
+  it('does not take for ever on a wide screen', () => {
+    const wide = new PerspectiveCamera(44, 1.9)
+    wide.position.set(6, 1, 6)
+    wide.lookAt(0, 0, 0)
+    wide.updateMatrixWorld()
+    const passer = start({ ...cod, speed: 0.1 }, { camera: wide })
+    expect(watch(passer, 46, { camera: wide })).toBeGreaterThan(20)
+    expect(passer.update(view({ camera: wide }), 0.1)).toBe('gone')
   })
 
   it('stays where it is in the water when the boat sinks past it', () => {
@@ -65,32 +83,9 @@ describe('the animal that swims by', () => {
     watch(passer, 8)
     const height = () => uniformsOf(passer).uMiddle.value.y
     const before = height()
-    expect(passer.update(view(), 0)).toBe('torsk')
-    expect(passer.update(view({ depth: 110, resting: false }), 0)).toBeNull()
+    expect(passer.update(view(), 0)).toBe('seen')
+    expect(passer.update(view({ depth: 110, lift: 10 }), 0)).toBe('near')
     expect(height() - before).toBeCloseTo(10, 5)
-  })
-
-  it('stands still in view when nothing should move', () => {
-    const passer = start(cod)
-    watch(passer, 3, { still: true })
-    expect(watch(passer, 100, { still: true })).toBeCloseTo(100, 0)
-  })
-
-  it('makes way for the next one when nothing should move', () => {
-    const passer = start(cod)
-    watch(passer, 4, { still: true })
-    passer.set({ ...cod, id: 'sei' })
-    watch(passer, 1, { still: true })
-    expect(passer.update(view({ still: true }), 0.1)).toBe('sei')
-    watch(passer, 1, { still: true, depth: 110 })
-    expect(passer.update(view({ still: true, depth: 110 }), 0.1)).toBe('sei')
-  })
-
-  it('finishes its pass before the next one comes', () => {
-    const passer = start(cod)
-    watch(passer, 8)
-    passer.set({ ...cod, id: 'sei' })
-    expect(passer.update(view(), 0.1)).toBe('torsk')
   })
 
   it('turns on its way, so that it can be seen from more than one side', () => {
@@ -112,17 +107,13 @@ describe('the animal that swims by', () => {
       wide.lookAt(0, 0, 0)
       wide.updateMatrixWorld()
       for (const behind of [-2.5, -1, 4]) {
-        const passer = start({ ...cod, behind })
+        const passer = start({ ...cod, behind }, { camera: wide })
         for (let tenth = 0; tenth < 400; tenth += 1) {
-          if (!passer.update(view({ camera: wide }), 0.1)) continue
+          if (passer.update(view({ camera: wide }), 0.1) !== 'seen') continue
           const { x, y, z } = uniformsOf(passer).uMiddle.value
           expect(y > 2 || Math.hypot(x, z) > 3.9, `${aspect} ${behind}: ${x} ${y} ${z}`).toBe(true)
         }
       }
     }
-  })
-
-  it('is nobody when nobody lives there', () => {
-    expect(watch(start(null), 60)).toBe(0)
   })
 })

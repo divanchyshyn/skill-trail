@@ -1,6 +1,9 @@
-import type { Passer } from '../dive'
+import type { Visitor } from '../dive'
 import type { Language } from '../types'
 
+type Passer = Omit<Extract<Visitor, { kind: 'passer' }>, 'kind'>
+
+/** A large animal that swims by. */
 export interface PassingAnimal extends Passer {
   name: Record<Language, string>
   /** Shown only between these depths in metres, which lie inside what `passerSources.ts` records. */
@@ -195,6 +198,3 @@ export function ofTheDay<Animal extends { from: number; to: number }>(
   const first = Math.round(Date.parse(`${date}T00:00:00Z`) / DAY_MS) % here.length
   return [...here.slice(first), ...here.slice(0, first)]
 }
-
-/** Who passes at this depth on this day, one after the other. */
-export const animalsOn = (date: string, depth: number): PassingAnimal[] => ofTheDay(PASSING_ANIMALS, date, depth)

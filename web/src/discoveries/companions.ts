@@ -1,22 +1,20 @@
-import type { Company } from '../dive'
+import type { Visitor } from '../dive'
 import type { Language } from '../types'
-import { ofTheDay } from './passers'
 
-type Shoal = NonNullable<Company['shoal']>
-type Jelly = Company['jellies'][number]
+type Looks<Kind> = Omit<Extract<Visitor, { kind: Kind }>, 'kind' | 'id'>
 
-/** Someone who stays around the boat, drawn in 3D from these measures. */
+/** Small animals that come many together, drawn in 3D from these measures. */
 export interface Companion<Looks> {
   id: string
   name: Record<Language, string>
   /** Shown only between these depths in metres, which lie inside what `companionSources.ts` records. */
   from: number
   to: number
-  looks: Omit<Looks, 'id'>
+  looks: Looks
 }
 
 /** Neighbours in the list are unlike each other, because every day takes the next one. */
-export const SHOALS: readonly Companion<Shoal>[] = [
+export const SHOALS: readonly Companion<Looks<'shoal'>>[] = [
   {
     id: 'sild',
     name: { nb: 'Sild', en: 'Atlantic herring' },
@@ -83,51 +81,40 @@ export const SHOALS: readonly Companion<Shoal>[] = [
   },
 ]
 
-export const JELLIES: readonly Companion<Jelly>[] = [
+export const JELLIES: readonly Companion<Looks<'jellies'>>[] = [
   {
     id: 'brennmanet',
     name: { nb: 'Brennmanet', en: 'Lion’s mane jellyfish' },
     from: 0,
     to: 20,
-    looks: { form: 'mane', across: 0.7, count: 3 },
+    looks: { form: 'mane', across: 0.7, count: 2 },
   },
   {
     id: 'glassmanet',
     name: { nb: 'Glassmanet', en: 'Moon jellyfish' },
     from: 0,
     to: 200,
-    looks: { form: 'moon', across: 0.34, count: 6 },
+    looks: { form: 'moon', across: 0.34, count: 4 },
   },
   {
     id: 'lobekammanet',
     name: { nb: 'Lobekammanet', en: 'Northern comb jelly' },
     from: 0,
     to: 1000,
-    looks: { form: 'comb', across: 0.11, count: 6 },
+    looks: { form: 'comb', across: 0.11, count: 4 },
   },
   {
     id: 'kronemanet',
     name: { nb: 'Kronemanet', en: 'Helmet jellyfish' },
     from: 100,
     to: 2700,
-    looks: { form: 'crown', across: 0.26, count: 5 },
+    looks: { form: 'crown', across: 0.26, count: 3 },
   },
   {
     id: 'atolla',
     name: { nb: 'Atolla', en: 'Atolla jellyfish' },
     from: 1000,
     to: 4000,
-    looks: { form: 'atolla', across: 0.17, count: 5 },
+    looks: { form: 'atolla', across: 0.17, count: 3 },
   },
 ]
-
-const dressed = <Looks,>({ id, looks }: Companion<Looks>) => ({ id, ...looks })
-
-/** Who keeps the boat company at this depth on this day. */
-export function companyOn(date: string, depth: number): Company {
-  const [shoal] = ofTheDay(SHOALS, date, depth)
-  return {
-    shoal: shoal ? dressed(shoal) : null,
-    jellies: ofTheDay(JELLIES, date, depth).slice(0, 2).map(dressed),
-  }
-}

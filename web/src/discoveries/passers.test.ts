@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
 import { CREATURES } from '../dive/creatures'
-import { companyOn, JELLIES, SHOALS } from './companions'
+import { JELLIES, SHOALS } from './companions'
 import { COMPANION_SOURCES } from './companionSources'
-import { animalsOn, PASSING_ANIMALS } from './passers'
+import { PASSING_ANIMALS } from './passers'
 import { PASSER_SOURCES } from './passerSources'
+import { nameOf, visitorsOn } from './visitors'
 
 const daysFrom = (count: number) =>
   Array.from({ length: count }, (_, day) =>
@@ -33,25 +34,10 @@ describe('the animals that pass', () => {
     expect(from).toBeGreaterThanOrEqual(highest)
     expect(to).toBeLessThanOrEqual(deepest)
   })
-
-  it('come in another order every day, and in the same one all day', () => {
-    for (const depth of [0, 50, 200, 610, 1000, 2300]) {
-      const week = daysFrom(8).map((date) => animalsOn(date, depth).map(({ id }) => id))
-      week.slice(1).forEach((ids, day) => expect(ids[0], `${depth} m`).not.toBe(week[day][0]))
-      expect(new Set(week.map(([first]) => first)).size).toBeGreaterThanOrEqual(4)
-      // Everybody who lives there gets a turn.
-      week.forEach((ids) => expect([...ids].sort()).toEqual([...week[0]].sort()))
-    }
-    expect(animalsOn('2026-12-21', 50)).toEqual(animalsOn('2026-12-21', 50))
-  })
-
-  it('are not there where nothing is known to swim', () => {
-    expect(animalsOn('2026-12-21', 9000)).toEqual([])
-  })
 })
 
-describe('the company of the boat', () => {
-  it('has a source for each, and names that no other animal has as its id', () => {
+describe('the small animals', () => {
+  it('has a source for each, and an id that no other animal has', () => {
     const ids = COMPANIONS.map(({ id }) => id)
     expect(Object.keys(COMPANION_SOURCES).sort()).toEqual([...ids].sort())
     expect(new Set([...ids, ...PASSING_ANIMALS.map(({ id }) => id)]).size).toBe(ids.length + PASSING_ANIMALS.length)
@@ -63,21 +49,35 @@ describe('the company of the boat', () => {
     expect(from).toBeGreaterThanOrEqual(highest)
     expect(to).toBeLessThanOrEqual(deepest)
   })
+})
 
-  it('is there at every depth, down to the bottom of the deepest trench', () => {
+describe('those who come to the boat', () => {
+  const idsOn = (date: string, depth: number) => visitorsOn(date, depth).map(({ id }) => id)
+
+  it('are everybody who lives there, and somebody at every depth down to the deepest trench', () => {
     for (let depth = 0; depth <= 10_890; depth += 10) {
-      const { shoal, jellies } = companyOn('2026-12-21', depth)
-      expect(shoal || jellies.length > 0, `${depth} m`).toBeTruthy()
+      const here = [...PASSING_ANIMALS, ...COMPANIONS].filter(({ from, to }) => from <= depth && depth <= to)
+      expect(here.length, `${depth} m`).toBeGreaterThan(0)
+      expect([...new Set(idsOn('2026-12-21', depth))].sort(), `${depth} m`).toEqual(here.map(({ id }) => id).sort())
     }
   })
 
-  it('is two different kinds of jellies at most, and another school the next day', () => {
-    for (const date of daysFrom(6)) {
-      const kinds = companyOn(date, 150).jellies.map(({ id }) => id)
-      expect(kinds).toHaveLength(2)
-      expect(new Set(kinds).size).toBe(2)
+  it('are another one first every day, and the same all day', () => {
+    for (const depth of [0, 50, 200, 610, 1000, 2300]) {
+      const first = daysFrom(8).map((date) => idsOn(date, depth)[0])
+      first.slice(1).forEach((id, day) => expect(id, `${depth} m`).not.toBe(first[day]))
+      expect(new Set(first).size).toBeGreaterThanOrEqual(4)
     }
-    const [today, tomorrow] = daysFrom(2).map((date) => companyOn(date, 150).shoal?.id)
-    expect(today).not.toBe(tomorrow)
+    expect(visitorsOn('2026-12-21', 50)).toEqual(visitorsOn('2026-12-21', 50))
+  })
+
+  it('are a large animal every second time', () => {
+    visitorsOn('2026-12-21', 410).forEach(({ kind }, i) => expect(kind === 'passer').toBe(i % 2 === 0))
+  })
+
+  it('have a name in both languages', () => {
+    expect(nameOf('torsk', 'nb')).toBe('Torsk')
+    expect(nameOf('sild', 'en')).toBe('Atlantic herring')
+    expect(nameOf(null, 'nb')).toBeNull()
   })
 })

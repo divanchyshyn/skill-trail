@@ -3,16 +3,12 @@ import { CameraRig } from './cameraRig'
 import { createBreathe } from './breathe'
 import { apparentSpeed, depthAt, isComplete, planDescent } from './descent'
 import type { Descent } from './descent'
-import { createCompany } from './company'
-import type { Company } from './company'
 import { FrameMeter, nextRenderScale, pixelRatio } from './frameRate'
 import { habitat } from './habitat'
 import { createOpenWater } from './openWater'
 import { createSnow } from './particles'
 import { FITTINGS, NAME_VIEW } from './parts'
 import type { PartId } from './parts'
-import { createPasser } from './passer'
-import type { Passer } from './passer'
 import { createPicture } from './pipeline'
 import { createSeabed, SEABED_DEPTH } from './seabed'
 import type { Seabed } from './seabed'
@@ -21,6 +17,8 @@ import type { BookStation } from './stationInWater'
 import { createSubmarine } from './submarine'
 import type { Look } from './submarine'
 import { causticTexture, noiseTexture } from './textures'
+import { createVisits } from './visits'
+import type { Visitor } from './visits'
 import { clamp, lampsNeeded, smoothstep, waterAt } from './water'
 import { CHASE_LAMP, createLampUniforms, createWaterUniforms } from './waterShader'
 
@@ -34,9 +32,7 @@ export interface DiveOptions {
   /** The boat has come to rest at the depth it was sent to. */
   onArrive?: (depth: number) => void
   /** The animal with this id comes into the picture, or null when it has left. */
-  onPass?: (id: string | null) => void
-  /** Those of the company that can be seen now, each time that changes. */
-  onCompany?: (ids: readonly string[]) => void
+  onVisit?: (id: string | null) => void
   /** The graphics context was lost and could not be used any more. */
   onFailure?: () => void
 }
@@ -51,10 +47,8 @@ export interface Dive {
   sailTo(depth: number): void
   /** Cuts to it. */
   placeAt(depth: number): void
-  /** Who swims by from time to time, or nobody. */
-  setPasser(passer: Passer | null): void
-  /** Who stays around the boat at this depth. */
-  setCompany(company: Company): void
+  /** Who comes to the boat at this depth, one after the other. */
+  setVisitors(visitors: readonly Visitor[]): void
   /** The research station at this depth, or none. */
   setStation(station: BookStation | null): void
   /** Stands still, and costs nothing, while something else is on the screen. */
@@ -149,12 +143,9 @@ async function assemble(
   const snow = createSnow(water, lamps)
   cleanUp.push(() => snow.dispose())
   scene.add(snow.points)
-  const passer = createPasser(water, lamps)
-  cleanUp.push(() => passer.dispose())
-  scene.add(passer.mesh)
-  const company = createCompany(water, lamps)
-  cleanUp.push(() => company.dispose())
-  scene.add(...company.objects)
+  const visits = createVisits(water, lamps)
+  cleanUp.push(() => visits.dispose())
+  scene.add(...visits.objects)
 
   const station = createStationInWater(habitat, {
     water,
@@ -198,7 +189,6 @@ async function assemble(
   let fade = 1
   let pendingDepth: number | null = null
   let speed = 0
-  let cut = false
   let time = 0
   let last: number | null = null
   let frameRequest = 0
@@ -208,8 +198,7 @@ async function assemble(
   let disposed = false
   let active = true
   let shownDepth = Math.round(depth)
-  let passing: string | null = null
-  let around = ''
+  let visiting: string | null = null
   let focus: DiveFocus | null = null
   const meter = new FrameMeter()
   const size = new Vector2()
@@ -340,25 +329,15 @@ async function assemble(
 
     const resting = plan === null && pendingDepth === null
     const shown = apparentSpeed(speed)
-    // A cut to another depth leaves everybody behind.
-    const moved = cut ? 1000 : shown * seconds
-    cut = false
     station.update(drawn, seconds, resting, reducedMotion)
-    const inView = passer.update(
-      { camera, target: rig.target, depth: drawn, resting, still: reducedMotion },
+    // So close to a part or a station, an animal would only be a blur in front of it.
+    const busy = focus !== null
+    const inView = visits.update(
+      { camera, target: rig.target, depth: drawn, open: resting && !busy, busy, still: reducedMotion },
       seconds,
     )
-    const nearby = company.update(
-      { camera, target: rig.target, depth: drawn, resting, rise: moved, still: reducedMotion },
-      seconds,
-    )
-    // So close to a station, an animal would only be a blur in front of it.
-    if (focus?.on === 'station') passer.mesh.visible = false
-    company.setVisible(!focus)
-    if (nearby.join() !== around) options.onCompany?.(nearby)
-    around = nearby.join()
-    if (inView !== passing) options.onPass?.(inView)
-    passing = inView
+    if (inView !== visiting) options.onVisit?.(inView)
+    visiting = inView
 
     const drift = reducedMotion ? 0.12 : 1
     snow.drift(-0.045 * seconds * drift, (shown - 0.018 * drift) * seconds, 0.02 * seconds * drift)
@@ -398,7 +377,6 @@ async function assemble(
       fade -= seconds / FADE_OUT
       if (fade <= 0) {
         fade = 0
-        cut = Math.abs(pendingDepth - depth) > 5
         depth = pendingDepth
         pendingDepth = null
         speed = 0
@@ -510,11 +488,8 @@ async function assemble(
       plan = null
       pendingDepth = next
     },
-    setPasser(next) {
-      passer.set(next)
-    },
-    setCompany(next) {
-      company.set(next)
+    setVisitors(next) {
+      visits.set(next)
     },
     setStation(next) {
       station.set(next)

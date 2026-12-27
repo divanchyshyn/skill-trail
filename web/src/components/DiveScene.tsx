@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { readStored, writeStored } from '../device'
-import type { BoatFocus, BoatLook, BookStation, Company, MountedDive, Passer } from '../dive'
+import type { BoatFocus, BoatLook, BookStation, MountedDive, Visitor } from '../dive'
 import { waterColour } from '../dive/waterColour'
 import { StationPicture } from './StationPicture'
 
@@ -49,12 +49,9 @@ interface DiveSceneProps {
   onDepth: (depth: number) => void
   /** The boat has come down to this depth, and the reader has seen it. */
   onArrive: (depth: number) => void
-  /** Who swims by from time to time, or nobody. */
-  passer: Passer | null
-  onPass: (id: string | null) => void
-  /** Who stays around the boat. */
-  company: Company
-  onCompany: (ids: readonly string[]) => void
+  /** Who comes to the boat, one after the other. */
+  visitors: readonly Visitor[]
+  onVisit: (id: string | null) => void
 }
 
 /**
@@ -70,10 +67,8 @@ export function DiveScene({
   focus,
   onDepth,
   onArrive,
-  passer,
-  onPass,
-  company,
-  onCompany,
+  visitors,
+  onVisit,
 }: DiveSceneProps) {
   const host = useRef<HTMLDivElement>(null)
   const [from] = useState(() => firstDepth(depth))
@@ -89,7 +84,7 @@ export function DiveScene({
   const lookKey = JSON.stringify({ parts: look.parts, name: look.name })
   const focusKey = JSON.stringify(focus)
   const stationKey = JSON.stringify(station)
-  const companyKey = JSON.stringify(company)
+  const visitorsKey = JSON.stringify(visitors)
   /** The latest look, for a scene that is built later, and what each scene was given. */
   const wanted = useRef(lookKey)
   const worn = useRef<{ scene: MountedDive; lookKey: string } | null>(null)
@@ -127,11 +122,9 @@ export function DiveScene({
             keepPicture.current()
             onArrive(arrived)
           },
-          onPass,
-          onCompany,
+          onVisit,
           onFailure: () => {
-            onPass(null)
-            onCompany([])
+            onVisit(null)
             setScene(null)
             setPlain(true)
             if (worked) setLosses((count) => count + 1)
@@ -151,7 +144,7 @@ export function DiveScene({
       mounted?.dispose()
     }
     // Counting a return builds the scene again.
-  }, [returns, onDepth, onArrive, onPass, onCompany])
+  }, [returns, onDepth, onArrive, onVisit])
 
   useEffect(() => {
     if (losses === returns || returns === MOST_RETURNS) return
@@ -168,9 +161,7 @@ export function DiveScene({
     }
   }, [losses, returns])
 
-  useEffect(() => scene?.setPasser(passer), [scene, passer])
-
-  useEffect(() => scene?.setCompany(JSON.parse(companyKey) as Company), [scene, companyKey])
+  useEffect(() => scene?.setVisitors(JSON.parse(visitorsKey) as Visitor[]), [scene, visitorsKey])
 
   useEffect(() => {
     scene?.setStation(JSON.parse(stationKey) as BookStation | null)

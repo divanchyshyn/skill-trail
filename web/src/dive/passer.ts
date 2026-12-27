@@ -9,10 +9,11 @@ import {
   Vector3,
   Vector4,
 } from 'three'
-import type { IUniform, PerspectiveCamera, Texture } from 'three'
+import type { IUniform, Texture } from 'three'
 import { buildCreature, CREATURES } from './creatures'
 import type { CreatureId } from './creatures'
 import { randomFrom } from './textures'
+import type { VisitorInWater, VisitView } from './visitor'
 import { clamp, smoothstep } from './water'
 import { LAMP_GLSL, WATER_GLSL } from './waterShader'
 import type { LampUniforms, WaterUniforms } from './waterShader'
@@ -26,18 +27,17 @@ export interface Passer {
   count: number
   /** Metres behind the boat, seen from the camera. Below zero it swims nearer than the boat, and over it. */
   behind: number
-  /** Metres a second. */
+  /** Metres a second. It hurries a little where the way across a wide picture would take too long. */
   speed: number
 }
 
 const MOST = 9
-/** The boat has just stopped, or the screen has just opened. */
-const FIRST_AFTER = 2.5
-const PAUSE = 3.5
 /** Whoever swims nearer to the boat than this has to stay over it, or it would meet the boat when the camera turns. */
 const CLEAR = { beside: 4, over: 2.02 }
 /** How far they turn on their way: coming a little closer first, and then leaving. */
 const TURN = 0.55
+/** The longest that one of them takes to cross the picture, in seconds. */
+const LONGEST = 45
 
 const VERTEX = /* glsl */ `
 attribute vec4 mate;
@@ -134,27 +134,7 @@ void main() {
 }
 `
 
-export interface PasserView {
-  camera: PerspectiveCamera
-  /** What the camera looks at. */
-  target: Vector3
-  depth: number
-  /** The boat is not on its way anywhere. */
-  resting: boolean
-  /** Nothing should move. */
-  still: boolean
-}
-
-export interface PasserInWater {
-  mesh: Mesh
-  /** The next pass is this animal's. Null lets nobody pass. */
-  set(passer: Passer | null): void
-  /** Returns the id of the animal that can be seen now, if any. It may still be the one before `set`. */
-  update(view: PasserView, seconds: number): string | null
-  dispose(): void
-}
-
-export function createPasser(water: WaterUniforms, lamps: LampUniforms): PasserInWater {
+export function createPasser(water: WaterUniforms, lamps: LampUniforms): VisitorInWater<Passer> {
   const random = randomFrom(77)
   // The first one leads; the others follow above, below and beside it.
   const mate = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4)
@@ -180,13 +160,13 @@ export function createPasser(water: WaterUniforms, lamps: LampUniforms): PasserI
   mesh.frustumCulled = false
   mesh.visible = false
 
-  let next: Passer | null = null
   let now: Passer | null = null
   let since = 0
-  let passing = false
-  let heading = 1
-  let depthAtStart = 0
+  let heading = -1
   let reach = 0
+  let speed = 1
+  /** How far the last one swims behind the first. */
+  let train = 0
   const start = new Vector3()
   const across = new Vector3()
   const ahead = new Vector3()
@@ -219,14 +199,15 @@ export function createPasser(water: WaterUniforms, lamps: LampUniforms): PasserI
     const { way, reach: tail, stiff, waves } = creature.swims
     uniforms.uLength.value = passer.length
     uniforms.uSwing.value.set(tail, stiff, waves, way === 'up-down' ? 1 : 0)
-    uniforms.uBeat.value = clamp((5.2 * passer.speed) / passer.length, 0.9, 7)
     uniforms.uRough.value = creature.rough
   }
 
   /** The path runs across the picture as it is when the animal comes in, and stays there if the camera turns. */
-  const begin = (passer: Passer, camera: PerspectiveCamera, target: Vector3, depth: number): void => {
-    if (now !== passer) dress(passer)
+  const begin = (passer: Passer, { camera, target, depth }: VisitView): void => {
+    dress(passer)
     now = passer
+    since = 0
+    heading = -heading
     camera.getWorldDirection(ahead).setY(0).normalize()
     across.set(-ahead.z, 0, ahead.x).multiplyScalar(heading)
     const boat = Math.hypot(camera.position.x - target.x, camera.position.z - target.z)
@@ -242,11 +223,11 @@ export function createPasser(water: WaterUniforms, lamps: LampUniforms): PasserI
     start.copy(target).addScaledVector(ahead, behind)
     const height = heightAt(behind, usual)
     start.y = Math.min(behind < CLEAR.beside ? Math.max(height, over) : height, depth - 1.5 - passer.length * 0.1)
-    depthAtStart = depth
     reach = half * Math.min(camera.aspect, 1.9) + passer.length * 0.6
+    train = passer.count > 1 ? (0.75 * Math.ceil((passer.count - 1) / 2) + 0.5) * passer.length : 0
+    speed = Math.max(passer.speed, (2 * reach) / LONGEST)
+    uniforms.uBeat.value = clamp((5.2 * speed) / passer.length, 0.9, 7)
   }
-
-  const duration = (passer: Passer): number => (2 * reach + (passer.count > 1 ? 4 : 1) * passer.length) / passer.speed
 
   /** Puts it this far along its arc, with its nose the way it swims. */
   const swimTo = (along: number, up: number): void => {
@@ -268,41 +249,17 @@ export function createPasser(water: WaterUniforms, lamps: LampUniforms): PasserI
 
   return {
     mesh,
-    set(passer) {
-      next = passer
-    },
-    update({ camera, target, depth, resting, still }, seconds) {
-      // One that stands still would stay for ever, so it makes way when the boat has moved on.
-      if (still && passing && (next !== now || depth !== depthAtStart)) {
-        passing = false
-        since = FIRST_AFTER
-      }
-      // Nobody comes in while the boat sinks, but whoever is there stays in its own water.
-      if (!passing) {
-        since = resting && next ? since + seconds : 0
-        if (next && since > FIRST_AFTER) {
-          begin(next, camera, target, depth)
-          passing = true
-          since = 0
-        }
-      } else {
-        since += seconds
-      }
-      const part = passing && now ? since / duration(now) : 1
-      if (part >= 1 && passing && !still) {
-        passing = false
-        heading = -heading
-        // The first wait is short, the ones between two passes are a little longer.
-        since = FIRST_AFTER - PAUSE
-      }
-      mesh.visible = passing
-      if (!passing || !now) return null
-      const along = still ? 0 : -reach + since * now.speed
-      swimTo(along, depth - depthAtStart + (still ? 0 : 0.12 * now.length * Math.sin(since * 0.21)))
+    begin,
+    update({ depth, lift, shown, still }, seconds) {
+      if (!now) return 'gone'
+      since += seconds
+      const part = (since * speed) / (2 * reach + train)
+      if (part >= 1) return 'gone'
+      const along = still ? 0 : -reach + since * speed
+      swimTo(along, lift + (still ? 0 : 0.12 * now.length * Math.sin(since * 0.21)))
       uniforms.uFlood.value = 0.45 + 0.65 * smoothstep(40, 130, depth)
-      uniforms.uShown.value = still ? 1 : smoothstep(0, 0.06, part) * smoothstep(1, 0.94, part)
-      const inView = Math.abs(along) < reach * 0.8 && Math.abs(depth - depthAtStart) < 4
-      return inView ? now.id : null
+      uniforms.uShown.value = shown * smoothstep(0, 0.06, part) * smoothstep(1, 0.94, part)
+      return along > -0.8 * reach && along < 0.8 * reach + train && Math.abs(lift) < 4 ? 'seen' : 'near'
     },
     dispose() {
       mesh.geometry.dispose()

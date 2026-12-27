@@ -4,7 +4,6 @@ import {
   Color,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
-  MathUtils,
   Mesh,
   DoubleSide,
   ShaderMaterial,
@@ -16,11 +15,12 @@ import type { IUniform, PerspectiveCamera } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { skin } from './geometry'
 import { randomFrom } from './textures'
+import type { VisitorInWater } from './visitor'
 import { clamp, smoothstep } from './water'
 import { LAMP_GLSL, WATER_GLSL } from './waterShader'
 import type { LampUniforms, WaterUniforms } from './waterShader'
 
-/** Small animals that keep together and circle the boat, drawn to its lights. */
+/** Small animals that keep together. They come past the camera, turn around the boat and leave again. */
 export interface Shoal {
   id: string
   body: 'fish' | 'krill' | 'snailfish'
@@ -38,18 +38,18 @@ export interface Shoal {
   side: string
   /** How much the sides shine like a mirror, 0 to 1. */
   silver: number
-  /** So small that they are only seen between the camera and the boat. */
+  /** So small that they are only seen close to the camera. */
   tiny?: boolean
   /** Dark bars over the back, as on a mackerel, or small lights of their own along the belly. */
   marks?: 'bars' | 'lights'
 }
 
 const MOST = 130
-/** Fade of a school that comes out of the dark or stays behind, in seconds. */
+/** Fade of a school that comes out of the dark or swims back into it, in seconds. */
 const COMES_S = 2.5
-const GOES_S = 1.2
-/** Metres above or below the boat where a school is left behind. */
-const LEFT_BEHIND = 7
+const GOES_S = 2
+/** Where on a lap they come in and leave it, as shares of it. They swim straight on before and after. */
+const ON_THE_LAP = { from: 0.5, to: 1.03 }
 
 interface Way {
   /** Half the width of the lap, across the picture and towards the camera. */
@@ -62,11 +62,28 @@ interface Way {
   swing: number
 }
 
-/** A lap around the boat, or a small one in front of it. The camera is this many metres away. */
-export function wayOf({ tiny }: Pick<Shoal, 'tiny'>, away: number): Way {
-  return tiny
-    ? { across: 0.24 * away, towards: 0.15 * away, middle: 0.56 * away, height: 0.25, swing: 0.55 }
-    : { across: 3.7, towards: 5.6, middle: 0, height: 0.7, swing: 1.6 }
+/** Metres from the camera where the tiny ones cross the picture. */
+const CLOSE = 2.4
+/** How far from the middle of the boat the others stay, and the least they need between it and the camera. */
+const CLEAR = { boat: 3.6, camera: 4.5 }
+
+/** The lap they swim a part of. They cross the picture on its far side, in the open water above the boat. */
+export function wayOf({ tiny, apart }: Pick<Shoal, 'tiny' | 'apart'>, camera: PerspectiveCamera, target: Vector3): Way {
+  const away = Math.hypot(camera.position.x - target.x, camera.position.z - target.z)
+  const inFront = away - CLEAR.boat
+  // On a wide screen the camera is so close that there is only room behind the boat.
+  const crossing = tiny ? CLOSE : inFront > CLEAR.camera ? inFront : away + CLEAR.boat
+  const [towards, swing] = tiny ? [0.7, 0.2] : [2.4, 0.8]
+  const halfHeight = Math.tan((camera.fov * Math.PI) / 360)
+  const level = camera.position.y + ((target.y - camera.position.y) * crossing) / away
+  return {
+    // They come in and leave outside the picture.
+    across: halfHeight * camera.aspect * (crossing - towards) + 1.1 * apart,
+    towards,
+    middle: away - crossing + towards,
+    height: level + 0.42 * crossing * halfHeight - swing,
+    swing,
+  }
 }
 
 /** How long a lap is, in metres. */
@@ -83,6 +100,7 @@ uniform float uLift;
 uniform vec2 uHeading;
 uniform vec4 uWay;
 uniform vec2 uLap;
+uniform vec2 uTurn;
 varying vec3 vWorld;
 varying vec3 vNormalWorld;
 varying vec3 vBody;
@@ -91,7 +109,7 @@ varying vec3 vLamps;
 varying float vMate;
 ${WATER_GLSL}
 ${LAMP_GLSL}
-vec3 way(float at) {
+vec3 lap(float at) {
   float a = at * uLap.x;
   // Uneven, so that no two laps look the same.
   float wide = 1.0 + 0.12 * sin(a * 0.37 + 1.0);
@@ -99,6 +117,11 @@ vec3 way(float at) {
   // Higher on the far side than on the near one.
   float high = uWay.z - uWay.w * (sin(a) + 0.2 * sin(a * 1.63));
   return vec3(flatWay.x * uHeading.y + flatWay.y * uHeading.x, high, -flatWay.x * uHeading.x + flatWay.y * uHeading.y);
+}
+vec3 way(float at) {
+  float on = clamp(at, uTurn.x, uTurn.y);
+  // Straight on before the turn and after it.
+  return lap(on) + (lap(on + 0.05) - lap(on - 0.05)) * 10.0 * (at - on);
 }
 void main() {
   float at = uSwum - mate.x;
@@ -303,28 +326,7 @@ function krill(tall: number): BufferGeometry {
   ])
 }
 
-export interface ShoalView {
-  camera: PerspectiveCamera
-  /** Where the camera stands, seen from the boat, in radians around the upright axis. */
-  bearing: number
-  /** How far from the boat it is, in metres. */
-  away: number
-  depth: number
-  resting: boolean
-  /** Nothing should move. */
-  still: boolean
-}
-
-export interface ShoalInWater {
-  mesh: Mesh
-  /** The school to see from here on, or null. */
-  set(shoal: Shoal | null): void
-  /** Returns the id of the school while it can be seen. */
-  update(view: ShoalView, seconds: number): string | null
-  dispose(): void
-}
-
-export function createShoal(water: WaterUniforms, lamps: LampUniforms, flood: IUniform<number>): ShoalInWater {
+export function createShoal(water: WaterUniforms, lamps: LampUniforms, flood: IUniform<number>): VisitorInWater<Shoal> {
   const random = randomFrom(613)
   // How far behind the first one, how far aside and above as shares of the distance between them, and a number of its own.
   const mates = new Float32Array(MOST * 4)
@@ -345,6 +347,7 @@ export function createShoal(water: WaterUniforms, lamps: LampUniforms, flood: IU
     uHeading: { value: new Vector2(0, 1) },
     uWay: { value: new Vector4() },
     uLap: { value: new Vector2() },
+    uTurn: { value: new Vector2() },
     uBack: { value: new Color() },
     uSide: { value: new Color() },
     uSilver: { value: 0 },
@@ -360,14 +363,13 @@ export function createShoal(water: WaterUniforms, lamps: LampUniforms, flood: IU
   mesh.frustumCulled = false
   mesh.visible = false
 
-  let next: Shoal | null = null
-  let now: Shoal | null = null
-  let depthAtStart = 0
-  let shown = 0
+  let speed = 0
+  let since = 0
   /** How far the last one swims behind the first. */
   let train = 0
-  let way = wayOf({}, 9)
+  let way: Way = { across: 1, towards: 1, middle: 0, height: 0, swing: 0 }
   const at = new Vector3()
+  const before = new Vector3()
 
   const dress = (shoal: Shoal): void => {
     const body = bodyOf(shoal)
@@ -376,7 +378,7 @@ export function createShoal(water: WaterUniforms, lamps: LampUniforms, flood: IU
     for (const name of ['position', 'normal', 'tone']) geometry.setAttribute(name, body.getAttribute(name))
     const count = Math.min(MOST, shoal.count)
     // As long as it takes for that many to keep their distance.
-    train = clamp(count * 0.085, 1.6, 0.36 * lapOf(way))
+    train = clamp(count * 0.085, 1.6, shoal.tiny ? 2.5 : 8)
     for (let i = 0; i < count; i += 1) {
       mate.setXYZW(i, mates[i * 4] * 0.5 * train, mates[i * 4 + 1], mates[i * 4 + 2], mates[i * 4 + 3])
     }
@@ -396,47 +398,50 @@ export function createShoal(water: WaterUniforms, lamps: LampUniforms, flood: IU
     uniforms.uLights.value = shoal.marks === 'lights' ? 1 : 0
   }
 
-  /** The middle of the school, worked out like in the shader. */
-  const place = (): Vector3 => {
-    const a = ((uniforms.uSwum.value - 0.4 * train) * 2 * Math.PI) / lapOf(way)
+  /** The same as in the shader. */
+  const lap = (swum: number, out: Vector3): Vector3 => {
+    const a = (swum * 2 * Math.PI) / lapOf(way)
     const wide = 1 + 0.12 * Math.sin(a * 0.37 + 1)
     const [x, z] = [Math.cos(a) * way.across * wide, Math.sin(a) * way.towards * wide + way.middle]
     const { x: sine, y: cosine } = uniforms.uHeading.value
-    return at.set(x * cosine + z * sine, way.height - way.swing * Math.sin(a) + uniforms.uLift.value, -x * sine + z * cosine)
+    return out.set(x * cosine + z * sine, way.height - way.swing * (Math.sin(a) + 0.2 * Math.sin(a * 1.63)), -x * sine + z * cosine)
+  }
+  const wayAt = (swum: number): Vector3 => {
+    const { x: from, y: to } = uniforms.uTurn.value
+    const on = clamp(swum, from, to)
+    lap(on + 0.05, at).sub(lap(on - 0.05, before)).multiplyScalar(10 * (swum - on))
+    return at.add(lap(on, before))
   }
 
   return {
     mesh,
-    set(shoal) {
-      next = shoal
+    begin(shoal, { camera, target }) {
+      way = wayOf(shoal, camera, target)
+      dress(shoal)
+      const long = lapOf(way)
+      uniforms.uWay.value.set(way.across, way.towards, way.height, way.swing)
+      uniforms.uLap.value.set((2 * Math.PI) / long, way.middle)
+      uniforms.uTurn.value.set(ON_THE_LAP.from * long, ON_THE_LAP.to * long)
+      // The lap is laid out as seen from the camera, and stays there if the camera turns.
+      const bearing = Math.atan2(camera.position.x - target.x, camera.position.z - target.z)
+      uniforms.uHeading.value.set(Math.sin(bearing), Math.cos(bearing))
+      speed = shoal.speed
+      since = 0
     },
-    update({ camera, bearing, away, depth, resting, still }, seconds) {
-      const leaves = now !== null && (now !== next || Math.abs(depth - depthAtStart) > LEFT_BEHIND)
-      if (now && leaves) {
-        shown = still ? 0 : Math.max(0, shown - seconds / GOES_S)
-        if (shown === 0) now = null
+    update({ camera, lift, shown, still }, seconds) {
+      since += seconds
+      const { x: from, y: to } = uniforms.uTurn.value
+      const left = (to - from + train) / speed - since
+      if (left <= 0) return 'gone'
+      uniforms.uSwum.value = still ? from + 0.5 * (to - from + train) : from + since * speed
+      uniforms.uLift.value = lift
+      const clear = smoothstep(0, COMES_S, since) * smoothstep(0, GOES_S, left)
+      uniforms.uShown.value = shown * clear
+      const isInView = (back: number): boolean => {
+        const { x, y, z } = wayAt(uniforms.uSwum.value - back * train).setY(at.y + lift).project(camera)
+        return Math.abs(x) < 1 && Math.abs(y) < 1 && z < 1
       }
-      if (!now && next && (resting || still)) {
-        now = next
-        way = wayOf(now, away)
-        dress(now)
-        uniforms.uWay.value.set(way.across, way.towards, way.height, way.swing)
-        uniforms.uLap.value.set((2 * Math.PI) / lapOf(way), way.middle)
-        depthAtStart = depth
-        uniforms.uHeading.value.set(Math.sin(bearing), Math.cos(bearing))
-        // It comes from behind the boat, at one edge of the picture.
-        uniforms.uSwum.value = lapOf(way) * (still ? 0.84 : 0.66)
-      } else if (now && !leaves) {
-        shown = still ? 1 : Math.min(1, shown + seconds / COMES_S)
-      }
-      mesh.visible = now !== null && shown > 0
-      if (!now) return null
-      if (!still) uniforms.uSwum.value = (uniforms.uSwum.value + seconds * now.speed) % (lapOf(way) * 100)
-      uniforms.uLift.value = depth - depthAtStart
-      uniforms.uShown.value = smoothstep(0, 1, shown)
-      const { x, y, z } = place().project(camera)
-      const inView = shown > 0.4 && Math.abs(x) < 1.15 && Math.abs(y) < 1.1 && z < 1
-      return inView ? now.id : null
+      return clear > 0.4 && [0.2, 0.5, 0.8].some(isInView) ? 'seen' : 'near'
     },
     dispose() {
       mesh.geometry.dispose()
@@ -444,7 +449,3 @@ export function createShoal(water: WaterUniforms, lamps: LampUniforms, flood: IU
     },
   }
 }
-
-/** The direction to the camera from the boat, for the way a school takes. */
-export const bearingTo = (camera: PerspectiveCamera, target: Vector3): number =>
-  MathUtils.euclideanModulo(Math.atan2(camera.position.x - target.x, camera.position.z - target.z), Math.PI * 2)
