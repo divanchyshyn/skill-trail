@@ -393,7 +393,13 @@ async fn set_forgotten_password(
             .await?;
         links::forget_all(&mut transaction, account_id).await?;
         let now = state.clock.now();
-        events::record(&mut transaction, Event::PasswordReset, Some(account_id), now).await?;
+        events::record(
+            &mut transaction,
+            Event::PasswordReset,
+            Some(account_id),
+            now,
+        )
+        .await?;
         transaction.commit().await?;
 
         let owner = Owner {
@@ -454,7 +460,13 @@ async fn confirm_email(
             .map_err(address_error)?;
         links::forget_all(&mut transaction, session.account_id).await?;
         let now = state.clock.now();
-        events::record(&mut transaction, Event::AddressChanged, Some(session.account_id), now).await?;
+        events::record(
+            &mut transaction,
+            Event::AddressChanged,
+            Some(session.account_id),
+            now,
+        )
+        .await?;
         transaction.commit().await?;
 
         if let Ok(owner) = Owner::of(&session) {
@@ -516,7 +528,13 @@ async fn change_password(
             .await?;
         links::forget_all(&mut transaction, session.account_id).await?;
         let now = state.clock.now();
-        events::record(&mut transaction, Event::PasswordChanged, Some(session.account_id), now).await?;
+        events::record(
+            &mut transaction,
+            Event::PasswordChanged,
+            Some(session.account_id),
+            now,
+        )
+        .await?;
         transaction.commit().await?;
 
         owner.tell(&state, Letter::PasswordChanged).await;

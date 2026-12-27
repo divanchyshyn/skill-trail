@@ -230,7 +230,9 @@ async fn open(
         if is_new {
             owner.tell(&state, Letter::AuthenticatorAdded).await;
         }
-        Ok(Json(json!({"hasAuthenticator": true, "secondsLeft": OPEN_MINUTES * 60})))
+        Ok(Json(
+            json!({"hasAuthenticator": true, "secondsLeft": OPEN_MINUTES * 60}),
+        ))
     })
     .await
 }

@@ -89,7 +89,7 @@ The app itself also limits what visitors can load; [ARCHITECTURE.md](ARCHITECTUR
 
 Only when the user asks, and never as a test. Nobody but the user sees the email address and the password. They type both into their own window; they travel in a secret that exists for a few minutes, and a job with the image that is already live reads it. Nothing is built or deployed.
 
-There are three commands. `init` makes the administrator's account in an empty database and refuses any other. `take-over` is needed once, after migration 9: it makes the records from before there were accounts the administrator's, and devices that are signed in stay signed in. `reset` gives the administrator a new address and password and signs their devices out; the records and the language stay. During a [restore](#restore-the-live-site), nobody signs in until the restore is finished.
+There are three commands. `init` makes the administrator's account in an empty database and refuses any other. `take-over` is needed once, after migration 9: it makes the records from before there were accounts the administrator's, and devices that are signed in stay signed in. `reset` gives the administrator a new address and password and signs their devices out; the records and the language stay. It also removes the authenticator app, so it is the way back in when the phone is lost. During a [restore](#restore-the-live-site), nobody signs in until the restore is finished.
 
 **1. The agent prepares.** Set the values from [Manual release](#manual-release) first, and stay in one window.
 
@@ -167,7 +167,7 @@ The log also shows earlier runs of the same day. If one of the two is missing, d
 & $gcloud run jobs list $common $region --filter="metadata.name=$name" --format='value(metadata.name)'
 ```
 
-The last two commands must show nothing. Then the user signs in with the new address and password.
+The last two commands must show nothing. Then the user signs in with the new address and password. After `init` and `reset` they add the authenticator app right away, under Settings, Other accounts: until then the password alone is enough to do that.
 
 ## Backup and restore
 

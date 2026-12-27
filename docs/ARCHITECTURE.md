@@ -16,7 +16,7 @@ How the current code works. [PRODUCT.md](PRODUCT.md) says what is still planned.
 | Table | Holds |
 | --- | --- |
 | `accounts` | One row for each reader: email address, Argon2id password hash, language, whether it is the administrator, when it was made or blocked, and about when it was last used (the day of signing in or of the last renewal) |
-| `sessions` | The account, the SHA-256 hash of each session token and its expiry, 30 days after signing in or the last renewal |
+| `sessions` | The account, the SHA-256 hash of each session token and its expiry, 30 days after signing in or the last renewal. For the administrator also until when the admin area is open there |
 | `books` | The account, the title (unique in the account, ignoring case) and an optional finish date |
 | `book_covers` | For a book with a cover: the JPEG picture itself, at most 128 KB, and how many pages that edition has, if the library knows |
 | `reading_records` | The account, book, date, whole pages, active seconds, `updated_at`, `deleted_at`, and an optional `request_id` |
@@ -24,6 +24,8 @@ How the current code works. [PRODUCT.md](PRODUCT.md) says what is still planned.
 | `traffic` | How many bytes the server has sent on each day, and nothing about who asked |
 | `email_links` | The links sent by email. What has ended is removed at the next sign-in or email: the SHA-256 hash of the secret in each, what it is for, where it went, the account (none for an invitation), the language and when it ends |
 | `sent_emails` | When an email was sent, of which kind and for which account, for a month. Never to which address |
+| `admin_authenticator` | The secret that the administrator's authenticator app shares with the server, when a code from it was first used, and the last half minute whose code was used |
+| `security_events` | What has happened to accounts: when, what and to which account, by number. No email addresses |
 | `app_access` | The shared password from before there were accounts. Only versions from that time read it; a later migration removes it |
 
 The database repeats the important rules: valid language, non-empty titles, positive pages and seconds, a book of the same account, and a short name for the submarine. Deleting an account's row removes everything that belongs to it.
@@ -63,6 +65,18 @@ There is no public sign-up. Somebody gets an account by an invitation, chooses a
 - There is room for 25 accounts, open invitations included.
 - `MAIL_ORIGIN` sends the letters to a stand-in instead. Tests always use one. Do not set it in production.
 
+## Admin area
+
+The administrator invites people and helps them with their accounts at `#/admin` (`api/src/admin.rs`). It shows email addresses, when somebody joined and about when they last used the app, but nothing about what they read.
+
+- It is locked twice: with the password, and with six digits from an authenticator app (`api/src/totp.rs`, RFC 6238). They open it for 15 minutes and on that device only.
+- The password alone is enough to add the app the first time, so do that right after setting up the administrator. An email tells the administrator about it. After that only `skill-trail admin reset` removes the app, for example when the phone is lost.
+- A code counts for the half minute it belongs to and the ones before and after, and opens the area once. Five wrong codes are allowed, then one every five minutes.
+- The secret of the app is stored as it is, because the server has to calculate with it. It is not in the export or the backup.
+- The administrator's own account cannot be blocked, signed out or deleted there. Nobody can become administrator over HTTP.
+- Blocking ends the sessions of the account and its links at once. The records stay until the account is deleted.
+- `api/src/events.rs` writes down what happens to accounts and in the admin area. The log is kept for 90 days, at most 10,000 lines, and what is older goes at the next sign-in. A new kind also needs a text in `web/src/i18n.ts`.
+
 ## Covers
 
 A grown-up can look a title up in the open catalogue of the National Library of Norway, which is free and needs no key. `api/src/library.rs` does this on the server, so the browser still talks to nobody else.
@@ -94,6 +108,14 @@ JSON fields are camelCase and dates are `YYYY-MM-DD`. Everything needs a session
 | `POST /api/account/email` | `{email, password}`, sends a link to the new address |
 | `POST /api/account/sign-out-others` | Signs out the other devices, returns `{signedOut}` |
 | `POST /api/account/delete` | `{password}`, removes the account and everything in it |
+| `GET /api/admin` | For the administrator: `{hasAuthenticator, secondsLeft}`; `secondsLeft` is `null` when the admin area is closed |
+| `POST /api/admin/authenticator` | `{password}`, returns `{secret, link}` for the authenticator app, until a code from it has been used |
+| `POST /api/admin/open` | `{password, code}`, opens the admin area and returns the same as `GET /api/admin` |
+| `POST /api/admin/close` | Closes it |
+| `GET /api/admin/overview` | Only while it is open, like all below: `{accounts, invitations, events}`, with the newest 100 events |
+| `POST /api/admin/invitations` | `{email, language}`, sends an invitation |
+| `POST /api/admin/invitations/cancel` | `{email}` |
+| `POST /api/admin/accounts/{id}/…` | `block`, `unblock`, `sign-out`, `password-link` or `delete` |
 | `PATCH /api/settings/language` | `{language: "nb" or "en"}`, returns the session |
 | `GET`, `POST /api/books` | List, or add `{title}`. A book is `{id, title, finishedOn, cover, pages}`; `cover` is the address of its picture or `null` |
 | `PATCH /api/books/{id}` | Correct the title |
@@ -110,7 +132,7 @@ JSON fields are camelCase and dates are `YYYY-MM-DD`. Everything needs a session
 
 A client that may have to send a reading again puts the same `requestId` on every attempt. The first one stores it (201); later ones return the stored reading (200), so a page is never stored twice. The answer shows the reading as it is now, also when it was corrected or deleted in the meantime; a repeat changes nothing. Different data needs a new id. The id is a technical key: it is not in any response or in the export.
 
-Errors look like `{error: {code, message}}`: 401 not signed in, 403 wrong origin, a blocked account or a wrong password from somebody who is signed in, 404 not found, 409 duplicate title, a part that is not offered, a `requestId` or an address that is taken, or no room for more, 410 a link that is used or too old, 422 invalid input, 429 too many requests, login attempts or emails, 502 the library or the email service did not answer, 503 no more files today.
+Errors look like `{error: {code, message}}`: 401 not signed in, 403 wrong origin, a blocked account, a wrong password or code from somebody who is signed in, or the admin area when it is closed or for others, 404 not found, 409 duplicate title, a part that is not offered, a `requestId` or an address that is taken, or no room for more, 410 a link that is used or too old, 422 invalid input, 429 too many requests, login attempts or emails, 502 the library or the email service did not answer, 503 no more files today.
 
 ## Calculations
 
@@ -161,13 +183,14 @@ It has no password hashes and no links. The command never replaces a file, reads
 
 ## Frontend
 
-- `#/` is the dive, `#/read` the reading screen, `#/workshop` the Workshop and `#/station` one station. The grown-up area has `#/history`, `#/books`, `#/progress` and `#/settings`, with `#/notebook` behind History and `#/account` behind the settings. The logbook of finds and stations is `#/logbook`. The reading screen is open exactly while the clock runs (`web/src/useRoute.ts`), so the phone's back button pauses.
+- `#/` is the dive, `#/read` the reading screen, `#/workshop` the Workshop and `#/station` one station. The grown-up area has `#/history`, `#/books`, `#/progress` and `#/settings`, with `#/notebook` behind History and `#/account` and `#/admin` behind the settings. The logbook of finds and stations is `#/logbook`. The reading screen is open exactly while the clock runs (`web/src/useRoute.ts`), so the phone's back button pauses.
 - `web/src/readingSession.ts` holds the running clock and every finished page the server has not confirmed. Both are one value in local storage (`web/src/device.ts`), so "Side ferdig" keeps the page and stops the clock in one step, and a reload loses neither. Every page is started by hand.
 - `web/src/useRecords.ts` sends waiting pages one at a time and keeps trying. A page leaves the device only after the server has answered with its number. Sending and reading never overlap, so no page counts twice in the depth.
 - Depth is `(pages on the server + waiting pages) × 10`. Each device remembers the depth it showed last; a greater one plays as a descent.
 - Lines typed on the notebook page (`web/src/notebook.ts`) are kept on the device too, and go to the server as waiting pages.
 - The links in emails open `#/join/…`, `#/new-password/…` and `#/new-email/…` (`web/src/emailLink.ts`, `web/src/components/LinkPage.tsx`). Opening the page uses nothing up; pressing the button does. The secret stays in the address until then, because a phone may load the page again when somebody comes back from a password manager, and leaves the address and the history entry afterwards.
 - Signing out removes what the device remembers about reading. The choice to hide the clock stays. The device also remembers whose reading it holds: when another account signs in, everything is removed first, so waiting pages never reach somebody else's records (`web/src/App.tsx`). If the server does not have some of those pages yet, the device asks before that.
+- The admin page (`web/src/components/AdminPage.tsx`) takes everything off the screen when the 15 minutes are over, and asks the server again when a phone wakes up.
 - `web/src/dive/` draws the submarine with three.js. `web/src/components/DiveScene.tsx` downloads it after sign-in, only for the dive. It is built in short slices so the page stays responsive; until it is ready, or without WebGL, the last picture or plain water is shown.
 - The Workshop (`web/src/components/WorkshopScreen.tsx`) lies over the running dive, so there is only ever one 3D scene. It tells the dive which part to try on and what the camera should turn to. Trying on is not stored.
 - Each part is one file in `web/src/dive/parts/`. A new one also needs its id at the end of `PARTS` in `api/src/workshop.rs` and its name and sentence in `web/src/i18n.ts`. Never rename an id or change the order: both decide what has already been chosen and what is offered next.

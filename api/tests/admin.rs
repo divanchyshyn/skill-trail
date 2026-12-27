@@ -208,7 +208,10 @@ async fn the_door_opens_with_password_and_code_for_a_quarter_of_an_hour(pool: Pg
         .await;
     assert_eq!(left.status(), StatusCode::NO_CONTENT);
     let closed = get(&setup, "/api/admin", &cookie).await;
-    assert_eq!(closed, json!({"hasAuthenticator": true, "secondsLeft": null}));
+    assert_eq!(
+        closed,
+        json!({"hasAuthenticator": true, "secondsLeft": null})
+    );
     assert_eq!(
         kinds(&setup).await,
         [
