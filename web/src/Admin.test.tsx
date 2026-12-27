@@ -129,6 +129,32 @@ describe('the way into the admin area', () => {
     await wait()
     expect(screen.queryByText('guest@example.test')).not.toBeInTheDocument()
   })
+
+  it('is closed as well when the phone wakes up without a connection', async () => {
+    await openDoor()
+    server.trouble = 'offline'
+    document.dispatchEvent(new Event('visibilitychange'))
+    await wait()
+    expect(screen.getByText('guest@example.test')).toBeInTheDocument()
+    // The clock goes on, but the timers of the page have stood still.
+    vi.setSystemTime(Date.now() + 15 * 60_000)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await wait()
+    expect(screen.queryByText('guest@example.test')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Code from the app')).toBeInTheDocument()
+  })
+
+  it('does not look closed while it is still open', async () => {
+    await openDoor()
+    server.trouble = 'offline'
+    await press('Close now')
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(screen.getByText('guest@example.test')).toBeInTheDocument()
+    server.trouble = null
+    await press('Close now')
+    expect(server.admin.secondsLeft).toBeNull()
+    expect(screen.queryByText('guest@example.test')).not.toBeInTheDocument()
+  })
 })
 
 describe('the accounts of others', () => {
@@ -145,7 +171,7 @@ describe('the accounts of others', () => {
     expect(screen.getByLabelText('Email')).toHaveValue('')
     expect(
       row('friend@example.test', 'Open invitations').getByText(
-        'Sent Dec 21, 2026, works until Dec 28, 2026',
+        'Made Dec 21, 2026, works until Dec 28, 2026',
       ),
     ).toBeInTheDocument()
 
@@ -202,6 +228,26 @@ describe('the accounts of others', () => {
     const own = row(server.account.email, 'Who has an account')
     expect(own.getByText('Administrator')).toBeInTheDocument()
     expect(own.queryAllByRole('button')).toEqual([])
+  })
+})
+
+describe('the focus', () => {
+  it('stays near what was done when the button goes away', async () => {
+    await openDoor()
+    await act('Block')
+    expect(document.activeElement).toHaveTextContent('guest@example.test is signed out and cannot sign in.')
+    await act('Delete')
+    expect(document.activeElement).toHaveTextContent(/^Delete the account of guest@example\.test\?/)
+    await press('Cancel')
+    expect(document.activeElement).toHaveTextContent('guest@example.test')
+    await act('Delete')
+    await press('Delete everything')
+    expect(document.activeElement).not.toBe(document.body)
+
+    type('Email', 'friend@example.test')
+    await press('Send invitation')
+    await press('Cancel the invitation')
+    expect(document.activeElement).toHaveTextContent('no longer works')
   })
 })
 

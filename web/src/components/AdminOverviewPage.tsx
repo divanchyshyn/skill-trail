@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 
 import { ApiError, api } from '../api'
 import { formatDate, formatMoment } from '../format'
@@ -31,6 +31,7 @@ type Change = (work: () => Promise<void>) => Promise<void>
 export function AdminOverviewPage({ copy, language, onShut }: AdminOverviewPageProps) {
   const [overview, setOverview] = useState<AdminOverview | null>(null)
   const [failed, setFailed] = useState(false)
+  const closing = useRequest(copy)
 
   const load = useCallback(
     () =>
@@ -66,17 +67,24 @@ export function AdminOverviewPage({ copy, language, onShut }: AdminOverviewPageP
     [load, onShut],
   )
 
-  const close = () => {
-    onShut()
-    // Without an answer the server closes it by itself soon.
-    api.closeAdmin().catch(() => undefined)
-  }
+  // Only the server can close it: otherwise it would be open again after a look elsewhere.
+  const close = () =>
+    closing.run(async () => {
+      await api.closeAdmin()
+      onShut()
+    })
 
   return (
     <div className="area-page">
       <div className="settings-group">
         <p className="form-note">{copy.admin.openNote}</p>
-        <button className="button button-secondary" type="button" onClick={close}>
+        {closing.message}
+        <button
+          className="button button-secondary"
+          type="button"
+          disabled={closing.busy}
+          onClick={() => void close()}
+        >
           {copy.admin.close}
         </button>
         {failed && (
@@ -108,6 +116,9 @@ export function AdminOverviewPage({ copy, language, onShut }: AdminOverviewPageP
     </div>
   )
 }
+
+/** For what has just appeared in place of the button that was pressed. */
+const takeFocus = (element: HTMLElement | null) => element?.focus()
 
 const isShut = (error: unknown) => error instanceof ApiError && error.code === 'admin_closed'
 
@@ -167,26 +178,30 @@ interface InvitationsProps {
 
 function Invitations({ copy, language, invitations, change }: InvitationsProps) {
   const { busy, run, message } = useRequest(copy)
+  const section = useRef<HTMLDivElement>(null)
 
-  const cancel = (email: string) =>
-    run(async () => {
+  function cancel(email: string) {
+    // The button goes away with the invitation.
+    section.current?.focus()
+    void run(async () => {
       await change(() => api.cancelInvitation(email))
       return copy.admin.invitationCancelled.replace('{email}', email)
     })
+  }
 
   return (
-    <>
+    <div className="admin-section" ref={section} tabIndex={-1}>
       {/* Stays when the last invitation is gone, to say what has happened to it. */}
       {message}
       {invitations.length > 0 && (
         <SettingsGroup title={copy.admin.invitationsTitle}>
           <ul className="plain-list">
-            {invitations.map(({ email, sentAt, expiresAt }) => (
+            {invitations.map(({ email, madeAt, expiresAt }) => (
               <li className="admin-row" key={email}>
                 <strong>{email}</strong>
                 <span className="form-note">
                   {copy.admin.invitationDates
-                    .replace('{sent}', formatMoment(sentAt, language))
+                    .replace('{made}', formatMoment(madeAt, language))
                     .replace('{end}', formatMoment(expiresAt, language))}
                 </span>
                 <div className="form-actions">
@@ -194,7 +209,7 @@ function Invitations({ copy, language, invitations, change }: InvitationsProps) 
                     className="button button-secondary button-small"
                     type="button"
                     disabled={busy}
-                    onClick={() => void cancel(email)}
+                    onClick={() => cancel(email)}
                   >
                     {copy.admin.cancelInvitation}
                   </button>
@@ -204,7 +219,7 @@ function Invitations({ copy, language, invitations, change }: InvitationsProps) 
           </ul>
         </SettingsGroup>
       )}
-    </>
+    </div>
   )
 }
 
@@ -220,8 +235,15 @@ function Accounts({ copy, language, accounts, change }: AccountsProps) {
   /** The account that the message is about, and the one that is about to be deleted. */
   const [about, setAbout] = useState<number | null>(null)
   const [deleting, setDeleting] = useState<number | null>(null)
+  const list = useRef<HTMLUListElement>(null)
+
+  // The buttons change with what is done, so the focus moves to what stays.
+  const focusOn = (id: number) =>
+    list.current?.querySelector<HTMLElement>(`[data-account="${id}"]`)?.focus()
 
   function act(account: AdminAccount, action: AccountAction) {
+    if (action === 'delete') list.current?.focus()
+    else focusOn(account.id)
     setAbout(account.id)
     void run(async () => {
       await change(() => api.changeAccount(account.id, action))
@@ -234,9 +256,9 @@ function Accounts({ copy, language, accounts, change }: AccountsProps) {
   return (
     <SettingsGroup title={copy.admin.accountsTitle}>
       {!isListed && message}
-      <ul className="plain-list">
+      <ul className="plain-list" ref={list} tabIndex={-1}>
         {accounts.map((account) => (
-          <li className="admin-row" key={account.id}>
+          <li className="admin-row" key={account.id} data-account={account.id} tabIndex={-1}>
             <strong>
               {account.email}
               {account.admin && <span className="admin-mark">{copy.admin.isAdmin}</span>}
@@ -254,7 +276,9 @@ function Accounts({ copy, language, accounts, change }: AccountsProps) {
             {about === account.id && message}
             {deleting === account.id ? (
               <>
-                <p>{copy.admin.deleteAsk.replace('{email}', account.email)}</p>
+                <p ref={takeFocus} tabIndex={-1}>
+                  {copy.admin.deleteAsk.replace('{email}', account.email)}
+                </p>
                 <div className="form-actions">
                   <button
                     className="button button-primary button-small"
@@ -268,7 +292,10 @@ function Accounts({ copy, language, accounts, change }: AccountsProps) {
                     className="button button-secondary button-small"
                     type="button"
                     disabled={busy}
-                    onClick={() => setDeleting(null)}
+                    onClick={() => {
+                      focusOn(account.id)
+                      setDeleting(null)
+                    }}
                   >
                     {copy.workspace.cancel}
                   </button>

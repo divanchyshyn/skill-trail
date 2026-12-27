@@ -177,7 +177,9 @@ async fn open(
         let mut transaction = state.pool.begin().await?;
         links::lock_account(&mut transaction, Some(account_id)).await?;
         let (secret, is_new): (Vec<u8>, bool) = sqlx::query_as(
-            "SELECT secret, confirmed_at IS NULL FROM admin_authenticator WHERE account_id = $1",
+            // Locked, so that nobody puts another secret in its place meanwhile.
+            "SELECT secret, confirmed_at IS NULL FROM admin_authenticator
+             WHERE account_id = $1 FOR UPDATE",
         )
         .bind(account_id)
         .fetch_optional(&mut *transaction)
@@ -201,8 +203,15 @@ async fn open(
             None => false,
         };
         if !is_right {
-            transaction.rollback().await?;
-            events::note(&state, Event::WrongCode, Some(account_id)).await;
+            events::record(&mut transaction, Event::WrongCode, Some(account_id), now).await?;
+            // The password was right, so this may be somebody who should not have it.
+            let is_guessing = state.admin_codes.is_used_up(&account_id)
+                && events::record_once_a_day(&mut transaction, Event::CodesUsedUp, account_id, now)
+                    .await?;
+            transaction.commit().await?;
+            if is_guessing {
+                owner.tell(&state, Letter::WrongCodes).await;
+            }
             return Err(ApiError::wrong_code());
         }
         let until = now + Duration::minutes(OPEN_MINUTES);
@@ -265,7 +274,7 @@ struct AccountRow {
 #[serde(rename_all = "camelCase")]
 struct InvitationRow {
     email: String,
-    #[serde(rename = "sentAt")]
+    #[serde(rename = "madeAt")]
     created_at: DateTime<Utc>,
     expires_at: DateTime<Utc>,
 }
@@ -331,9 +340,12 @@ async fn invite(
     ApiJson(body): ApiJson<InvitationRequest>,
 ) -> Result<StatusCode, ApiError> {
     let email = normalize_email(&body.email).map_err(ApiError::validation)?;
-    links::send_invitation(&state, &email, body.language).await?;
-    events::note(&state, Event::Invited, None).await;
-    Ok(StatusCode::NO_CONTENT)
+    to_the_end(async move {
+        links::send_invitation(&state, &email, body.language).await?;
+        events::note(&state, Event::Invited, None).await;
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -444,13 +456,16 @@ async fn send_password_link(
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<StatusCode, ApiError> {
-    // Only looks who it is. The link is made in a transaction of its own.
-    let mut transaction = state.pool.begin().await?;
-    somebody_else(&mut transaction, id).await?;
-    transaction.rollback().await?;
-    links::send_password_link(&state, id, AskedBy::Administrator).await?;
-    events::note(&state, Event::PasswordLinkSent, Some(id)).await;
-    Ok(StatusCode::NO_CONTENT)
+    to_the_end(async move {
+        // Only looks who it is. The link is made in a transaction of its own.
+        let mut transaction = state.pool.begin().await?;
+        somebody_else(&mut transaction, id).await?;
+        transaction.rollback().await?;
+        links::send_password_link(&state, id, AskedBy::Administrator).await?;
+        events::note(&state, Event::PasswordLinkSent, Some(id)).await;
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
 }
 
 /// Removes the account and everything in it, for good, and tells the owner.
