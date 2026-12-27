@@ -1,11 +1,34 @@
 use std::{env, path::PathBuf};
 
+/// Somebody whom readers can write to. It is set where the app runs and not
+/// written here, because this code is public.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Contact {
+    pub name: String,
+    pub email: String,
+}
+
+impl Contact {
+    /// Reads `Name <address>`.
+    pub fn parse(text: &str) -> Option<Self> {
+        let (name, email) = text.trim().strip_suffix('>')?.split_once('<')?;
+        let (name, email) = (name.trim(), email.trim());
+        let is_complete = !name.is_empty() && email.contains('@') && !email.contains(['<', ' ']);
+        is_complete.then(|| Self {
+            name: name.to_owned(),
+            email: email.to_owned(),
+        })
+    }
+}
+
 pub struct Config {
     pub bind_addr: String,
     pub database_url: String,
     pub static_dir: Option<PathBuf>,
     pub public_origin: String,
     pub cookie_secure: bool,
+    /// Who runs the app, for the privacy page.
+    pub contact: Option<Contact>,
     /// Where to look for covers instead of at the National Library, for tests.
     pub library_origin: Option<String>,
     /// The secret of our project at the email service. Without it no email is sent.
@@ -60,15 +83,39 @@ impl Config {
             return Err("PUBLIC_ORIGIN must be an http(s) origin without a path".to_string());
         }
 
+        let contact = match optional("CONTACT") {
+            None => None,
+            Some(text) => Some(
+                Contact::parse(&text)
+                    .ok_or_else(|| "CONTACT must look like `Name <address>`".to_string())?,
+            ),
+        };
+
         Ok(Self {
             bind_addr,
             database_url,
             static_dir,
             public_origin,
             cookie_secure: cookie_secure_from_env()?,
+            contact,
             library_origin: optional("LIBRARY_ORIGIN"),
             mail_token: optional("MAIL_TOKEN"),
             mail_origin: optional("MAIL_ORIGIN"),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_contact_has_a_name_and_an_address() {
+        let contact = Contact::parse(" Kari Nordmann <kari@example.test> ").unwrap();
+        assert_eq!(contact.name, "Kari Nordmann");
+        assert_eq!(contact.email, "kari@example.test");
+        for wrong in ["kari@example.test", "<kari@example.test>", "Kari <kari>", "Kari"] {
+            assert_eq!(Contact::parse(wrong), None, "{wrong}");
+        }
     }
 }

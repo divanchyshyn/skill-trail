@@ -62,6 +62,7 @@ where
 pub fn app(state: AppState, static_dir: Option<PathBuf>) -> Router {
     let router = Router::new()
         .route("/api/health", get(health))
+        .route("/api/contact", get(contact))
         .merge(accounts::routes())
         .merge(admin::routes())
         .route("/api/books", get(list_books).post(create_book))
@@ -245,6 +246,15 @@ fn is_foreign_key_violation(error: &sqlx::Error) -> bool {
         error,
         sqlx::Error::Database(database) if database.code().as_deref() == Some("23503")
     )
+}
+
+/// Who runs the app. Everybody may ask, because the privacy page is for everybody.
+async fn contact(State(state): State<AppState>) -> Json<serde_json::Value> {
+    let contact = state.contact.as_ref();
+    Json(json!({
+        "name": contact.map(|contact| &contact.name),
+        "email": contact.map(|contact| &contact.email),
+    }))
 }
 
 async fn health(State(state): State<AppState>) -> Response {

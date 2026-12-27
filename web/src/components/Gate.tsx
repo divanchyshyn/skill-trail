@@ -6,6 +6,7 @@ import { problemText } from '../problem'
 import type { Language, Session } from '../types'
 import { GateFrame } from './GateFrame'
 import { PasswordField } from './PasswordField'
+import { PrivacyLink } from './PrivacyLink'
 
 type GateError =
   | 'bothRequired'
@@ -121,6 +122,7 @@ export function Gate({ language, onLanguageChange, onAuthenticated, notice }: Ga
           {copy.gate.forgot}
         </button>
       </form>
+      <PrivacyLink copy={copy} />
     </GateFrame>
   )
 }

@@ -27,8 +27,14 @@ struct Text {
     after: &'static str,
 }
 
+struct Footer {
+    words: &'static str,
+    link: String,
+}
+
 impl Letter<'_> {
-    pub fn to(&self, email: &str, language: Language) -> Email {
+    /// `origin` is the address of the app. Every letter leads to the privacy page there.
+    pub fn to(&self, email: &str, language: Language, origin: &str) -> Email {
         let text = self.words(language);
         let link = match self {
             Self::Invitation { link } | Self::NewPassword { link } | Self::NewAddress { link } => {
@@ -39,11 +45,18 @@ impl Letter<'_> {
             | Self::AccountDeleted
             | Self::AuthenticatorAdded => None,
         };
+        let privacy = Footer {
+            words: match language {
+                Language::Nb => "Personvern",
+                Language::En => "Privacy",
+            },
+            link: format!("{origin}/#/privacy"),
+        };
         Email {
             to: email.to_owned(),
             subject: text.subject.to_owned(),
-            text: plain(&text, link),
-            html: page(&text, link, language),
+            text: plain(&text, link, &privacy),
+            html: page(&text, link, &privacy, language),
         }
     }
 
@@ -111,13 +124,13 @@ impl Letter<'_> {
             },
             (Self::AccountDeleted, Language::Nb) => Text {
                 subject: "Kontoen din i Skill Trail er slettet",
-                before: "Kontoen din i Skill Trail er slettet, med alle bøkene og sidene i den.",
+                before: "Kontoen din i Skill Trail er slettet, med alle bøkene og sidene i den. Sikkerhetskopiene har det i opptil 90 dager til.",
                 button: "",
                 after: "Takk for turen!",
             },
             (Self::AccountDeleted, Language::En) => Text {
                 subject: "Your Skill Trail account was deleted",
-                before: "Your Skill Trail account was deleted, with all its books and pages.",
+                before: "Your Skill Trail account was deleted, with all its books and pages. The backups have it for up to 90 days more.",
                 button: "",
                 after: "Thank you for diving with us!",
             },
@@ -137,16 +150,19 @@ impl Letter<'_> {
     }
 }
 
-fn plain(text: &Text, link: Option<&str>) -> String {
+fn plain(text: &Text, link: Option<&str>, privacy: &Footer) -> String {
     let link = link.map_or(String::new(), |link| {
         format!("{}:\n{link}\n\n", text.button)
     });
-    format!("{}\n\n{link}{}\n\nSkill Trail\n", text.before, text.after)
+    format!(
+        "{}\n\n{link}{}\n\nSkill Trail\n{}: {}\n",
+        text.before, text.after, privacy.words, privacy.link
+    )
 }
 
 /// Nothing in it comes from a reader: only our own words, and a link made of our
 /// own address and a secret in plain letters.
-fn page(text: &Text, link: Option<&str>, language: Language) -> String {
+fn page(text: &Text, link: Option<&str>, privacy: &Footer, language: Language) -> String {
     let link = link.map_or(String::new(), |link| {
         format!(
             r#"<p style="margin:28px 0"><a href="{link}" style="background:#0b5563;color:#ffffff;padding:14px 22px;border-radius:12px;text-decoration:none;font-weight:600">{}</a></p><p style="font-size:14px;color:#51646c;word-break:break-all">{link}</p>"#,
@@ -154,11 +170,13 @@ fn page(text: &Text, link: Option<&str>, language: Language) -> String {
         )
     });
     format!(
-        r#"<!doctype html><html lang="{}"><head><meta charset="utf-8"><title>{}</title></head><body style="margin:0;padding:32px 20px;background:#ffffff;color:#10242c;font:17px/1.55 system-ui,-apple-system,'Segoe UI',sans-serif"><div style="max-width:520px;margin:0 auto"><p>{}</p>{link}<p>{}</p><p style="font-size:14px;color:#51646c">Skill Trail</p></div></body></html>"#,
+        r#"<!doctype html><html lang="{}"><head><meta charset="utf-8"><title>{}</title></head><body style="margin:0;padding:32px 20px;background:#ffffff;color:#10242c;font:17px/1.55 system-ui,-apple-system,'Segoe UI',sans-serif"><div style="max-width:520px;margin:0 auto"><p>{}</p>{link}<p>{}</p><p style="font-size:14px;color:#51646c">Skill Trail · <a href="{}" style="color:#51646c">{}</a></p></div></body></html>"#,
         language.as_str(),
         text.subject,
         text.before,
-        text.after
+        text.after,
+        privacy.link,
+        privacy.words
     )
 }
 
@@ -182,7 +200,7 @@ mod tests {
         let mut subjects = std::collections::HashSet::new();
         for (number, letter) in letters.iter().enumerate() {
             for language in [Language::Nb, Language::En] {
-                let email = letter.to("reader@example.test", language);
+                let email = letter.to("reader@example.test", language, "https://made-up.test");
                 assert_eq!(email.to, "reader@example.test");
                 assert!(subjects.insert(email.subject.clone()), "{}", email.subject);
                 assert!(
@@ -192,6 +210,7 @@ mod tests {
                 );
                 for body in [&email.text, &email.html] {
                     assert_eq!(body.contains(LINK), number < 3, "{body}");
+                    assert!(body.contains("https://made-up.test/#/privacy"), "{body}");
                     // The address is on the envelope, and need not be in the letter too.
                     assert!(!body.contains('@'), "{body}");
                 }

@@ -71,6 +71,7 @@ History, books, numbers, export and settings sit behind a small button, in the s
 
 ## Privacy and data
 
+- The app has a [privacy page](https://skilltrail.divanchyshyn.com/#/privacy) for its readers. It must say the same as this section.
 - Store only what the app uses: readings, books, the reader's choices in the app, and for each account the email address, the language, a hash of the password and about when it was last used. What happens to accounts, such as a new password or a block, is kept for 90 days. No names, birth dates or locations.
 - Data stays in Europe. Nothing is shared or public, and no account sees another's records. Two things leave the server: when somebody looks for a cover, the title goes to the National Library of Norway, without anything about who asks; and every email goes through Lettermint in the Netherlands, which sees the address and the text and keeps them for 28 days.
 - Deleting a reading hides it; it can still be recovered in the database.

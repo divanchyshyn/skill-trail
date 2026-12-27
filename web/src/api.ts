@@ -3,6 +3,7 @@ import type {
   AdminDoor,
   AdminOverview,
   Book,
+  Contact,
   Edition,
   Language,
   NewReading,
@@ -88,6 +89,7 @@ export const api = {
       body: JSON.stringify({ email, password }),
     }),
   logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
+  contact: () => request<Contact>('/api/contact'),
   forgotPassword: (email: string) => post<void>('/api/auth/forgot-password', { email }),
   /** Shows what a link is for, and does not use it up. */
   openLink: (token: string) => post<OpenedLink>('/api/links/open', { token }),

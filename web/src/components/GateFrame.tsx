@@ -8,11 +8,19 @@ interface GateFrameProps {
   title: string
   language: Language
   onLanguageChange: (language: Language) => void
+  /** For a page to read. */
+  wide?: boolean
   children: ReactNode
 }
 
 /** What somebody sees who is not signed in: one short thing to do on a quiet page. */
-export function GateFrame({ title, language, onLanguageChange, children }: GateFrameProps) {
+export function GateFrame({
+  title,
+  language,
+  onLanguageChange,
+  wide = false,
+  children,
+}: GateFrameProps) {
   const heading = useRef<HTMLHeadingElement>(null)
   const shown = useRef({ title, language })
 
@@ -24,13 +32,13 @@ export function GateFrame({ title, language, onLanguageChange, children }: GateF
   }, [title, language])
 
   return (
-    <main className="gate">
+    <main className="gate" lang={language}>
       <LanguageSwitch
         language={language}
         label={copyFor(language).common.language}
         onChange={onLanguageChange}
       />
-      <div className="gate-box">
+      <div className={wide ? 'gate-box gate-text' : 'gate-box'}>
         <img src="/icon-192.png" alt="" width="96" height="96" />
         <h1 ref={heading} tabIndex={-1}>
           {title}

@@ -114,7 +114,8 @@ async fn serve() -> anyhow::Result<()> {
     };
     let state = AppState::new(pool, &config.public_origin, config.cookie_secure)
         .with_library(library)
-        .with_mailer(mailer);
+        .with_mailer(mailer)
+        .with_contact(config.contact);
 
     tracing::info!(address = %listener.local_addr()?, "Skill Trail API listening");
     axum::serve(listener, app(state, config.static_dir))
