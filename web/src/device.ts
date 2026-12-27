@@ -43,3 +43,12 @@ export function forgetStored(key: string): void {
     // Nothing was stored.
   }
 }
+
+/** Calls this when another window of this browser changes what is stored. */
+export function onStoredChange(key: string, listener: (value: unknown) => void): () => void {
+  const follow = (event: StorageEvent) => {
+    if (event.key === PREFIX + key) listener(readStored(key))
+  }
+  window.addEventListener('storage', follow)
+  return () => window.removeEventListener('storage', follow)
+}

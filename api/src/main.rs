@@ -1,6 +1,6 @@
 use std::{
     env,
-    io::{self, BufRead},
+    io::{self, BufRead, Write},
     path::Path,
     time::Duration,
 };
@@ -11,7 +11,7 @@ use skill_trail::{
     api::app,
     backup::backup,
     config::{Config, database_url_from_env},
-    db,
+    db::{self, AdminSetup},
     domain::oslo_today,
     library::Library,
     restore,
@@ -21,7 +21,7 @@ use sqlx::{PgPool, postgres::PgPoolOptions};
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
-const USAGE: &str = "skill-trail [serve | migrate | migrate-status | access init [--stdin] | access reset-password [--stdin] | backup <folder> | restore <export file>]";
+const USAGE: &str = "skill-trail [serve | migrate | migrate-status | admin init [--stdin] | admin reset [--stdin] | backup <folder> | restore <export file>]";
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -55,10 +55,10 @@ async fn main() -> anyhow::Result<()> {
             }
             Ok(())
         }
-        ["access", "init"] => access_init(false).await,
-        ["access", "init", "--stdin"] => access_init(true).await,
-        ["access", "reset-password"] => reset_password(false).await,
-        ["access", "reset-password", "--stdin"] => reset_password(true).await,
+        ["admin", "init"] => admin_init(false).await,
+        ["admin", "init", "--stdin"] => admin_init(true).await,
+        ["admin", "reset"] => admin_reset(false).await,
+        ["admin", "reset", "--stdin"] => admin_reset(true).await,
         ["backup", folder] => {
             let pool = connect_database().await?;
             let path = backup(&pool, Path::new(folder), Utc::now()).await?;
@@ -111,20 +111,26 @@ async fn serve() -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn access_init(from_stdin: bool) -> anyhow::Result<()> {
+// What these print ends up in the cloud logs, so it never names the address.
+
+async fn admin_init(from_stdin: bool) -> anyhow::Result<()> {
     let pool = connect_database().await?;
     db::migrate(&pool).await?;
-    let password = new_password("App password", from_stdin)?;
-    db::initialize_access(&pool, &password).await?;
-    println!("Created the app access password.");
+    let (email, password) = new_credentials(from_stdin)?;
+    match db::admin_init(&pool, &email, &password).await? {
+        AdminSetup::Created => println!("Created the administrator's account."),
+        AdminSetup::TookOver => {
+            println!("The records that were here now belong to the administrator's account.");
+        }
+    }
     Ok(())
 }
 
-async fn reset_password(from_stdin: bool) -> anyhow::Result<()> {
+async fn admin_reset(from_stdin: bool) -> anyhow::Result<()> {
     let pool = connect_database().await?;
-    let password = new_password("New password", from_stdin)?;
-    db::reset_password(&pool, &password).await?;
-    println!("Password updated and all existing sessions were signed out.");
+    let (email, password) = new_credentials(from_stdin)?;
+    db::admin_reset(&pool, &email, &password).await?;
+    println!("The administrator has a new address and password and is signed out everywhere.");
     Ok(())
 }
 
@@ -149,22 +155,31 @@ async fn restore_export(file: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// One line from standard input, or typed twice without showing it.
-fn new_password(label: &str, from_stdin: bool) -> anyhow::Result<String> {
+/// The email address and the password: one line each from standard input, or
+/// typed, the password twice and without showing it.
+fn new_credentials(from_stdin: bool) -> anyhow::Result<(String, String)> {
+    if !from_stdin {
+        print!("Email address: ");
+        io::stdout().flush()?;
+    }
+    let mut lines = io::stdin().lock().lines();
+    let email = lines
+        .next()
+        .transpose()?
+        .context("the first line must be the email address")?;
     if from_stdin {
-        return io::stdin()
-            .lock()
-            .lines()
+        let password = lines
             .next()
             .transpose()?
-            .context("stdin must contain the new password");
+            .context("the second line must be the password")?;
+        return Ok((email, password));
     }
-    let first = rpassword::prompt_password(format!("{label}: "))?;
-    let second = rpassword::prompt_password(format!("Repeat {label}: "))?;
+    let first = rpassword::prompt_password("New password: ")?;
+    let second = rpassword::prompt_password("The same again: ")?;
     if first != second {
         bail!("The passwords did not match.");
     }
-    Ok(first)
+    Ok((email, first))
 }
 
 async fn shutdown_signal() {

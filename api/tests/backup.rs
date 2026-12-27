@@ -4,7 +4,7 @@ use std::{fs, path::PathBuf};
 
 use axum::http::{Method, StatusCode};
 use chrono::{DateTime, TimeZone, Utc};
-use common::{TestClock, api, app_cookie, create_book, create_reading, seed_access, test_app};
+use common::{TestClock, admin_cookie, api, create_book, create_reading, seed_admin, test_app};
 use http_body_util::BodyExt;
 use skill_trail::{
     backup::backup,
@@ -44,9 +44,9 @@ fn now() -> DateTime<Utc> {
 
 #[sqlx::test]
 async fn a_backup_is_the_same_file_as_the_export_and_can_be_restored(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let app = test_app(pool.clone(), TestClock::new(now()));
-    let cookie = app_cookie(&app).await;
+    let cookie = admin_cookie(&app).await;
     let book = create_book(&app, &cookie, "Månebok").await["id"]
         .as_i64()
         .unwrap();
@@ -104,11 +104,11 @@ fn json_entry(archive: &[u8]) -> String {
 
 #[sqlx::test]
 async fn a_backup_never_replaces_an_earlier_one(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let folder = Folder::new("no-replace");
     let path = backup(&pool, &folder.0, now()).await.unwrap();
     let first = fs::read(&path).unwrap();
-    sqlx::query("INSERT INTO books (title) VALUES ('Senere bok')")
+    sqlx::query("INSERT INTO books (account_id, title) VALUES (1, 'Senere bok')")
         .execute(&pool)
         .await
         .unwrap();
@@ -132,18 +132,20 @@ async fn a_backup_never_replaces_an_earlier_one(pool: PgPool) {
 async fn a_backup_that_cannot_be_trusted_is_reported_as_failed(pool: PgPool) {
     let folder = Folder::new("failures");
     assert!(backup(&pool, &folder.0, now()).await.is_err());
-    assert!(folder.files().is_empty(), "no password, so nothing to save");
+    assert!(folder.files().is_empty(), "no account, so nothing to save");
 
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let missing = folder.0.join("missing");
     let error = backup(&pool, &missing, now()).await.unwrap_err();
     assert!(error.to_string().starts_with("write "), "{error:#}");
 
     // Only possible by changing the database by hand. The file is kept.
-    sqlx::query("INSERT INTO books (title, finished_on) VALUES ('Hemmelig', '2027-01-01')")
-        .execute(&pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "INSERT INTO books (account_id, title, finished_on) VALUES (1, 'Hemmelig', '2027-01-01')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let error = format!("{:#}", backup(&pool, &folder.0, now()).await.unwrap_err());
     assert!(error.contains("`restore` would refuse it"), "{error}");
     assert!(error.contains("Book 1"), "{error}");

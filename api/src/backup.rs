@@ -9,6 +9,7 @@ use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 
 use crate::{
+    db::only_account,
     domain::oslo_today,
     export::{build_archive, load_export_snapshot},
     restore::read_export,
@@ -19,7 +20,8 @@ use crate::{
 /// In production the folder is a storage bucket, so the file is read back
 /// instead of trusting that the upload worked.
 pub async fn backup(pool: &PgPool, folder: &Path, now: DateTime<Utc>) -> Result<PathBuf> {
-    let snapshot = load_export_snapshot(pool).await?;
+    let account = only_account(&mut *pool.acquire().await?).await?;
+    let snapshot = load_export_snapshot(pool, account).await?;
     let archive = build_archive(now, &snapshot)?;
 
     let path = folder.join(format!(

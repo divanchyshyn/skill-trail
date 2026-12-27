@@ -17,7 +17,7 @@ use axum::{
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use common::{
-    TestClock, api, app_cookie, create_book, jpeg, json_body, seed_access, test_app,
+    TestClock, admin_cookie, api, create_book, jpeg, json_body, seed_admin, test_app,
     test_app_with_library,
 };
 use http_body_util::BodyExt;
@@ -190,7 +190,7 @@ async fn bytes(response: Response) -> Vec<u8> {
 
 #[sqlx::test]
 async fn a_search_offers_editions_and_sends_only_the_words_of_the_title(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let mut without_picture = item("Broer over fjorden", 5, json!(40));
     without_picture["_links"] = json!({});
     let fake = FakeLibrary::finding(
@@ -203,7 +203,7 @@ async fn a_search_offers_editions_and_sends_only_the_words_of_the_title(pool: Pg
         vec![],
     );
     let app = test_app_with_library(pool, TestClock::default_test(), fake.open().await);
-    let cookie = app_cookie(&app).await;
+    let cookie = admin_cookie(&app).await;
 
     let response = search(&app, &cookie, "  Broer: over «fjorden»! ").await;
     assert_eq!(response.status(), StatusCode::OK);
@@ -261,14 +261,14 @@ async fn a_search_offers_editions_and_sends_only_the_words_of_the_title(pool: Pg
 
 #[sqlx::test]
 async fn a_title_nobody_knows_gives_similar_ones_or_nothing(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let similar = vec![
         item("Hunden", 1, json!(30)),
         item("Gamle broer over fjorden", 2, json!(48)),
     ];
     let fake = FakeLibrary::finding(vec![], similar);
     let app = test_app_with_library(pool, TestClock::default_test(), fake.open().await);
-    let cookie = app_cookie(&app).await;
+    let cookie = admin_cookie(&app).await;
 
     let found = json_body(search(&app, &cookie, "Broer og fjorden").await).await;
     assert_eq!(found["editions"].as_array().unwrap().len(), 1);
@@ -288,7 +288,7 @@ async fn a_title_nobody_knows_gives_similar_ones_or_nothing(pool: PgPool) {
 
 #[sqlx::test]
 async fn a_library_that_does_not_answer_never_stops_the_books(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let clock = TestClock::default_test;
     let nobody = {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -301,7 +301,7 @@ async fn a_library_that_does_not_answer_never_stops_the_books(pool: PgPool) {
         test_app_with_library(pool.clone(), clock(), down),
     ];
     for (number, app) in apps.iter().enumerate() {
-        let cookie = app_cookie(app).await;
+        let cookie = admin_cookie(app).await;
         let book = create_book(app, &cookie, &format!("Bok {number}")).await;
         let body = json!({"picture": picture_name(1), "pages": null});
         for response in [
@@ -322,10 +322,10 @@ async fn a_library_that_does_not_answer_never_stops_the_books(pool: PgPool) {
 
 #[sqlx::test]
 async fn a_chosen_cover_is_kept_here_until_it_is_changed_or_removed(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let fake = FakeLibrary::default();
     let app = test_app_with_library(pool, TestClock::default_test(), fake.open().await);
-    let cookie = app_cookie(&app).await;
+    let cookie = admin_cookie(&app).await;
     let book = create_book(&app, &cookie, "Broer").await;
     let other = create_book(&app, &cookie, "Uten bilde").await;
     assert_eq!(
@@ -396,7 +396,7 @@ async fn a_chosen_cover_is_kept_here_until_it_is_changed_or_removed(pool: PgPool
 
 #[sqlx::test]
 async fn a_picture_that_is_not_what_it_should_be_is_not_kept(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let mut tries = tokio::task::JoinSet::new();
     for (number, trouble) in [
         Trouble::Refused,
@@ -413,7 +413,7 @@ async fn a_picture_that_is_not_what_it_should_be_is_not_kept(pool: PgPool) {
         tries.spawn(async move {
             let fake = FakeLibrary::with(trouble);
             let app = test_app_with_library(pool, TestClock::default_test(), fake.open().await);
-            let cookie = app_cookie(&app).await;
+            let cookie = admin_cookie(&app).await;
             let book = create_book(&app, &cookie, &format!("Bok {number}")).await;
 
             // The only hit is no good, which is not the same as finding nothing.
@@ -438,10 +438,10 @@ async fn a_picture_that_is_not_what_it_should_be_is_not_kept(pool: PgPool) {
 
 #[sqlx::test]
 async fn wrong_requests_reach_neither_the_library_nor_the_books(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let fake = FakeLibrary::default();
     let app = test_app_with_library(pool, TestClock::default_test(), fake.open().await);
-    let cookie = app_cookie(&app).await;
+    let cookie = admin_cookie(&app).await;
     let book = create_book(&app, &cookie, "Broer").await;
 
     for body in [

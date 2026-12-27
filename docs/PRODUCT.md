@@ -2,11 +2,11 @@
 
 Skill Trail makes everyday practice visible and exciting. The practice happens away from the screen, in real books and notebooks. The app remembers it, celebrates it and turns it into a world that changes every day.
 
-It is made for one family. This document is the direction, not a contract: change it when we learn something better.
+It is made for one family and a few people they invite. This document is the direction, not a contract: change it when we learn something better.
 
 ## Where we are
 
-Everything described below is built and live unless it says otherwise, and a backup is made every night. Writing and maths come later.
+Everything described below is built and live unless it says otherwise, and a backup is made every night. Writing and maths come later. Inviting others is being built; until then the administrator has the only account.
 
 ## The world: Deep Dive ("Dypdykk")
 
@@ -67,12 +67,12 @@ Later skills use the same world: writing goes up from the surface with aircraft 
 
 ## Grown-up area
 
-History, books, numbers, export and settings sit behind a small button, in the same dark look as the dive. History is the way down: the surface at the top, the boat at the bottom, and a mark on the depth line for every reading. It opens at the boat, and tapping a reading corrects or deletes it. The books page finds, changes and removes covers, and shows how much of a book has been read when the library knows its length. There is one shared password and no roles: the button keeps the reader's view calm, it is not security. The numbers page shows the totals, the strict day streak and the time per page through each book: a dot for every reading and a smoothed line. All books share one scale, and one very long time does not stretch it.
+History, books, numbers, export and settings sit behind a small button, in the same dark look as the dive. History is the way down: the surface at the top, the boat at the bottom, and a mark on the depth line for every reading. It opens at the boat, and tapping a reading corrects or deletes it. The books page finds, changes and removes covers, and shows how much of a book has been read when the library knows its length. Everybody signs in with an email address and a password and has a dive of their own. The button keeps the reader's view calm; it is not security. The numbers page shows the totals, the strict day streak and the time per page through each book: a dot for every reading and a smoothed line. All books share one scale, and one very long time does not stretch it.
 
 ## Privacy and data
 
-- Store only what the app uses: readings, books, the reader's choices in the app, the language and the password hash. No names, birth dates or locations.
-- Data stays in Europe. Nothing is shared or public. One thing leaves the server: when somebody looks for a cover, the title goes to the National Library of Norway, without anything about who asks.
+- Store only what the app uses: readings, books, the reader's choices in the app, and for each account the email address, the language, a hash of the password and the day it was last used. No names, birth dates or locations.
+- Data stays in Europe. Nothing is shared or public, and no account sees another's records. One thing leaves the server: when somebody looks for a cover, the title goes to the National Library of Norway, without anything about who asks.
 - Deleting a reading hides it; it can still be recovered in the database.
 - The export contains all active data. It can be restored, and a backup is made every night.
 

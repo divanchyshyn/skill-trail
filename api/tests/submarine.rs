@@ -6,7 +6,7 @@ use axum::{
     response::Response,
 };
 use common::{
-    TestClock, api, app_cookie, create_book, create_reading, json_body, seed_access, test_app,
+    TestClock, admin_cookie, api, create_book, create_reading, json_body, seed_admin, test_app,
     waits_for_a_lock,
 };
 use serde_json::{Value, json};
@@ -19,9 +19,9 @@ struct Setup {
 }
 
 async fn setup(pool: &PgPool) -> Setup {
-    seed_access(pool).await;
+    seed_admin(pool).await;
     let app = test_app(pool.clone(), TestClock::default_test());
-    let cookie = app_cookie(&app).await;
+    let cookie = admin_cookie(&app).await;
     let book = create_book(&app, &cookie, "Månebok").await["id"]
         .as_i64()
         .unwrap();
@@ -251,7 +251,7 @@ async fn the_submarine_gets_a_name_and_can_lose_it_again(pool: PgPool) {
 
 #[sqlx::test]
 async fn the_submarine_needs_a_session(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let app = test_app(pool, TestClock::default_test());
     for (method, path, body) in [
         (
@@ -272,6 +272,7 @@ async fn the_submarine_needs_a_session(pool: PgPool) {
 
 #[sqlx::test]
 async fn the_database_repeats_the_important_rules(pool: PgPool) {
+    seed_admin(&pool).await;
     for wrong in [
         "INSERT INTO submarine (id) VALUES (2)",
         "INSERT INTO submarine DEFAULT VALUES",

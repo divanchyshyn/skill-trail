@@ -3,7 +3,8 @@ import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 
 import {
-  APP_PASSWORD,
+  ADMIN_EMAIL,
+  ADMIN_PASSWORD,
   expectNoHorizontalOverflow,
   expectTouchTargets,
   openPage,
@@ -56,7 +57,8 @@ test('signed-out access is only a private gate', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByRole('alert')).toBeVisible()
-  await page.getByLabel('Password').fill(APP_PASSWORD)
+  await page.getByLabel('Email').fill(ADMIN_EMAIL)
+  await page.getByLabel('Password').fill(ADMIN_PASSWORD)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.locator('.dive-home')).toBeVisible()
   await expect(page.getByRole('navigation')).toHaveCount(0)

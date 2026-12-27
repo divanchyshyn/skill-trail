@@ -11,8 +11,8 @@ use axum::{
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use common::{
-    APP_PASSWORD, TestClock, api, app_cookie, create_book, create_reading, jpeg, json_body,
-    seed_access, test_app,
+    ADMIN_EMAIL, ADMIN_PASSWORD, TestClock, admin_cookie, api, create_book, create_reading, jpeg,
+    json_body, seed_admin, test_app,
 };
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
@@ -54,9 +54,9 @@ fn hex(bytes: &[u8]) -> String {
 
 #[sqlx::test]
 async fn export_is_complete_active_data_and_contains_no_credentials(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let app = test_app(pool.clone(), TestClock::default_test());
-    let cookie = app_cookie(&app).await;
+    let cookie = admin_cookie(&app).await;
     let switched = api(
         &app,
         Method::PATCH,
@@ -235,7 +235,7 @@ async fn export_is_complete_active_data_and_contains_no_credentials(pool: PgPool
     }
 
     let password_hashes: Vec<String> =
-        sqlx::query_scalar("SELECT password_hash FROM app_access ORDER BY id")
+        sqlx::query_scalar("SELECT password_hash FROM accounts ORDER BY id")
             .fetch_all(&pool)
             .await
             .unwrap();
@@ -252,7 +252,7 @@ async fn export_is_complete_active_data_and_contains_no_credentials(pool: PgPool
     let raw_session_token = cookie.split_once('=').unwrap().1;
     for (entry, bytes) in &entries {
         let content = std::str::from_utf8(bytes).unwrap();
-        let secrets = [APP_PASSWORD]
+        let secrets = [ADMIN_PASSWORD, ADMIN_EMAIL]
             .into_iter()
             .chain(password_hashes.iter().map(String::as_str))
             .chain(encoded_session_hashes.iter().map(String::as_str))
@@ -286,9 +286,9 @@ async fn export_is_complete_active_data_and_contains_no_credentials(pool: PgPool
 
 #[sqlx::test]
 async fn an_empty_history_still_produces_a_valid_export(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let app = test_app(pool, TestClock::default_test());
-    let cookie = app_cookie(&app).await;
+    let cookie = admin_cookie(&app).await;
 
     let response = api(&app, Method::GET, "/api/export", None, Some(&cookie)).await;
     assert_eq!(response.status(), StatusCode::OK);
@@ -310,11 +310,11 @@ async fn an_empty_history_still_produces_a_valid_export(pool: PgPool) {
 
 #[sqlx::test]
 async fn export_snapshot_is_repeatable_read_and_isolated_from_later_writes(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
 
     let write_error = {
         let mut read_only = begin_export_snapshot(&pool).await.unwrap();
-        sqlx::query("INSERT INTO books (title) VALUES ('Ikke lov')")
+        sqlx::query("INSERT INTO books (account_id, title) VALUES (1, 'Ikke lov')")
             .execute(&mut *read_only)
             .await
             .unwrap_err()
@@ -343,11 +343,11 @@ async fn export_snapshot_is_repeatable_read_and_isolated_from_later_writes(pool:
     assert_eq!(isolation, "repeatable read");
     assert_eq!(read_only, "on");
 
-    sqlx::query("UPDATE app_access SET language = 'nb' WHERE id = 1")
+    sqlx::query("UPDATE accounts SET language = 'nb'")
         .execute(&pool)
         .await
         .unwrap();
-    sqlx::query("INSERT INTO books (title) VALUES ('Senere bok')")
+    sqlx::query("INSERT INTO books (account_id, title) VALUES (1, 'Senere bok')")
         .execute(&pool)
         .await
         .unwrap();
@@ -357,7 +357,7 @@ async fn export_snapshot_is_repeatable_read_and_isolated_from_later_writes(pool:
         .await
         .unwrap();
 
-    let before = read_export_snapshot(&mut transaction).await.unwrap();
+    let before = read_export_snapshot(&mut transaction, 1).await.unwrap();
     assert_eq!(before.settings.language.as_str(), "en");
     assert!(before.books.is_empty());
     assert!(before.readings.is_empty());
@@ -365,7 +365,7 @@ async fn export_snapshot_is_repeatable_read_and_isolated_from_later_writes(pool:
     assert!(before.submarine.parts.is_empty());
     transaction.commit().await.unwrap();
 
-    let after = load_export_snapshot(&pool).await.unwrap();
+    let after = load_export_snapshot(&pool, 1).await.unwrap();
     assert_eq!(after.settings.language.as_str(), "nb");
     assert_eq!(after.books.len(), 1);
     assert_eq!(after.books[0].title, "Senere bok");

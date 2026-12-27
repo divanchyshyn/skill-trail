@@ -6,21 +6,21 @@ use axum::{
 };
 use chrono::{DateTime, Duration, TimeZone, Utc};
 use common::{
-    APP_PASSWORD, ORIGIN, TestClock, api, app_cookie, cookie_from, json_body, login, seed_access,
-    test_app,
+    ADMIN_EMAIL, ADMIN_PASSWORD, ORIGIN, OTHER_EMAIL, OTHER_PASSWORD, TestClock, admin_cookie, api,
+    cookie_from, json_body, login, other_cookie, seed_admin, seed_other, test_app, try_login,
 };
 use serde_json::json;
 use skill_trail::{
     api::app as build_app,
     auth::{CurrentSession, hash_session_token},
-    db,
+    db::{self, AdminSetup},
     state::{AppState, Clock},
 };
 use sqlx::PgPool;
 
 #[sqlx::test]
-async fn one_password_grants_full_access_and_saves_one_app_language(pool: PgPool) {
-    seed_access(&pool).await;
+async fn an_address_and_password_open_an_account_that_keeps_its_language(pool: PgPool) {
+    seed_admin(&pool).await;
     let app = test_app(pool.clone(), TestClock::default_test());
 
     for uri in [
@@ -34,32 +34,41 @@ async fn one_password_grants_full_access_and_saves_one_app_language(pool: PgPool
         assert_eq!(json_body(response).await["error"]["code"], "unauthorized");
     }
 
-    let extra_field = api(
-        &app,
-        Method::POST,
-        "/api/auth/login",
-        Some(json!({"name": "somebody", "password": APP_PASSWORD})),
-        None,
-    )
-    .await;
-    assert_eq!(extra_field.status(), StatusCode::UNPROCESSABLE_ENTITY);
-    assert!(extra_field.headers().get("set-cookie").is_none());
+    for body in [
+        json!({"password": ADMIN_PASSWORD}),
+        json!({"email": ADMIN_EMAIL}),
+        json!({"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD, "admin": true}),
+    ] {
+        let response = api(&app, Method::POST, "/api/auth/login", Some(body), None).await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(response.headers().get("set-cookie").is_none());
+    }
 
-    let wrong = api(
-        &app,
-        Method::POST,
-        "/api/auth/login",
-        Some(json!({"password": "another-password-123"})),
-        None,
-    )
-    .await;
-    assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
-    assert!(wrong.headers().get("set-cookie").is_none());
+    // The same answer in every case, so that nobody learns who has an account.
+    for (email, password) in [
+        (ADMIN_EMAIL, "another password entirely"),
+        ("nobody@example.test", ADMIN_PASSWORD),
+        ("not an address", ADMIN_PASSWORD),
+        ("", ""),
+    ] {
+        let wrong = try_login(&app, email, password).await;
+        assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
+        assert!(wrong.headers().get("set-cookie").is_none());
+        assert_eq!(
+            json_body(wrong).await["error"],
+            json!({
+                "code": "invalid_credentials",
+                "message": "The email address and the password do not match."
+            })
+        );
+    }
 
-    let cookie = app_cookie(&app).await;
+    let cookie = login(&app, " Admin@Example.TEST ", ADMIN_PASSWORD).await;
     let session =
         json_body(api(&app, Method::GET, "/api/auth/session", None, Some(&cookie)).await).await;
-    assert_eq!(session, json!({"language": "en"}));
+    let mut expected =
+        json!({"accountId": 1, "email": ADMIN_EMAIL, "admin": true, "language": "en"});
+    assert_eq!(session, expected);
 
     let created = api(
         &app,
@@ -80,15 +89,16 @@ async fn one_password_grants_full_access_and_saves_one_app_language(pool: PgPool
     )
     .await;
     assert_eq!(switched.status(), StatusCode::OK);
-    assert_eq!(json_body(switched).await, json!({"language": "nb"}));
+    expected["language"] = json!("nb");
+    assert_eq!(json_body(switched).await, expected);
     let session =
         json_body(api(&app, Method::GET, "/api/auth/session", None, Some(&cookie)).await).await;
-    assert_eq!(session, json!({"language": "nb"}));
+    assert_eq!(session, expected);
 
-    let fresh = login(&app, APP_PASSWORD).await;
+    let fresh = admin_cookie(&app).await;
     let fresh_session =
         json_body(api(&app, Method::GET, "/api/auth/session", None, Some(&fresh)).await).await;
-    assert_eq!(fresh_session, json!({"language": "nb"}));
+    assert_eq!(fresh_session, expected);
 
     let logout = api(&app, Method::POST, "/api/auth/logout", None, Some(&cookie)).await;
     assert_eq!(logout.status(), StatusCode::NO_CONTENT);
@@ -97,13 +107,13 @@ async fn one_password_grants_full_access_and_saves_one_app_language(pool: PgPool
 }
 
 #[sqlx::test]
-async fn sessions_expire_and_password_reset_revokes_every_session(pool: PgPool) {
-    seed_access(&pool).await;
+async fn sessions_expire_and_a_reset_revokes_those_of_the_administrator(pool: PgPool) {
+    seed_admin(&pool).await;
     let clock = TestClock::default_test();
     let app = test_app(pool.clone(), clock.clone());
 
-    let first_cookie = app_cookie(&app).await;
-    let second_cookie = app_cookie(&app).await;
+    let first_cookie = admin_cookie(&app).await;
+    let second_cookie = admin_cookie(&app).await;
     for cookie in [&first_cookie, &second_cookie] {
         let active = api(&app, Method::GET, "/api/auth/session", None, Some(cookie)).await;
         assert_eq!(active.status(), StatusCode::OK);
@@ -116,118 +126,138 @@ async fn sessions_expire_and_password_reset_revokes_every_session(pool: PgPool) 
         assert_eq!(expired.status(), StatusCode::UNAUTHORIZED);
     }
 
-    let fresh = app_cookie(&app).await;
-    db::reset_password(&pool, "new-app-password-456")
+    seed_other(&pool).await;
+    let other = other_cookie(&app).await;
+    let fresh = admin_cookie(&app).await;
+    let taken = db::admin_reset(&pool, OTHER_EMAIL, "nine happy otters")
+        .await
+        .unwrap_err();
+    assert!(!format!("{taken:?}").contains(OTHER_EMAIL), "{taken:?}");
+    sqlx::query("UPDATE accounts SET blocked_at = now() WHERE is_admin")
+        .execute(&pool)
+        .await
+        .unwrap();
+    db::admin_reset(&pool, "new@example.test", "nine happy otters")
         .await
         .unwrap();
 
     let revoked = api(&app, Method::GET, "/api/auth/session", None, Some(&fresh)).await;
     assert_eq!(revoked.status(), StatusCode::UNAUTHORIZED);
-    let old_password = api(
-        &app,
-        Method::POST,
-        "/api/auth/login",
-        Some(json!({"password": APP_PASSWORD})),
-        None,
-    )
-    .await;
-    assert_eq!(old_password.status(), StatusCode::UNAUTHORIZED);
-    let new_password = api(
-        &app,
-        Method::POST,
-        "/api/auth/login",
-        Some(json!({"password": "new-app-password-456"})),
-        None,
-    )
-    .await;
-    assert_eq!(new_password.status(), StatusCode::OK);
+    for (email, password, status) in [
+        (ADMIN_EMAIL, ADMIN_PASSWORD, StatusCode::UNAUTHORIZED),
+        ("new@example.test", ADMIN_PASSWORD, StatusCode::UNAUTHORIZED),
+        ("new@example.test", "nine happy otters", StatusCode::OK),
+    ] {
+        assert_eq!(try_login(&app, email, password).await.status(), status);
+    }
+    let untouched = api(&app, Method::GET, "/api/auth/session", None, Some(&other)).await;
+    assert_eq!(untouched.status(), StatusCode::OK);
 }
 
 #[sqlx::test]
-async fn access_setup_refuses_to_replace_an_existing_password(pool: PgPool) {
+async fn the_administrator_is_set_up_once_and_only_with_a_good_password(pool: PgPool) {
     let app = test_app(pool.clone(), TestClock::default_test());
-    let before_init = api(
-        &app,
-        Method::POST,
-        "/api/auth/login",
-        Some(json!({"password": APP_PASSWORD})),
-        None,
-    )
-    .await;
-    assert_eq!(before_init.status(), StatusCode::UNAUTHORIZED);
+    let before = try_login(&app, ADMIN_EMAIL, ADMIN_PASSWORD).await;
+    assert_eq!(before.status(), StatusCode::UNAUTHORIZED);
+    let reset = db::admin_reset(&pool, ADMIN_EMAIL, ADMIN_PASSWORD).await;
+    assert!(reset.unwrap_err().to_string().contains("admin init"));
 
-    db::initialize_access(&pool, APP_PASSWORD).await.unwrap();
-    let overwrite = db::initialize_access(&pool, "a-different-password-789").await;
-    assert!(overwrite.is_err());
-    let session = login(&app, APP_PASSWORD).await;
-    let different = api(
-        &app,
-        Method::POST,
-        "/api/auth/login",
-        Some(json!({"password": "a-different-password-789"})),
-        None,
-    )
-    .await;
-    assert_eq!(different.status(), StatusCode::UNAUTHORIZED);
+    for (email, password) in [
+        ("admin", ADMIN_PASSWORD),
+        ("admin@example.test, other@example.test", ADMIN_PASSWORD),
+        (ADMIN_EMAIL, "too short"),
+        (ADMIN_EMAIL, "passwordpassword"),
+    ] {
+        assert!(db::admin_init(&pool, email, password).await.is_err());
+    }
     assert_eq!(
-        api(&app, Method::GET, "/api/auth/session", None, Some(&session))
+        db::admin_init(&pool, ADMIN_EMAIL, ADMIN_PASSWORD)
             .await
-            .status(),
-        StatusCode::OK
+            .unwrap(),
+        AdminSetup::Created
     );
+    let again = db::admin_init(&pool, OTHER_EMAIL, OTHER_PASSWORD).await;
+    assert!(again.is_err());
+
+    let session = admin_cookie(&app).await;
+    let other = try_login(&app, OTHER_EMAIL, OTHER_PASSWORD).await;
+    assert_eq!(other.status(), StatusCode::UNAUTHORIZED);
+    let progress = api(&app, Method::GET, "/api/progress", None, Some(&session)).await;
+    assert_eq!(progress.status(), StatusCode::OK);
 }
 
 #[sqlx::test]
-async fn repeated_failed_logins_are_throttled(pool: PgPool) {
-    seed_access(&pool).await;
+async fn a_blocked_account_is_out_at_once_and_learns_why_only_with_its_password(pool: PgPool) {
+    seed_admin(&pool).await;
+    let other = seed_other(&pool).await;
+    let app = test_app(pool.clone(), TestClock::default_test());
+    let cookie = other_cookie(&app).await;
+    sqlx::query("UPDATE accounts SET blocked_at = now() WHERE id = $1")
+        .bind(other)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let signed_in = api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await;
+    assert_eq!(signed_in.status(), StatusCode::UNAUTHORIZED);
+    let wrong = try_login(&app, OTHER_EMAIL, ADMIN_PASSWORD).await;
+    assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
+    let right = try_login(&app, OTHER_EMAIL, OTHER_PASSWORD).await;
+    assert_eq!(right.status(), StatusCode::FORBIDDEN);
+    assert!(right.headers().get("set-cookie").is_none());
+    assert_eq!(json_body(right).await["error"]["code"], "account_blocked");
+}
+
+#[sqlx::test]
+async fn an_account_without_a_password_cannot_be_opened(pool: PgPool) {
+    seed_admin(&pool).await;
+    let app = test_app(pool.clone(), TestClock::default_test());
+    sqlx::query("UPDATE accounts SET password_hash = NULL")
+        .execute(&pool)
+        .await
+        .unwrap();
+    for password in ["", ADMIN_PASSWORD, "nobody has this password"] {
+        let response = try_login(&app, ADMIN_EMAIL, password).await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+}
+
+#[sqlx::test]
+async fn repeated_failed_logins_are_slowed_down(pool: PgPool) {
+    seed_admin(&pool).await;
+    seed_other(&pool).await;
     let app = test_app(pool, TestClock::default_test());
 
     for _ in 0..5 {
-        let response = api(
-            &app,
-            Method::POST,
-            "/api/auth/login",
-            Some(json!({"password": "wrong-password"})),
-            None,
-        )
-        .await;
+        let response = try_login(&app, ADMIN_EMAIL, "a wrong password").await;
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     }
-
-    let blocked = api(
-        &app,
-        Method::POST,
-        "/api/auth/login",
-        Some(json!({"password": APP_PASSWORD})),
-        None,
-    )
-    .await;
+    let blocked = try_login(&app, ADMIN_EMAIL, ADMIN_PASSWORD).await;
     assert_eq!(blocked.status(), StatusCode::TOO_MANY_REQUESTS);
     assert!(blocked.headers().get("retry-after").is_some());
     assert_eq!(
         json_body(blocked).await["error"]["code"],
         "too_many_attempts"
     );
+
+    // Nobody else notices, and signing in often is not guessing.
+    for _ in 0..10 {
+        other_cookie(&app).await;
+    }
 }
 
 #[sqlx::test]
-async fn concurrent_failed_logins_cannot_bypass_the_throttle(pool: PgPool) {
-    seed_access(&pool).await;
+async fn failed_logins_at_the_same_time_are_all_counted(pool: PgPool) {
+    seed_admin(&pool).await;
     let app = test_app(pool, TestClock::default_test());
     let mut tasks = tokio::task::JoinSet::new();
 
     for _ in 0..20 {
         let app = app.clone();
         tasks.spawn(async move {
-            api(
-                &app,
-                Method::POST,
-                "/api/auth/login",
-                Some(json!({"password": "wrong-password"})),
-                None,
-            )
-            .await
-            .status()
+            try_login(&app, ADMIN_EMAIL, "a wrong password")
+                .await
+                .status()
         });
     }
 
@@ -246,17 +276,10 @@ async fn concurrent_failed_logins_cannot_bypass_the_throttle(pool: PgPool) {
 
 #[sqlx::test]
 async fn password_and_session_secrets_are_stored_hashed_and_cookies_carry_flags(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let app = test_app(pool.clone(), TestClock::default_test());
 
-    let response = api(
-        &app,
-        Method::POST,
-        "/api/auth/login",
-        Some(json!({"password": APP_PASSWORD})),
-        None,
-    )
-    .await;
+    let response = try_login(&app, ADMIN_EMAIL, ADMIN_PASSWORD).await;
     assert_eq!(response.status(), StatusCode::OK);
     let set_cookie = response
         .headers()
@@ -279,32 +302,53 @@ async fn password_and_session_secrets_are_stored_hashed_and_cookies_carry_flags(
     assert_ne!(stored_token_hash, token.as_bytes());
     assert_eq!(stored_token_hash, hash_session_token(token));
 
-    let stored_password_hash: String =
-        sqlx::query_scalar("SELECT password_hash FROM app_access WHERE id = 1")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-    assert!(stored_password_hash.starts_with("$argon2id$"));
-    assert!(!stored_password_hash.contains(APP_PASSWORD));
-
-    let secure_state = AppState::with_clock(pool, ORIGIN, true, TestClock::default_test());
-    let secure_app = build_app(secure_state, None);
-    let secure_response = api(
-        &secure_app,
-        Method::POST,
-        "/api/auth/login",
-        Some(json!({"password": APP_PASSWORD})),
-        None,
-    )
-    .await;
-    assert_eq!(secure_response.status(), StatusCode::OK);
-    let secure_cookie = secure_response
-        .headers()
-        .get("set-cookie")
-        .unwrap()
-        .to_str()
+    let stored_password_hash: String = sqlx::query_scalar("SELECT password_hash FROM accounts")
+        .fetch_one(&pool)
+        .await
         .unwrap();
-    assert!(secure_cookie.contains("; Secure"));
+    assert!(stored_password_hash.starts_with("$argon2id$"));
+    assert!(!stored_password_hash.contains(ADMIN_PASSWORD));
+}
+
+#[sqlx::test]
+async fn in_production_only_this_host_can_set_the_session_cookie(pool: PgPool) {
+    seed_admin(&pool).await;
+    let clock = TestClock::default_test();
+    let app = build_app(
+        AppState::with_clock(pool, ORIGIN, true, clock.clone()),
+        None,
+    );
+    let response = try_login(&app, ADMIN_EMAIL, ADMIN_PASSWORD).await;
+    let set_cookie = response.headers()["set-cookie"].to_str().unwrap();
+    assert!(set_cookie.starts_with("__Host-skill_trail_session="));
+    // Browsers refuse the name without these, or with a domain.
+    assert!(set_cookie.contains("; Secure") && set_cookie.contains("; Path=/;"));
+    assert!(!set_cookie.contains("Domain"));
+    let secure = cookie_from(&response).unwrap();
+
+    // One from before the new name still counts, until the renewal replaces it.
+    let old = secure.replace("__Host-", "");
+    clock.set(clock.now() + Duration::days(2));
+    let renewed = api(&app, Method::GET, "/api/progress", None, Some(&old)).await;
+    assert_eq!(renewed.status(), StatusCode::OK);
+    assert_eq!(cookie_from(&renewed).as_deref(), Some(secure.as_str()));
+
+    // Next to a secure one, it cannot put somebody else in its place.
+    let both = format!("skill_trail_session=planted; {secure}");
+    let session = api(&app, Method::GET, "/api/auth/session", None, Some(&both)).await;
+    assert_eq!(session.status(), StatusCode::OK);
+
+    let logout = api(&app, Method::POST, "/api/auth/logout", None, Some(&secure)).await;
+    let cleared = logout
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .map(|value| value.to_str().unwrap().split('=').next().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        cleared,
+        ["skill_trail_session", "__Host-skill_trail_session"]
+    );
 }
 
 async fn session_expiry(pool: &PgPool, cookie: &str) -> Option<DateTime<Utc>> {
@@ -318,12 +362,12 @@ async fn session_expiry(pool: &PgPool, cookie: &str) -> Option<DateTime<Utc>> {
 
 #[sqlx::test]
 async fn using_the_app_renews_the_session_at_most_once_a_day(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let clock = TestClock::default_test();
     let start = clock.now();
     let app = test_app(pool.clone(), clock.clone());
-    let cookie = app_cookie(&app).await;
-    let unused = app_cookie(&app).await;
+    let cookie = admin_cookie(&app).await;
+    let unused = admin_cookie(&app).await;
     let progress = async || api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await;
 
     clock.set(start + Duration::hours(23));
@@ -357,6 +401,12 @@ async fn using_the_app_renews_the_session_at_most_once_a_day(pool: PgPool) {
         "a session that is not used keeps its own end"
     );
 
+    let last_seen: chrono::NaiveDate = sqlx::query_scalar("SELECT last_seen_on FROM accounts")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(last_seen, (start + Duration::days(29)).date_naive());
+
     // Longer than the first 30 days, because it was used in between.
     clock.set(start + Duration::days(58));
     assert_eq!(progress().await.status(), StatusCode::OK);
@@ -364,12 +414,12 @@ async fn using_the_app_renews_the_session_at_most_once_a_day(pool: PgPool) {
 
 #[sqlx::test]
 async fn a_renewed_cookie_is_secure_in_production(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let clock = TestClock::default_test();
     let start = clock.now();
     let state = AppState::with_clock(pool, ORIGIN, true, clock.clone());
     let app = build_app(state, None);
-    let cookie = app_cookie(&app).await;
+    let cookie = admin_cookie(&app).await;
 
     clock.set(start + Duration::days(2));
     let renewed = api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await;
@@ -379,12 +429,12 @@ async fn a_renewed_cookie_is_secure_in_production(pool: PgPool) {
 
 #[sqlx::test]
 async fn a_session_that_ended_is_never_renewed(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let clock = TestClock::default_test();
     let start = clock.now();
     let app = test_app(pool.clone(), clock.clone());
-    let expired = app_cookie(&app).await;
-    let signed_out = app_cookie(&app).await;
+    let expired = admin_cookie(&app).await;
+    let signed_out = admin_cookie(&app).await;
 
     clock.set(start + Duration::days(10));
     let logout = api(
@@ -413,12 +463,12 @@ async fn a_session_that_ended_is_never_renewed(pool: PgPool) {
 
 #[sqlx::test]
 async fn a_session_that_ends_during_a_request_is_not_renewed(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let clock = TestClock::default_test();
     let start = clock.now();
     let state = AppState::with_clock(pool.clone(), ORIGIN, false, clock.clone());
     let app = build_app(state.clone(), None);
-    let cookie = app_cookie(&app).await;
+    let cookie = admin_cookie(&app).await;
 
     clock.set(start + Duration::days(2));
     let (mut parts, ()) = Request::builder()
@@ -439,7 +489,7 @@ async fn a_session_that_ends_during_a_request_is_not_renewed(pool: PgPool) {
     );
 
     clock.set(start + Duration::days(2));
-    db::reset_password(&pool, "new-app-password-456")
+    db::admin_reset(&pool, ADMIN_EMAIL, "nine happy otters")
         .await
         .unwrap();
     let after_reset = session.renew(&state, &parts.headers).await.unwrap();
@@ -449,11 +499,11 @@ async fn a_session_that_ends_during_a_request_is_not_renewed(pool: PgPool) {
 
 #[sqlx::test]
 async fn the_records_are_shown_even_when_the_renewal_fails(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let clock = TestClock::default_test();
     let start = clock.now();
     let app = test_app(pool.clone(), clock.clone());
-    let cookie = app_cookie(&app).await;
+    let cookie = admin_cookie(&app).await;
     sqlx::raw_sql(
         "CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql
              AS 'BEGIN RAISE EXCEPTION ''no writes''; END';

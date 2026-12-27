@@ -1,6 +1,10 @@
 export type Language = 'nb' | 'en'
 
+/** Who is signed in. */
 export interface Session {
+  accountId: number
+  email: string | null
+  admin: boolean
   language: Language
 }
 

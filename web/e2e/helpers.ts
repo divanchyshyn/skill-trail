@@ -2,7 +2,8 @@ import { expect, type Page } from '@playwright/test'
 
 import { osloDate } from '../src/useOsloDate'
 
-export const APP_PASSWORD = process.env.E2E_APP_PASSWORD ?? 'SkillTrailApp!2026'
+export const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? 'admin@example.test'
+export const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? 'three blue whales'
 
 export interface SeededReading {
   bookId: number
@@ -29,7 +30,8 @@ export async function call<T>(page: Page, method: string, path: string, body?: u
 
 export async function signIn(page: Page) {
   await page.goto('/')
-  await page.getByLabel('Passord').fill(APP_PASSWORD)
+  await page.getByLabel('E-post').fill(ADMIN_EMAIL)
+  await page.getByLabel('Passord').fill(ADMIN_PASSWORD)
   await page.getByRole('button', { name: 'Logg inn' }).click()
   await expect(page.getByRole('heading', { level: 1, name: /Depth|Dybde/ })).toBeVisible()
 }

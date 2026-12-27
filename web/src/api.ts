@@ -75,10 +75,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export const api = {
   session: () => request<Session>('/api/auth/session'),
-  login: (password: string) =>
+  login: (email: string, password: string) =>
     request<Session>('/api/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ password }),
+      body: JSON.stringify({ email, password }),
     }),
   logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
   setLanguage: (language: Language) =>

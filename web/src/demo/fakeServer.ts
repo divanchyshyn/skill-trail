@@ -1,5 +1,14 @@
 import { copyFor } from '../i18n'
-import type { Book, Edition, Language, NewReading, Progress, Reading, Submarine } from '../types'
+import type {
+  Book,
+  Edition,
+  Language,
+  NewReading,
+  Progress,
+  Reading,
+  Session,
+  Submarine,
+} from '../types'
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -54,6 +63,8 @@ type StoredReading = NewReading & { id: number; requestId?: string }
  */
 export class FakeServer {
   signedIn = true
+  /** Who signs in here, and with which password. */
+  account = { id: 1, email: 'reader@example.test', password: 'three blue whales', admin: false }
   language: Language = 'en'
   books: Book[] = [newBook(1, 'Månebok')]
   /** What the library has. A search finds the titles with any of its words. */
@@ -90,6 +101,11 @@ export class FakeServer {
       activeSeconds,
       secondsPerPage: activeSeconds / pages,
     }
+  }
+
+  private session(): Session {
+    const { id, email, admin } = this.account
+    return { accountId: id, email, admin, language: this.language }
   }
 
   private submarine(): Submarine {
@@ -130,9 +146,12 @@ export class FakeServer {
     const call = `${init?.method ?? 'GET'} ${String(input)}`
     const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
     if (call === 'POST /api/auth/login') {
-      if (body.password !== 'the shared password') return failure(401, 'invalid_credentials')
+      const { email, password } = this.account
+      if (body.email !== email || body.password !== password) {
+        return failure(401, 'invalid_credentials')
+      }
       this.signedIn = true
-      return json({ language: this.language })
+      return json(this.session())
     }
     if (call === 'POST /api/auth/logout') {
       this.signedIn = false
@@ -141,10 +160,10 @@ export class FakeServer {
     if (!this.signedIn) return failure(401, 'unauthorized')
     switch (call) {
       case 'GET /api/auth/session':
-        return json({ language: this.language })
+        return json(this.session())
       case 'PATCH /api/settings/language':
         this.language = body.language as Language
-        return json({ language: this.language })
+        return json(this.session())
       case 'GET /api/books':
         return json(this.books)
       case 'GET /api/progress':

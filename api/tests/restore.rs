@@ -12,7 +12,7 @@ use axum::{
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use chrono::NaiveDate;
 use common::{
-    TestClock, api, app_cookie, create_book, create_reading, jpeg, json_body, seed_access,
+    TestClock, admin_cookie, api, create_book, create_reading, jpeg, json_body, seed_admin,
     test_app, waits_for_a_lock,
 };
 use http_body_util::BodyExt;
@@ -49,7 +49,7 @@ async fn database_state(pool: &PgPool) -> (i64, i64, String, String, i64) {
     sqlx::query_as(
         "SELECT (SELECT count(*) FROM books), (SELECT count(*) FROM reading_records),
                 language, password_hash, (SELECT count(*) FROM sessions)
-         FROM app_access",
+         FROM accounts",
     )
     .fetch_one(pool)
     .await
@@ -114,9 +114,9 @@ fn read_error(document: &Value) -> String {
 
 #[sqlx::test]
 async fn an_export_restored_into_an_empty_database_exports_the_same_again(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let app = test_app(pool.clone(), TestClock::default_test());
-    let cookie = app_cookie(&app).await;
+    let cookie = admin_cookie(&app).await;
     api(
         &app,
         Method::PATCH,
@@ -210,7 +210,7 @@ async fn an_export_restored_into_an_empty_database_exports_the_same_again(pool: 
         .execute(&pool)
         .await
         .unwrap();
-    sqlx::query("UPDATE app_access SET language = 'en'")
+    sqlx::query("UPDATE accounts SET language = 'en'")
         .execute(&pool)
         .await
         .unwrap();
@@ -249,7 +249,7 @@ async fn an_export_restored_into_an_empty_database_exports_the_same_again(pool: 
 
 #[sqlx::test]
 async fn an_export_from_before_the_workshop_restores_a_plain_submarine(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let file = read_export(sample_v3().to_string().as_bytes(), today()).unwrap();
     restore(&pool, &file.snapshot).await.unwrap();
 
@@ -259,7 +259,7 @@ async fn an_export_from_before_the_workshop_restores_a_plain_submarine(pool: PgP
 
     // What is exported now is the new format, with the same records in it.
     let app = test_app(pool.clone(), TestClock::default_test());
-    let cookie = app_cookie(&app).await;
+    let cookie = admin_cookie(&app).await;
     let again = entries(&export(&app, &cookie).await);
     let mut expected = sample();
     expected["submarine"] = json!({"name": null, "parts": []});
@@ -270,12 +270,12 @@ async fn an_export_from_before_the_workshop_restores_a_plain_submarine(pool: PgP
 
 #[sqlx::test]
 async fn an_export_from_before_the_covers_restores_everything_it_has(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let file = read_export(sample_v4().to_string().as_bytes(), today()).unwrap();
     restore(&pool, &file.snapshot).await.unwrap();
 
     let app = test_app(pool.clone(), TestClock::default_test());
-    let cookie = app_cookie(&app).await;
+    let cookie = admin_cookie(&app).await;
     let again = entries(&export(&app, &cookie).await);
     let mut expected = sample();
     expected["books"][0]["cover"] = json!(null);
@@ -285,7 +285,7 @@ async fn an_export_from_before_the_covers_restores_everything_it_has(pool: PgPoo
 
 #[sqlx::test]
 async fn an_export_without_books_restores_the_language_only(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let mut document = sample_v3();
     document["books"] = json!([]);
     document["readingRecords"] = json!([]);
@@ -295,18 +295,19 @@ async fn an_export_without_books_restores_the_language_only(pool: PgPool) {
 
     let state = database_state(&pool).await;
     assert_eq!((state.0, state.1, state.2.as_str()), (0, 0, "nb"));
-    let first_id: i64 =
-        sqlx::query_scalar("INSERT INTO books (title) VALUES ('Første') RETURNING id")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let first_id: i64 = sqlx::query_scalar(
+        "INSERT INTO books (account_id, title) VALUES (1, 'Første') RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     assert_eq!(first_id, 1);
 }
 
 #[sqlx::test]
 async fn restore_refuses_a_database_that_has_books(pool: PgPool) {
-    seed_access(&pool).await;
-    sqlx::query("INSERT INTO books (title) VALUES ('Finnes')")
+    seed_admin(&pool).await;
+    sqlx::query("INSERT INTO books (account_id, title) VALUES (1, 'Finnes')")
         .execute(&pool)
         .await
         .unwrap();
@@ -321,7 +322,7 @@ async fn restore_refuses_a_database_that_has_books(pool: PgPool) {
 
 #[sqlx::test]
 async fn restore_refuses_a_submarine_that_was_already_changed(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let file = read_export(sample().to_string().as_bytes(), today()).unwrap();
     for change in [
         "UPDATE submarine SET name = 'Nautilus', parts = '{}'",
@@ -338,9 +339,9 @@ async fn restore_refuses_a_submarine_that_was_already_changed(pool: PgPool) {
 
 #[sqlx::test]
 async fn restore_waits_for_a_book_that_is_being_added(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let mut app_request = pool.begin().await.unwrap();
-    sqlx::query("INSERT INTO books (title) VALUES ('Underveis')")
+    sqlx::query("INSERT INTO books (account_id, title) VALUES (1, 'Underveis')")
         .execute(&mut *app_request)
         .await
         .unwrap();
@@ -365,7 +366,7 @@ async fn restore_waits_for_a_book_that_is_being_added(pool: PgPool) {
 
 #[sqlx::test]
 async fn restore_waits_for_a_name_that_is_being_given(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let mut app_request = pool.begin().await.unwrap();
     sqlx::query("UPDATE submarine SET name = 'Underveis'")
         .execute(&mut *app_request)
@@ -394,10 +395,10 @@ async fn restore_waits_for_a_name_that_is_being_given(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn restore_needs_the_password_to_be_set_first(pool: PgPool) {
+async fn restore_needs_an_account_first(pool: PgPool) {
     let file = read_export(sample().to_string().as_bytes(), today()).unwrap();
     let error = restore(&pool, &file.snapshot).await.unwrap_err();
-    assert!(error.to_string().contains("access init"), "{error:#}");
+    assert!(error.to_string().contains("admin init"), "{error:#}");
     let books: i64 = sqlx::query_scalar("SELECT count(*) FROM books")
         .fetch_one(&pool)
         .await
@@ -407,7 +408,7 @@ async fn restore_needs_the_password_to_be_set_first(pool: PgPool) {
 
 #[sqlx::test]
 async fn a_failure_halfway_leaves_nothing_behind(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let before = database_state(&pool).await;
 
     // Only the database knows that titles are compared without case.
@@ -439,9 +440,9 @@ async fn a_failure_halfway_leaves_nothing_behind(pool: PgPool) {
 
 #[sqlx::test]
 async fn a_damaged_zip_file_is_refused(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let app = test_app(pool.clone(), TestClock::default_test());
-    let cookie = app_cookie(&app).await;
+    let cookie = admin_cookie(&app).await;
     create_book(&app, &cookie, "Hemmelig").await;
     let good = export(&app, &cookie).await;
     assert!(read_export(&good, today()).is_ok());

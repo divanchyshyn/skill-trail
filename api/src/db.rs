@@ -1,8 +1,11 @@
 use anyhow::{Context, bail};
 use serde::Serialize;
-use sqlx::{PgPool, migrate::Migrator};
+use sqlx::{PgConnection, PgPool, migrate::Migrator};
 
-use crate::auth::hash_password;
+use crate::{
+    domain::{Language, normalize_email},
+    passwords,
+};
 
 static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 
@@ -129,67 +132,124 @@ pub async fn migration_status(pool: &PgPool) -> anyhow::Result<MigrationStatus> 
     Ok(status)
 }
 
-fn validate_password(password: &str) -> anyhow::Result<()> {
-    let length = password.chars().count();
-    if !(8..=256).contains(&length) {
-        bail!("Passwords must contain between 8 and 256 characters.");
-    }
-    Ok(())
-}
-
-fn hash_or_error(password: &str) -> anyhow::Result<String> {
-    hash_password(password).map_err(|error| anyhow::anyhow!("hash password: {error}"))
-}
-
-pub async fn initialize_access(pool: &PgPool, password: &str) -> anyhow::Result<()> {
-    validate_password(password)?;
-    let password_hash = hash_or_error(password)?;
-    let mut transaction = pool.begin().await.context("start access setup")?;
-    sqlx::query("SELECT pg_advisory_xact_lock(53211)")
-        .execute(&mut *transaction)
-        .await
-        .context("lock access setup")?;
-    let existing: i64 = sqlx::query_scalar("SELECT count(*) FROM app_access")
-        .fetch_one(&mut *transaction)
-        .await
-        .context("count access records")?;
-    if existing != 0 {
-        bail!("The app password is already configured; refusing to overwrite it.");
-    }
-
-    sqlx::query(
-        "INSERT INTO app_access (id, password_hash, language)
-         VALUES (1, $1, 'en')",
+/// Adds an account with its own submarine and nothing else in it.
+pub async fn create_account(
+    connection: &mut PgConnection,
+    email: &str,
+    password_hash: &str,
+    language: Language,
+    is_admin: bool,
+) -> sqlx::Result<i64> {
+    sqlx::query_scalar(
+        "WITH account AS (
+             INSERT INTO accounts (email, password_hash, language, is_admin)
+             VALUES ($1, $2, $3, $4)
+             RETURNING id
+         )
+         INSERT INTO submarine (id) SELECT id FROM account RETURNING id",
     )
-    .bind(&password_hash)
-    .execute(&mut *transaction)
+    .bind(email)
+    .bind(password_hash)
+    .bind(language.as_str())
+    .bind(is_admin)
+    .fetch_one(connection)
     .await
-    .context("create app access")?;
-    transaction.commit().await.context("commit access setup")?;
-    Ok(())
 }
 
-pub async fn reset_password(pool: &PgPool, password: &str) -> anyhow::Result<()> {
-    validate_password(password)?;
-    let password_hash = hash_or_error(password)?;
-    let mut transaction = pool.begin().await.context("start password reset")?;
-    let updated = sqlx::query("UPDATE app_access SET password_hash = $1 WHERE id = 1")
-        .bind(&password_hash)
-        .execute(&mut *transaction)
+/// The account that the commands for one set of records are about.
+pub async fn only_account(connection: &mut PgConnection) -> anyhow::Result<i64> {
+    let accounts: Vec<i64> = sqlx::query_scalar("SELECT id FROM accounts ORDER BY id LIMIT 2")
+        .fetch_all(connection)
         .await
-        .context("update password")?;
-    if updated.rows_affected() == 0 {
-        bail!("The app password has not been configured.");
+        .context("look for the account")?;
+    match accounts.as_slice() {
+        [account] => Ok(*account),
+        [] => bail!("There is no account yet. Run `skill-trail admin init` first."),
+        _ => bail!("There are several accounts, and this works with only one."),
     }
-    sqlx::query("DELETE FROM sessions")
+}
+
+fn checked_credentials(email: &str, password: &str) -> anyhow::Result<(String, String)> {
+    let email = normalize_email(email).map_err(anyhow::Error::msg)?;
+    passwords::validate(password, &email)?;
+    let password_hash =
+        passwords::hash(password).map_err(|error| anyhow::anyhow!("hash the password: {error}"))?;
+    Ok((email, password_hash))
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum AdminSetup {
+    /// The database had no account.
+    Created,
+    /// The records from before there were accounts now have an owner.
+    TookOver,
+}
+
+/// Gives the app its administrator, once. This is the only way to become one.
+pub async fn admin_init(pool: &PgPool, email: &str, password: &str) -> anyhow::Result<AdminSetup> {
+    let (email, password_hash) = checked_credentials(email, password)?;
+    let mut transaction = pool.begin().await.context("start the setup")?;
+    sqlx::query("LOCK TABLE accounts IN SHARE ROW EXCLUSIVE MODE")
         .execute(&mut *transaction)
         .await
-        .context("revoke sessions")?;
-    transaction
-        .commit()
+        .context("lock the accounts")?;
+    let owners: Vec<Option<String>> = sqlx::query_scalar("SELECT email FROM accounts LIMIT 2")
+        .fetch_all(&mut *transaction)
         .await
-        .context("commit password reset")?;
-    Ok(())
+        .context("look for accounts")?;
+    let done = match owners.as_slice() {
+        [] => {
+            create_account(&mut transaction, &email, &password_hash, Language::En, true)
+                .await
+                .context("create the account")?;
+            AdminSetup::Created
+        }
+        // Whoever is signed in stays so: it is the same family as before.
+        [None] => {
+            sqlx::query("UPDATE accounts SET email = $1, password_hash = $2, is_admin = TRUE")
+                .bind(&email)
+                .bind(&password_hash)
+                .execute(&mut *transaction)
+                .await
+                .context("give the records an owner")?;
+            AdminSetup::TookOver
+        }
+        _ => bail!("The app already has an account; refusing to change it."),
+    };
+    transaction.commit().await.context("commit the setup")?;
+    Ok(done)
+}
+
+/// Lets the administrator back in with a new address and password, whatever
+/// happened before, and signs out every device of that account.
+pub async fn admin_reset(pool: &PgPool, email: &str, password: &str) -> anyhow::Result<()> {
+    let (email, password_hash) = checked_credentials(email, password)?;
+    let mut transaction = pool.begin().await.context("start the reset")?;
+    let admin: Option<i64> = sqlx::query_scalar(
+        "UPDATE accounts SET email = $1, password_hash = $2, blocked_at = NULL
+         WHERE is_admin
+         RETURNING id",
+    )
+    .bind(&email)
+    .bind(&password_hash)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(|error| match error.as_database_error() {
+        // Without the cause, which would put the address into the log.
+        Some(database) if database.is_unique_violation() => {
+            anyhow::anyhow!("Another account already has that email address.")
+        }
+        _ => anyhow::Error::new(error).context("change the administrator"),
+    })?;
+    let Some(admin) = admin else {
+        bail!("There is no administrator yet. Run `skill-trail admin init` first.");
+    };
+    sqlx::query("DELETE FROM sessions WHERE account_id = $1")
+        .bind(admin)
+        .execute(&mut *transaction)
+        .await
+        .context("sign out every device")?;
+    transaction.commit().await.context("commit the reset")
 }
 
 #[cfg(test)]

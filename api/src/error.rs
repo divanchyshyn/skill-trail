@@ -35,7 +35,16 @@ impl ApiError {
         Self::new(
             StatusCode::UNAUTHORIZED,
             "invalid_credentials",
-            "The password did not match.",
+            "The email address and the password do not match.",
+        )
+    }
+
+    /// Said only to somebody who knows the password.
+    pub fn account_blocked() -> Self {
+        Self::new(
+            StatusCode::FORBIDDEN,
+            "account_blocked",
+            "This account is blocked.",
         )
     }
 
@@ -68,6 +77,15 @@ impl ApiError {
             StatusCode::NOT_FOUND,
             "reading_not_found",
             "That reading was not found.",
+        )
+    }
+
+    /// The id marks a reading that this account does not have.
+    pub fn request_id_taken() -> Self {
+        Self::new(
+            StatusCode::CONFLICT,
+            "request_id_taken",
+            "That request id cannot be used.",
         )
     }
 

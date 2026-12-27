@@ -250,7 +250,9 @@ describe('a poor connection', () => {
     server.signedIn = false
     await press('Page done')
     await wait()
-    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'the shared password' } })
+    const { email, password } = server.account
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: email } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: password } })
     await press('Sign in')
     await wait()
     expect(savedSeconds()).toEqual([100])

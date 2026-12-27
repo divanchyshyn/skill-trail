@@ -3,7 +3,7 @@ mod common;
 use axum::http::{Method, StatusCode};
 use chrono::{TimeZone, Utc};
 use common::{
-    TestClock, api, app_cookie, create_book, create_reading, json_body, seed_access, test_app,
+    TestClock, admin_cookie, api, create_book, create_reading, json_body, seed_admin, test_app,
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -34,9 +34,9 @@ async fn progress(app: &axum::Router, cookie: &str) -> Value {
 
 #[sqlx::test]
 async fn finished_books_keep_one_date_and_count_without_changing_reading_progress(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let app = test_app(pool.clone(), TestClock::default_test());
-    let cookie = app_cookie(&app).await;
+    let cookie = admin_cookie(&app).await;
     let moon = create_book(&app, &cookie, "Månebok").await;
     let moon_id = moon["id"].as_i64().unwrap();
     let night_id = create_book(&app, &cookie, "Nattboken").await["id"]
@@ -148,10 +148,10 @@ async fn finished_books_keep_one_date_and_count_without_changing_reading_progres
 
 #[sqlx::test]
 async fn finish_date_uses_the_oslo_calendar_day(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let clock = TestClock::new(Utc.with_ymd_and_hms(2026, 12, 21, 23, 30, 0).unwrap());
     let app = test_app(pool, clock);
-    let cookie = app_cookie(&app).await;
+    let cookie = admin_cookie(&app).await;
     let book_id = create_book(&app, &cookie, "Månebok").await["id"]
         .as_i64()
         .unwrap();
