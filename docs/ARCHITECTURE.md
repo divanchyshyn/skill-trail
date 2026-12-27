@@ -21,6 +21,7 @@ How the current code works. [PRODUCT.md](PRODUCT.md) says what is still planned.
 | `book_covers` | For a book with a cover: the JPEG picture itself, at most 128 KB, and how many pages that edition has, if the library knows |
 | `reading_records` | The account, book, date, whole pages, active seconds, `updated_at`, `deleted_at`, and an optional `request_id` |
 | `submarine` | One row for each account, with the same number: the submarine's name, if it has one, and the parts chosen in the Workshop, in order |
+| `traffic` | How many bytes the server has sent on each day, and nothing about who asked |
 | `app_access` | The shared password from before there were accounts. Only versions from that time read it; a later migration removes it |
 
 The database repeats the important rules: valid language, non-empty titles, positive pages and seconds, a book of the same account, and a short name for the submarine. Deleting an account's row removes everything that belongs to it.
@@ -35,9 +36,13 @@ For now `account_id` is 1 when a statement does not name it, because the version
 - A password has 15 to 256 characters, with no rules about which, but well-known ones, and those with the address in them, are refused. At most two are checked at the same time, because each check needs 19 MB of memory (`api/src/passwords.rs`).
 - A wrong password and an unknown address get the same answer after the same work.
 - The session token lives only in an `HttpOnly`, `SameSite=Lax` cookie. Over HTTPS it is called `__Host-skill_trail_session`, which no other site under the same domain can set. The old name, `skill_trail_session`, is accepted as well, so that devices from before stay signed in. Remove that 30 days after the release that brought accounts: by then every session in use has the new name. `skill-trail admin reset` signs the administrator out everywhere.
-- Using the app renews the login: `GET /api/progress` moves the expiry and the cookie to 30 days ahead, at most once a day. A device that is not used for 30 days has to sign in again. There is no other limit: only signing out, a new password or a block ends the login on a device in use. `web/src/api.ts` notices when the server no longer accepts a session and tells the app once, which then asks to sign in.
+- Using the app renews the login: `GET /api/progress` moves the expiry and the cookie to 30 days ahead, at most once a day. A device that is not used for 30 days has to sign in again. Otherwise only signing out, a new password, a block or too many other devices ends the login on a device in use. `web/src/api.ts` notices when the server no longer accepts a session and tells the app once, which then asks to sign in.
 - Wrong passwords slow down whoever guesses (`api/src/limits.rs`). For one account from one network address, five are allowed and then one a minute. One address may miss 30 times over all accounts, and then once every 30 seconds. One account may be missed 100 times from everywhere together, and then once every 6 seconds. So a stranger at one address cannot keep an owner from signing in, but somebody with many addresses can; devices that are signed in do not notice. The counters are held in memory, which is enough with a single instance.
 - The network address is the last one in `X-Forwarded-For`, the one Google adds. IPv6 addresses count as one when their first 56 bits are the same, as they are for one home line. Whatever stands before it comes from the sender and is ignored.
+- One network address gets 600 requests at once and then 10 a second. It can load 300 MB at once, and that amount grows back within a day.
+- All visitors together get 2 GB a day, counted as the bytes leave (`api/src/traffic.rs`). After that the files of the app go only to devices that are signed in, until midnight in Oslo. The page itself and the API always answer, and the page has a line of text for when the app does not load. The amount is stored after every 5 MB, because an instance that goes to sleep forgets the rest. A stranger with several addresses can use up a day on purpose. Then nobody can start on a new device before midnight, but the bill stays small.
+- These limits bound the data, not the number of requests: Google counts a refused request too.
+- An account has room for 1,000 books, 100,000 readings (deleted ones count) and 50 signed-in devices; one more signs out the one unused for longest. It can put 60 questions to the library at once and then one every 20 seconds, and make 5 exports at once and then one every 10 minutes. The numbers are in `api/src/limits.rs`.
 - Every change must come from the configured origin. The content security policy allows scripts, images and connections from the app's own origin only, and camera and microphone are turned off.
 
 ## Covers
@@ -78,7 +83,7 @@ JSON fields are camelCase and dates are `YYYY-MM-DD`. Everything except health, 
 
 A client that may have to send a reading again puts the same `requestId` on every attempt. The first one stores it (201); later ones return the stored reading (200), so a page is never stored twice. The answer shows the reading as it is now, also when it was corrected or deleted in the meantime; a repeat changes nothing. Different data needs a new id. The id is a technical key: it is not in any response or in the export.
 
-Errors look like `{error: {code, message}}`: 401 not signed in, 403 wrong origin or a blocked account, 404 not found, 409 duplicate title, a part that is not offered or a `requestId` that is taken, 422 invalid input, 429 too many login attempts, 502 the library did not answer.
+Errors look like `{error: {code, message}}`: 401 not signed in, 403 wrong origin or a blocked account, 404 not found, 409 duplicate title, a part that is not offered, a `requestId` that is taken or an account that is full, 422 invalid input, 429 too many requests or login attempts, 502 the library did not answer, 503 no more files today.
 
 ## Calculations
 

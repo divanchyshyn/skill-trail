@@ -95,6 +95,29 @@ pub struct CurrentSession {
 }
 
 impl CurrentSession {
+    pub async fn find(state: &AppState, token: &str) -> Result<Self, ApiError> {
+        let row = sqlx::query_as::<_, SessionRow>(
+            "SELECT a.id AS account_id, a.email, a.is_admin, a.language, s.expires_at
+             FROM sessions s
+             JOIN accounts a ON a.id = s.account_id
+             WHERE s.token_hash = $1 AND s.expires_at > $2 AND a.blocked_at IS NULL",
+        )
+        .bind(hash_session_token(token))
+        .bind(state.clock.now())
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or_else(ApiError::unauthorized)?;
+
+        let language = Language::from_db(&row.language).ok_or_else(ApiError::internal)?;
+        Ok(Self {
+            account_id: row.account_id,
+            email: row.email,
+            is_admin: row.is_admin,
+            language,
+            expires_at: row.expires_at,
+        })
+    }
+
     /// Lets a session that is in use last another 30 days from now, and returns
     /// the cookie that says so to the browser. `None` means it was renewed less
     /// than a day ago, or that it ended while this request was on its way.
@@ -142,25 +165,6 @@ impl FromRequestParts<AppState> for CurrentSession {
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
         let token = session_token(&parts.headers).ok_or_else(ApiError::unauthorized)?;
-        let row = sqlx::query_as::<_, SessionRow>(
-            "SELECT a.id AS account_id, a.email, a.is_admin, a.language, s.expires_at
-             FROM sessions s
-             JOIN accounts a ON a.id = s.account_id
-             WHERE s.token_hash = $1 AND s.expires_at > $2 AND a.blocked_at IS NULL",
-        )
-        .bind(hash_session_token(&token))
-        .bind(state.clock.now())
-        .fetch_optional(&state.pool)
-        .await?
-        .ok_or_else(ApiError::unauthorized)?;
-
-        let language = Language::from_db(&row.language).ok_or_else(ApiError::internal)?;
-        Ok(Self {
-            account_id: row.account_id,
-            email: row.email,
-            is_admin: row.is_admin,
-            language,
-            expires_at: row.expires_at,
-        })
+        Self::find(state, &token).await
     }
 }

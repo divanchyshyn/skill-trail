@@ -1,18 +1,12 @@
 mod common;
 
-use std::{
-    fs,
-    path::PathBuf,
-    sync::atomic::{AtomicU64, Ordering},
-};
-
 use axum::{
     Router,
     body::Body,
     http::{Method, Request, StatusCode, header::CONTENT_TYPE},
     response::Response,
 };
-use common::{ORIGIN, TestClock, api, api_with_origin, json_body, test_app};
+use common::{ORIGIN, StaticFixture, TestClock, api, api_with_origin, json_body, test_app};
 use http_body_util::BodyExt;
 use serde_json::json;
 use skill_trail::{api::app, state::AppState};
@@ -179,41 +173,4 @@ async fn unsafe_api_requests_need_the_configured_origin() {
         json_body(response).await["error"]["code"],
         "forbidden_origin"
     );
-}
-
-struct StaticFixture {
-    dir: PathBuf,
-}
-
-impl StaticFixture {
-    fn new() -> Self {
-        // Tests in this file run at the same time in one process, so a clock
-        // reading is not a safe name: two tests could get the same folder, and
-        // the first to finish would delete it under the other.
-        static NEXT_NUMBER: AtomicU64 = AtomicU64::new(0);
-        let number = NEXT_NUMBER.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!(
-            "skill-trail-static-test-{}-{number}",
-            std::process::id()
-        ));
-        // `create_dir` fails if the folder exists; `create_dir_all` would share it.
-        fs::create_dir(&dir).expect("the fixture folder must not exist yet");
-        fs::create_dir(dir.join("assets")).unwrap();
-        fs::write(
-            dir.join("index.html"),
-            "<!doctype html><title>Skill Trail</title>index-marker",
-        )
-        .unwrap();
-        fs::write(dir.join("assets").join("app.js"), "// asset-marker").unwrap();
-        fs::write(dir.join("assets").join("app.js.gz"), "compressed-marker").unwrap();
-        fs::write(dir.join("manifest.webmanifest"), "{}").unwrap();
-        fs::write(dir.join("icon-192.png"), "icon").unwrap();
-        Self { dir }
-    }
-}
-
-impl Drop for StaticFixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.dir);
-    }
 }

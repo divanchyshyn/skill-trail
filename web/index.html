@@ -8,13 +8,35 @@
       html {
         background: #050b10;
       }
+      /* The app takes the place of this text. It shows only when that takes long. */
+      .late {
+        max-width: 26rem;
+        margin: 30vh auto 0;
+        padding: 0 1.5rem;
+        color: #b9cbd3;
+        font: 1.0625rem/1.5 system-ui, sans-serif;
+        visibility: hidden;
+        animation: late 0s 10s forwards;
+      }
+      @keyframes late {
+        to {
+          visibility: visible;
+        }
+      }
     </style>
     <link rel="icon" type="image/png" href="/icon-192.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>Skill Trail</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="late">
+        <p>Appen er ikke lastet ennå. Skjer det ingenting, prøv igjen om litt eller i morgen.</p>
+        <p lang="en">
+          The app has not loaded yet. If nothing happens, try again in a while or tomorrow.
+        </p>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

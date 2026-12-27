@@ -65,6 +65,17 @@ describe('a new book from the dive', () => {
     expect(server.books).toEqual([newBook(1, 'Boka om broer')])
   })
 
+  it('says when the account has no room for it', async () => {
+    await open()
+    server.trouble = 'no-room'
+    await addBook('Boka om broer')
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^There is no room for more books/)
+    server.trouble = null
+    press('Add book')
+    fireEvent.click(await screen.findByRole('button', { name: 'None of these' }))
+    expect(await screen.findByRole('button', { name: 'Start' })).toBeInTheDocument()
+  })
+
   it('asks nothing when the library has nothing or does not answer', async () => {
     await open()
     await addBook('Helt ukjent')
