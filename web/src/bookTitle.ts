@@ -1,7 +1,7 @@
 import { ApiError } from './api'
 
 export type BookTitleProblem = 'bookTitleRequired' | 'bookTitleInvalid'
-export type AddBookProblem = BookTitleProblem | 'bookExists' | 'bookSaveFailed'
+export type AddBookProblem = BookTitleProblem | 'bookExists' | 'tooManyBooks' | 'bookSaveFailed'
 
 /** What is wrong with a title, by the server's rules, before it is sent. */
 export function bookTitleProblem(title: string): BookTitleProblem | null {
@@ -14,6 +14,7 @@ export function bookTitleProblem(title: string): BookTitleProblem | null {
 /** Why the server did not add the book. */
 export function addBookProblem(error: unknown): AddBookProblem {
   if (error instanceof ApiError && error.code === 'book_exists') return 'bookExists'
+  if (error instanceof ApiError && error.code === 'account_full') return 'tooManyBooks'
   if (error instanceof ApiError && error.code === 'validation_error') return 'bookTitleInvalid'
   return 'bookSaveFailed'
 }

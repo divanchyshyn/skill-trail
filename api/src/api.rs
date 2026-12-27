@@ -2,12 +2,13 @@ use std::path::PathBuf;
 
 use axum::{
     Json, Router,
+    body::{Body, HttpBody},
     extract::{DefaultBodyLimit, FromRequest, Path, Query, Request, State},
     http::{
         HeaderMap, HeaderValue, Method, StatusCode,
         header::{
-            CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_SECURITY_POLICY, CONTENT_TYPE, ORIGIN,
-            SET_COOKIE,
+            CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_SECURITY_POLICY,
+            CONTENT_TYPE, ORIGIN, SET_COOKIE,
         },
     },
     middleware::{self, Next},
@@ -15,10 +16,14 @@ use axum::{
     routing::{any, get, patch, post, put},
 };
 use chrono::NaiveDate;
+use http_body_util::BodyExt;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::json;
 use sqlx::{FromRow, PgConnection};
-use tower_http::services::{ServeDir, ServeFile};
+use tower_http::{
+    compression::CompressionLayer,
+    services::{ServeDir, ServeFile},
+};
 
 use crate::{
     auth::{
@@ -33,7 +38,7 @@ use crate::{
     error::ApiError,
     export::{build_archive, load_export_snapshot},
     library::{Edition, LibraryError, PictureId},
-    limits::Client,
+    limits::{Client, MOST_BOOKS, MOST_READINGS, MOST_SESSIONS},
     state::AppState,
     workshop::{Submarine, SubmarineRow, is_part, normalize_name},
 };
@@ -79,7 +84,11 @@ pub fn app(state: AppState, static_dir: Option<PathBuf>) -> Router {
             "/api/readings/{id}",
             patch(update_reading).delete(delete_reading),
         )
-        .route("/api/progress", get(get_progress))
+        .route(
+            "/api/progress",
+            // It has every page ever read, and shrinks to a small part of its size.
+            get(get_progress).layer(CompressionLayer::new()),
+        )
         .route("/api/submarine/parts", post(choose_part))
         .route("/api/submarine/name", put(name_submarine))
         .route("/api/export", get(export_data))
@@ -102,6 +111,10 @@ pub fn app(state: AppState, static_dir: Option<PathBuf>) -> Router {
 }
 
 async fn request_guard(State(state): State<AppState>, request: Request, next: Next) -> Response {
+    let client = Client::from_headers(request.headers());
+    if let Err(wait) = state.visitor_limits.admit(client) {
+        return ApiError::too_many_requests(wait).into_response();
+    }
     if is_unsafe_method(request.method()) {
         let origin = request
             .headers()
@@ -113,7 +126,17 @@ async fn request_guard(State(state): State<AppState>, request: Request, next: Ne
     }
 
     let path = request.uri().path().to_owned();
+    let has_body = request.method() != Method::HEAD;
+    let token = session_token(request.headers());
     let mut response = next.run(request).await;
+
+    let today = oslo_today(state.clock.now());
+    state.traffic.save(&state.pool, today).await;
+    let is_file = has_body && !is_api_path(&path) && !is_page(&response) && length(&response) > 0;
+    if is_file && state.traffic.is_used_up(today) && !is_signed_in(&state, token).await {
+        response = ApiError::closed_for_today().into_response();
+    }
+
     let cache_control = cache_control(&path, &response);
     let headers = response.headers_mut();
     headers.insert(
@@ -136,7 +159,37 @@ async fn request_guard(State(state): State<AppState>, request: Request, next: Ne
     headers
         .entry(CACHE_CONTROL)
         .or_insert(HeaderValue::from_static(cache_control));
-    response
+    counted(response, state, client, today)
+}
+
+async fn is_signed_in(state: &AppState, token: Option<String>) -> bool {
+    match token {
+        Some(token) => CurrentSession::find(state, &token).await.is_ok(),
+        None => false,
+    }
+}
+
+/// Counts what is sent, piece by piece as it leaves. A download that is broken
+/// off counts only as far as it came.
+fn counted(mut response: Response, state: AppState, client: Client, today: NaiveDate) -> Response {
+    let length = length(&response);
+    if length > 0 {
+        // The counting hides the size, which the browser should still be told.
+        response
+            .headers_mut()
+            .entry(CONTENT_LENGTH)
+            .or_insert(length.into());
+    }
+    response.map(|body| {
+        Body::new(body.map_frame(move |piece| {
+            if let Some(data) = piece.data_ref() {
+                let bytes = data.len() as u64;
+                state.visitor_limits.sent(client, bytes);
+                state.traffic.count(today, bytes);
+            }
+            piece
+        }))
+    })
 }
 
 /// How long the browser may keep an answer. The names of built files change with
@@ -145,11 +198,7 @@ async fn request_guard(State(state): State<AppState>, request: Request, next: Ne
 fn cache_control(path: &str, response: &Response) -> &'static str {
     let status = response.status();
     let found = status.is_success() || status == StatusCode::NOT_MODIFIED;
-    let is_page = response
-        .headers()
-        .get(CONTENT_TYPE)
-        .is_some_and(|value| value.as_bytes().starts_with(b"text/html"));
-    if is_api_path(path) || !found || is_page {
+    if is_api_path(path) || !found || is_page(response) {
         "no-store"
     } else if path.starts_with("/assets/") {
         "public, max-age=31536000, immutable"
@@ -157,6 +206,24 @@ fn cache_control(path: &str, response: &Response) -> &'static str {
         // The icons and the manifest keep their names, so ask whether they changed.
         "no-cache"
     }
+}
+
+fn is_page(response: &Response) -> bool {
+    response
+        .headers()
+        .get(CONTENT_TYPE)
+        .is_some_and(|value| value.as_bytes().starts_with(b"text/html"))
+}
+
+/// How many bytes the answer has. Files say it in a header, the others know their size.
+fn length(response: &Response) -> u64 {
+    response
+        .headers()
+        .get(CONTENT_LENGTH)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse().ok())
+        .or_else(|| response.body().size_hint().exact())
+        .unwrap_or(0)
 }
 
 fn is_unsafe_method(method: &Method) -> bool {
@@ -317,6 +384,18 @@ async fn start_session(state: &AppState, account: &LoginAccount) -> Result<Heade
         .bind(now)
         .execute(&mut *transaction)
         .await?;
+    sqlx::query(
+        "DELETE FROM sessions
+         WHERE token_hash IN (
+             SELECT token_hash FROM sessions WHERE account_id = $1
+             ORDER BY expires_at DESC
+             OFFSET $2
+         )",
+    )
+    .bind(account.id)
+    .bind(MOST_SESSIONS - 1)
+    .execute(&mut *transaction)
+    .await?;
     sqlx::query("INSERT INTO sessions (account_id, token_hash, expires_at) VALUES ($1, $2, $3)")
         .bind(account.id)
         .bind(&token_hash)
@@ -445,15 +524,19 @@ async fn create_book(
 ) -> Result<(StatusCode, Json<Book>), ApiError> {
     let title = normalize_title(&body.title).map_err(ApiError::validation)?;
     let result = sqlx::query_as::<_, BookRow>(
-        "INSERT INTO books (account_id, title) VALUES ($1, $2)
+        "INSERT INTO books (account_id, title)
+         SELECT $1, $2
+         WHERE (SELECT count(*) FROM books WHERE account_id = $1) < $3
          RETURNING id, title, finished_on, NULL::integer AS pages, NULL::text AS cover_version",
     )
     .bind(session.account_id)
     .bind(title)
-    .fetch_one(&state.pool)
+    .bind(MOST_BOOKS)
+    .fetch_optional(&state.pool)
     .await;
     match result {
-        Ok(book) => Ok((StatusCode::CREATED, Json(book.into()))),
+        Ok(Some(book)) => Ok((StatusCode::CREATED, Json(book.into()))),
+        Ok(None) => Err(ApiError::account_full()),
         Err(error) if is_unique_violation(&error) => Err(ApiError::book_exists()),
         Err(error) => Err(error.into()),
     }
@@ -529,11 +612,12 @@ struct FoundCovers {
 /// Editions to choose a cover from. The title comes in the body, because
 /// addresses end up in logs.
 async fn search_covers(
-    _session: CurrentSession,
+    session: CurrentSession,
     State(state): State<AppState>,
     ApiJson(body): ApiJson<CreateBookRequest>,
 ) -> Result<Json<FoundCovers>, ApiError> {
     let title = normalize_title(&body.title).map_err(ApiError::validation)?;
+    ask_library(&state, &session)?;
     let editions = state
         .library
         .editions(&title)
@@ -550,6 +634,13 @@ struct ChooseCoverRequest {
     pages: Option<i32>,
 }
 
+fn ask_library(state: &AppState, session: &CurrentSession) -> Result<(), ApiError> {
+    let library = &state.account_limits.library;
+    library
+        .take(session.account_id)
+        .map_err(ApiError::too_many_requests)
+}
+
 /// Fetches the picture once and keeps it. From then on it comes from here.
 async fn choose_cover(
     session: CurrentSession,
@@ -560,6 +651,7 @@ async fn choose_cover(
     validate_page_count(body.pages).map_err(ApiError::validation)?;
     // No need to ask the library for a book that does not exist.
     let _ = load_book(&state, session.account_id, id).await?;
+    ask_library(&state, &session)?;
     let image = state
         .library
         .picture(&body.picture)
@@ -689,7 +781,8 @@ async fn create_reading(
         "WITH inserted AS (
              INSERT INTO reading_records
                  (account_id, book_id, activity_date, pages, active_seconds, request_id)
-             VALUES ($1, $2, $3, $4, $5, $6)
+             SELECT $1, $2, $3, $4, $5, $6
+             WHERE (SELECT count(*) FROM reading_records WHERE account_id = $1) < $7
              ON CONFLICT DO NOTHING
              RETURNING id, book_id, activity_date, pages, active_seconds
          )
@@ -703,6 +796,7 @@ async fn create_reading(
     .bind(body.pages)
     .bind(body.active_seconds)
     .bind(&body.request_id)
+    .bind(MOST_READINGS)
     .fetch_optional(&state.pool)
     .await;
     match result {
@@ -734,7 +828,19 @@ async fn reading_from_earlier_attempt(
     .bind(request_id)
     .fetch_optional(&state.pool)
     .await?;
-    row.ok_or_else(ApiError::request_id_taken)
+    if let Some(row) = row {
+        return Ok(row);
+    }
+    let readings: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM reading_records WHERE account_id = $1")
+            .bind(account_id)
+            .fetch_one(&state.pool)
+            .await?;
+    Err(if readings < MOST_READINGS {
+        ApiError::request_id_taken()
+    } else {
+        ApiError::account_full()
+    })
 }
 
 async fn update_reading(
@@ -927,6 +1033,16 @@ async fn export_data(
     session: CurrentSession,
     State(state): State<AppState>,
 ) -> Result<Response, ApiError> {
+    let limits = &state.account_limits;
+    limits
+        .exports
+        .take(session.account_id)
+        .map_err(ApiError::too_many_requests)?;
+    let _place = limits
+        .export_place
+        .acquire()
+        .await
+        .map_err(|_| ApiError::internal())?;
     let snapshot = load_export_snapshot(&state.pool, session.account_id)
         .await
         .map_err(|error| {

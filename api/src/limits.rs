@@ -16,6 +16,7 @@ use axum::{
     extract::FromRequestParts,
     http::{HeaderMap, request::Parts},
 };
+use tokio::sync::Semaphore;
 
 /// More than a stranger can fill before the first ones are forgotten again.
 const MOST_KEYS: usize = 50_000;
@@ -44,20 +45,37 @@ impl<K: Eq + Hash> Allowance<K> {
 
     fn take_at(&self, key: K, now: Instant) -> Result<(), u64> {
         let mut full_again = self.entries();
-        if full_again.len() >= MOST_KEYS && !full_again.contains_key(&key) {
-            full_again.retain(|_, at| *at > now);
-            if full_again.len() >= MOST_KEYS {
-                full_again.clear();
-            }
-        }
-        let before = full_again.get(&key).map_or(now, |at| (*at).max(now));
-        let after = before + self.refill;
+        let after = when_full(&full_again, &key, now) + self.refill;
         let used = after - now;
         if used > self.burst {
-            return Err((used - self.burst).as_secs_f64().ceil().max(1.0) as u64);
+            return Err(whole_seconds(used - self.burst));
         }
-        full_again.insert(key, after);
+        insert(&mut full_again, key, after, now);
         Ok(())
+    }
+
+    /// Uses up what has been spent already, however much that is.
+    pub fn charge(&self, key: K, amount: u32) {
+        self.charge_at(key, amount, Instant::now());
+    }
+
+    fn charge_at(&self, key: K, amount: u32, now: Instant) {
+        let mut full_again = self.entries();
+        let after = when_full(&full_again, &key, now) + self.refill * amount;
+        insert(&mut full_again, key, after, now);
+    }
+
+    /// Says how many seconds to wait when nothing is left.
+    pub fn check(&self, key: &K) -> Result<(), u64> {
+        self.check_at(key, Instant::now())
+    }
+
+    fn check_at(&self, key: &K, now: Instant) -> Result<(), u64> {
+        let used = when_full(&self.entries(), key, now) - now;
+        if used < self.burst {
+            return Ok(());
+        }
+        Err(whole_seconds(used + self.refill - self.burst))
     }
 
     /// Takes back a use that turned out to be fine.
@@ -73,6 +91,24 @@ impl<K: Eq + Hash> Allowance<K> {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+fn when_full<K: Eq + Hash>(entries: &HashMap<K, Instant>, key: &K, now: Instant) -> Instant {
+    entries.get(key).map_or(now, |at| (*at).max(now))
+}
+
+fn insert<K: Eq + Hash>(entries: &mut HashMap<K, Instant>, key: K, at: Instant, now: Instant) {
+    if entries.len() >= MOST_KEYS && !entries.contains_key(&key) {
+        entries.retain(|_, at| *at > now);
+        if entries.len() >= MOST_KEYS {
+            entries.clear();
+        }
+    }
+    entries.insert(key, at);
+}
+
+fn whole_seconds(wait: Duration) -> u64 {
+    wait.as_secs_f64().ceil().max(1.0) as u64
 }
 
 /// Where a request comes from, as far as it can be told.
@@ -161,6 +197,33 @@ impl SignInLimits {
     }
 }
 
+/// What one account may have.
+pub const MOST_BOOKS: i64 = 1_000;
+/// Every page read with the clock is one: thirty a day for nine years. Deleted
+/// ones count, because they stay stored.
+pub const MOST_READINGS: i64 = 100_000;
+/// The devices that can be signed in. One more signs out the one unused for longest.
+pub const MOST_SESSIONS: i64 = 50;
+
+/// What an account may do that is expensive for the server or for others.
+pub struct AccountLimits {
+    /// Questions to the National Library, which is kind enough to answer for free.
+    pub library: Allowance<i64>,
+    pub exports: Allowance<i64>,
+    /// Making an export with many covers takes a lot of memory, so only one is made at a time.
+    pub export_place: Semaphore,
+}
+
+impl Default for AccountLimits {
+    fn default() -> Self {
+        Self {
+            library: Allowance::new(60, Duration::from_secs(20)),
+            exports: Allowance::new(5, Duration::from_secs(600)),
+            export_place: Semaphore::new(1),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -202,6 +265,18 @@ mod tests {
         let now = Instant::now();
         assert_eq!(allowance.take_at("a", now), Ok(()));
         assert!(allowance.take_at("a", now).is_err());
+    }
+
+    #[test]
+    fn what_is_spent_counts_also_beyond_the_limit() {
+        let allowance = Allowance::new(3, REFILL);
+        let start = Instant::now();
+        allowance.charge_at("a", 2, start);
+        assert_eq!(allowance.check_at(&"a", start), Ok(()));
+        allowance.charge_at("a", 4, start);
+        assert_eq!(allowance.check_at(&"a", start), Err(40));
+        assert_eq!(allowance.check_at(&"b", start), Ok(()), "others are free");
+        assert_eq!(allowance.check_at(&"a", start + REFILL * 4), Ok(()));
     }
 
     #[test]

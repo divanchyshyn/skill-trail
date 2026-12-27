@@ -1,6 +1,6 @@
 # Operations
 
-How the live site runs, how to release, how to go back, and how to set up the administrator's account.
+How the live site runs, how to release, how to go back, how to switch the site off, and how to set up the administrator's account.
 
 ## The live site
 
@@ -69,6 +69,21 @@ $previousRevision = '<PREVIOUS_REVISION>'
 Then check the site and `/api/health`.
 
 To undo a migration, restore the Neon snapshot. This has not been practised, so make a plan first.
+
+## Switch the site off
+
+When strangers keep the site busy and it costs money, or when something is badly wrong. Nobody can use the app until it is switched on again, but nothing is lost: finished pages wait on the devices. Set the values from [Manual release](#manual-release) first.
+
+```powershell
+& $gcloud run services update $env:ST_SERVICE `
+  --region=$env:ST_GCP_REGION --project=$env:ST_GCP_PROJECT --scaling=0
+```
+
+Check that the site no longer answers. To switch it on again, use the same command with `--scaling=auto`, and open the site. The nightly backup is separate and keeps running.
+
+This is how [Google describes it](https://docs.cloud.google.com/run/docs/managing/services). **It has not been tried on the live site yet.**
+
+The app itself also limits what visitors can load; [ARCHITECTURE.md](ARCHITECTURE.md#login-and-security) has the numbers. When files are refused with `closed_for_today`, the day's 2 GB are used up. Devices that are signed in go on as usual, and it ends by itself at midnight.
 
 ## Set up or reset the administrator's account
 

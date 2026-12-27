@@ -126,13 +126,44 @@ impl ApiError {
     }
 
     pub fn throttled(retry_after_seconds: u64) -> Self {
-        let mut error = Self::new(
+        Self::new(
             StatusCode::TOO_MANY_REQUESTS,
             "too_many_attempts",
             "Too many sign-in attempts. Wait a moment and try again.",
-        );
-        error.retry_after = Some(retry_after_seconds.max(1));
-        error
+        )
+        .retry_after(retry_after_seconds)
+    }
+
+    pub fn too_many_requests(retry_after_seconds: u64) -> Self {
+        Self::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "too_many_requests",
+            "Too many requests. Wait a moment and try again.",
+        )
+        .retry_after(retry_after_seconds)
+    }
+
+    pub fn closed_for_today() -> Self {
+        Self::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "closed_for_today",
+            "This site has been loaded too often today. Please come back tomorrow.",
+        )
+    }
+
+    pub fn account_full() -> Self {
+        Self::new(
+            StatusCode::CONFLICT,
+            "account_full",
+            "There is no room for more in this account.",
+        )
+    }
+
+    fn retry_after(self, seconds: u64) -> Self {
+        Self {
+            retry_after: Some(seconds.max(1)),
+            ..self
+        }
     }
 
     pub fn internal() -> Self {

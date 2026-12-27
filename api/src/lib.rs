@@ -12,4 +12,5 @@ pub mod limits;
 pub mod passwords;
 pub mod restore;
 pub mod state;
+pub mod traffic;
 pub mod workshop;

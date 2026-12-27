@@ -42,7 +42,7 @@ const RETRY_MS = [2_000, 5_000, 15_000, 60_000]
 /** After this long away the records may have changed on another device. */
 const STALE_MS = 60_000
 
-type Sent = 'all' | 'some-refused' | 'unsure'
+type Sent = 'all' | 'some-refused' | 'no-room' | 'unsure'
 
 /** Sends one page at a time. After a lost answer nobody here knows whether the page was stored. */
 async function sendWaiting(change: ChangeSession): Promise<Sent> {
@@ -54,6 +54,7 @@ async function sendWaiting(change: ChangeSession): Promise<Sent> {
     } catch (error: unknown) {
       if (!(error instanceof ApiError) || error.status >= 500) return 'unsure'
       if (error.status === 401) throw error
+      if (error.code === 'account_full') return 'no-room'
       // A refused page must not hold up the others.
       sent = 'some-refused'
     }
@@ -67,6 +68,7 @@ export function useRecords(today: string): Records {
   const [records, setRecords] = useState<Loaded | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
   const [failedSends, setFailedSends] = useState(0)
+  const [noRoom, setNoRoom] = useState(false)
   const mounted = useRef(false)
   const lastRead = useRef(0)
   const lane = useRef<Promise<void>>(Promise.resolve())
@@ -79,6 +81,7 @@ export function useRecords(today: string): Records {
       const sent = await sendWaiting(change)
       if (!mounted.current) return
       setFailedSends((count) => (sent === 'all' ? 0 : count + 1))
+      setNoRoom(sent === 'no-room')
       // The answer could count a page that also counts as waiting, so it has to wait too.
       if (sent === 'unsure' && lastRead.current > 0) {
         setLoadFailed(true)
@@ -146,11 +149,12 @@ export function useRecords(today: string): Records {
   }, [sync, today])
 
   useEffect(() => {
-    if (failedSends === 0) return
+    // Asking again does not make room.
+    if (failedSends === 0 || noRoom) return
     const delay = RETRY_MS[Math.min(failedSends, RETRY_MS.length) - 1]
     const timer = window.setTimeout(() => void sync(), delay)
     return () => window.clearTimeout(timer)
-  }, [failedSends, sync])
+  }, [failedSends, noRoom, sync])
 
   useEffect(() => {
     const onReturn = () => {

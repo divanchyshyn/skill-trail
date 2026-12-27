@@ -74,7 +74,9 @@ export class FakeServer {
   parts: string[] = []
   today = '2026-12-21'
   /** `offline` fails before the server is reached, `lost-answer` after it has done its work. */
-  trouble: 'offline' | 'lost-answer' | 'refuses-readings' | 'no-library' | null = null
+  trouble: 'offline' | 'lost-answer' | 'refuses-readings' | 'no-room' | 'no-library' | null = null
+  /** How often somebody asked, with an answer or without. */
+  calls = 0
 
   read(bookId: number, activityDate: string, activeSeconds = 240, pages = 1): void {
     this.store({ bookId, activityDate, pages, activeSeconds })
@@ -142,6 +144,7 @@ export class FakeServer {
 
   /** Takes the place of `fetch`. */
   answer = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    this.calls += 1
     if (this.trouble === 'offline') throw new TypeError('Failed to fetch')
     const call = `${init?.method ?? 'GET'} ${String(input)}`
     const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
@@ -181,11 +184,13 @@ export class FakeServer {
         return json(this.submarine())
       case 'POST /api/readings': {
         if (this.trouble === 'refuses-readings') return failure(500, 'internal_error')
+        if (this.trouble === 'no-room') return failure(409, 'account_full')
         const stored = this.store(body as unknown as StoredReading)
         if (this.trouble === 'lost-answer') throw new TypeError('Failed to fetch')
         return json(this.view(stored), 201)
       }
       case 'POST /api/books': {
+        if (this.trouble === 'no-room') return failure(409, 'account_full')
         const book = newBook(this.books.length + 1, String(body.title))
         this.books.push(book)
         return json(book, 201)

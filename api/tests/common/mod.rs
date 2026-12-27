@@ -1,6 +1,13 @@
 #![allow(dead_code)]
 
-use std::sync::{Arc, Mutex};
+use std::{
+    fs,
+    path::PathBuf,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
+};
 
 use axum::{
     Router,
@@ -231,4 +238,42 @@ pub async fn waits_for_a_lock<T>(pool: &PgPool, task: &tokio::task::JoinHandle<T
         }
     }
     false
+}
+
+/// The files of a built app, in a folder of their own.
+pub struct StaticFixture {
+    pub dir: PathBuf,
+}
+
+impl StaticFixture {
+    pub fn new() -> Self {
+        // Tests in one file run at the same time in one process, so a clock
+        // reading is not a safe name: two tests could get the same folder, and
+        // the first to finish would delete it under the other.
+        static NEXT_NUMBER: AtomicU64 = AtomicU64::new(0);
+        let number = NEXT_NUMBER.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "skill-trail-static-test-{}-{number}",
+            std::process::id()
+        ));
+        // `create_dir` fails if the folder exists; `create_dir_all` would share it.
+        fs::create_dir(&dir).expect("the fixture folder must not exist yet");
+        fs::create_dir(dir.join("assets")).unwrap();
+        fs::write(
+            dir.join("index.html"),
+            "<!doctype html><title>Skill Trail</title>index-marker",
+        )
+        .unwrap();
+        fs::write(dir.join("assets").join("app.js"), "// asset-marker").unwrap();
+        fs::write(dir.join("assets").join("app.js.gz"), "compressed-marker").unwrap();
+        fs::write(dir.join("manifest.webmanifest"), "{}").unwrap();
+        fs::write(dir.join("icon-192.png"), "icon").unwrap();
+        Self { dir }
+    }
+}
+
+impl Drop for StaticFixture {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.dir);
+    }
 }

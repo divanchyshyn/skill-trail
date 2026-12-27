@@ -229,6 +229,22 @@ describe('a poor connection', () => {
     expect(screen.queryByText(/not been sent/)).not.toBeInTheDocument()
   })
 
+  it('keeps a page that has no room, without asking all the time', async () => {
+    await openApp()
+    await press('Start')
+    server.trouble = 'no-room'
+    await finishPageAfter(100)
+    expect(screen.getByText(/^1 page has not been sent yet/)).toBeInTheDocument()
+    const calls = server.calls
+    await wait(600_000)
+    expect(server.calls).toBe(calls)
+
+    server.trouble = null
+    await press('Try now')
+    await wait()
+    expect(savedSeconds()).toEqual([100])
+  })
+
   it('does not count a page twice when only the answer was lost', async () => {
     await openApp()
     await press('Start')
