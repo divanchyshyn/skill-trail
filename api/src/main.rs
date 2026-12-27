@@ -15,6 +15,7 @@ use skill_trail::{
     domain::oslo_today,
     export::ExportSnapshot,
     library::Library,
+    mail::Mailer,
     restore::{self, RestoreFile},
     state::AppState,
 };
@@ -103,8 +104,17 @@ async fn serve() -> anyhow::Result<()> {
         Some(origin) => Library::at(origin),
         None => Library::national(),
     };
-    let state =
-        AppState::new(pool, &config.public_origin, config.cookie_secure).with_library(library);
+    let mailer = match (&config.mail_origin, &config.mail_token) {
+        (Some(origin), _) => Mailer::at(origin),
+        (None, Some(token)) => Mailer::lettermint(token),
+        (None, None) => {
+            tracing::warn!("There is no email service, so no links can be sent.");
+            Mailer::none()
+        }
+    };
+    let state = AppState::new(pool, &config.public_origin, config.cookie_secure)
+        .with_library(library)
+        .with_mailer(mailer);
 
     tracing::info!(address = %listener.local_addr()?, "Skill Trail API listening");
     axum::serve(listener, app(state, config.static_dir))

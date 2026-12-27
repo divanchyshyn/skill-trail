@@ -183,6 +183,13 @@ impl PasswordDesk {
         .await
     }
 
+    pub async fn hash(&self, password: String) -> Result<String, ApiError> {
+        self.work(move || hash(&password)).await?.map_err(|error| {
+            tracing::error!(%error, "a password could not be hashed");
+            ApiError::internal()
+        })
+    }
+
     async fn work<T: Send + 'static>(
         &self,
         work: impl FnOnce() -> T + Send + 'static,

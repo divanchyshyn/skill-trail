@@ -1,6 +1,5 @@
 use std::{env, path::PathBuf};
 
-#[derive(Clone)]
 pub struct Config {
     pub bind_addr: String,
     pub database_url: String,
@@ -9,6 +8,17 @@ pub struct Config {
     pub cookie_secure: bool,
     /// Where to look for covers instead of at the National Library, for tests.
     pub library_origin: Option<String>,
+    /// The secret of our project at the email service. Without it no email is sent.
+    pub mail_token: Option<String>,
+    /// Where to send emails instead of to the email service, for tests.
+    pub mail_origin: Option<String>,
+}
+
+fn optional(name: &str) -> Option<String> {
+    env::var(name)
+        .ok()
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
 }
 
 pub fn database_url_from_env() -> Result<String, String> {
@@ -31,10 +41,7 @@ impl Config {
     pub fn from_env() -> Result<Self, String> {
         let database_url = database_url_from_env()?;
         let bind_addr = env::var("BIND_ADDR").unwrap_or_else(|_| "127.0.0.1:8080".to_string());
-        let static_dir = env::var("STATIC_DIR")
-            .ok()
-            .filter(|value| !value.trim().is_empty())
-            .map(PathBuf::from);
+        let static_dir = optional("STATIC_DIR").map(PathBuf::from);
         let public_origin = env::var("PUBLIC_ORIGIN")
             .ok()
             .filter(|value| !value.trim().is_empty())
@@ -53,17 +60,15 @@ impl Config {
             return Err("PUBLIC_ORIGIN must be an http(s) origin without a path".to_string());
         }
 
-        let library_origin = env::var("LIBRARY_ORIGIN")
-            .ok()
-            .filter(|value| !value.trim().is_empty());
-
         Ok(Self {
             bind_addr,
             database_url,
             static_dir,
             public_origin,
             cookie_secure: cookie_secure_from_env()?,
-            library_origin,
+            library_origin: optional("LIBRARY_ORIGIN"),
+            mail_token: optional("MAIL_TOKEN"),
+            mail_origin: optional("MAIL_ORIGIN"),
         })
     }
 }

@@ -14,7 +14,7 @@ use common::{
 use serde_json::json;
 use skill_trail::{
     api::app as build_app,
-    auth::{CurrentSession, hash_session_token},
+    auth::{CurrentSession, hash_token},
     db,
     state::{AppState, Clock},
 };
@@ -394,7 +394,7 @@ async fn password_and_session_secrets_are_stored_hashed_and_cookies_carry_flags(
         .await
         .unwrap();
     assert_ne!(stored_token_hash, token.as_bytes());
-    assert_eq!(stored_token_hash, hash_session_token(token));
+    assert_eq!(stored_token_hash, hash_token(token));
 
     let stored_password_hash: String = sqlx::query_scalar("SELECT password_hash FROM accounts")
         .fetch_one(&pool)
@@ -448,7 +448,7 @@ async fn in_production_only_this_host_can_set_the_session_cookie(pool: PgPool) {
 async fn session_expiry(pool: &PgPool, cookie: &str) -> Option<DateTime<Utc>> {
     let token = cookie.strip_prefix("skill_trail_session=").unwrap();
     sqlx::query_scalar("SELECT expires_at FROM sessions WHERE token_hash = $1")
-        .bind(hash_session_token(token))
+        .bind(hash_token(token))
         .fetch_optional(pool)
         .await
         .unwrap()

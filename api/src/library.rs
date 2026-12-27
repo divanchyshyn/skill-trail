@@ -10,9 +10,12 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::task::JoinSet;
-use ureq::{Agent, http::header::CONTENT_TYPE, tls::TlsConfig};
+use ureq::{Agent, http::header::CONTENT_TYPE};
 
-use crate::covers::{LARGEST_COVER, validate_cover, validate_page_count};
+use crate::{
+    covers::{LARGEST_COVER, validate_cover, validate_page_count},
+    outbound,
+};
 
 const CATALOGUE: &str = "https://api.nb.no";
 const PICTURES: &str = "https://www.nb.no";
@@ -149,27 +152,9 @@ impl Library {
     }
 
     fn connect(catalogue: &str, pictures: &str, https_only: bool) -> Self {
-        // The one the database driver brings along. It is out of favour for lacking
-        // post-quantum key exchange, which a search for a book title can do without;
-        // the alternative is a second, much larger library written in C.
-        #[expect(deprecated)]
-        let cryptography = rustls::crypto::ring::default_provider();
-        let tls = TlsConfig::builder()
-            .unversioned_rustls_crypto_provider(Arc::new(cryptography))
-            .build();
-        let config = Agent::config_builder()
-            .tls_config(tls)
-            .https_only(https_only)
-            .proxy(None)
-            // The library answers directly. Anything else is not followed.
-            .max_redirects(0)
-            .max_redirects_will_error(false)
-            .timeout_global(Some(TIMEOUT))
-            .user_agent("book-cover-search")
-            .build();
         Self {
             connection: Some(Arc::new(Connection {
-                agent: Agent::new_with_config(config),
+                agent: outbound::agent(https_only, TIMEOUT, "book-cover-search"),
                 catalogue: catalogue.trim_end_matches('/').to_owned(),
                 pictures: pictures.trim_end_matches('/').to_owned(),
             })),

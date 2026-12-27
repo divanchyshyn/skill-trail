@@ -1,3 +1,4 @@
+pub mod accounts;
 pub mod api;
 pub mod auth;
 pub mod backup;
@@ -7,8 +8,12 @@ pub mod db;
 pub mod domain;
 pub mod error;
 pub mod export;
+pub mod letters;
 pub mod library;
 pub mod limits;
+pub mod links;
+pub mod mail;
+pub mod outbound;
 pub mod passwords;
 pub mod restore;
 pub mod state;

@@ -7,7 +7,7 @@ use common::{
     ADMIN_EMAIL, ADMIN_PASSWORD, TestClock, admin_cookie, api, json_body, seed_admin, test_app,
 };
 use serde_json::json;
-use skill_trail::{auth::hash_session_token, db};
+use skill_trail::{auth::hash_token, db};
 use sqlx::PgPool;
 
 const BEFORE: [&str; 8] = [
@@ -21,6 +21,11 @@ const BEFORE: [&str; 8] = [
     include_str!("../migrations/0008_book_covers.sql"),
 ];
 const ACCOUNTS: &str = include_str!("../migrations/0009_accounts.sql");
+/// The app of today needs these too.
+const AFTER: [&str; 2] = [
+    include_str!("../migrations/0010_traffic.sql"),
+    include_str!("../migrations/0011_email_links.sql"),
+];
 
 async fn run(pool: &PgPool, sql: &str) {
     sqlx::raw_sql(sql).execute(pool).await.unwrap();
@@ -41,12 +46,15 @@ async fn the_family_keeps_its_records_and_stays_signed_in(pool: PgPool) {
     )
     .await;
     sqlx::query("INSERT INTO sessions (token_hash, expires_at) VALUES ($1, '2027-01-15')")
-        .bind(hash_session_token("tablet"))
+        .bind(hash_token("tablet"))
         .execute(&pool)
         .await
         .unwrap();
 
     run(&pool, ACCOUNTS).await;
+    for migration in AFTER {
+        run(&pool, migration).await;
+    }
 
     let app = test_app(pool.clone(), TestClock::default_test());
     let tablet = Some("skill_trail_session=tablet");

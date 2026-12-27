@@ -7,16 +7,19 @@ use std::{
         Arc, Mutex,
         atomic::{AtomicU64, Ordering},
     },
+    time::Duration,
 };
 
 use axum::{
-    Router,
+    Json, Router,
     body::Body,
+    extract::State,
     http::{
-        HeaderValue, Method, Request,
+        HeaderMap, HeaderValue, Method, Request, StatusCode,
         header::{CONTENT_TYPE, COOKIE, ORIGIN as ORIGIN_HEADER, SET_COOKIE},
     },
     response::Response,
+    routing::post,
 };
 use chrono::{DateTime, TimeZone, Utc};
 use http_body_util::BodyExt;
@@ -26,6 +29,7 @@ use skill_trail::{
     db,
     domain::Language,
     library::Library,
+    mail::Mailer,
     passwords,
     state::{AppState, Clock},
 };
@@ -73,6 +77,97 @@ pub fn test_app(pool: PgPool, clock: Arc<TestClock>) -> Router {
 pub fn test_app_with_library(pool: PgPool, clock: Arc<TestClock>, library: Library) -> Router {
     let state = AppState::with_clock(pool, ORIGIN, false, clock).with_library(library);
     app(state, None)
+}
+
+/// The same app with somebody to take its emails.
+pub fn state_with_mail(pool: PgPool, clock: Arc<TestClock>, mailer: Mailer) -> AppState {
+    AppState::with_clock(pool, ORIGIN, false, clock).with_mailer(mailer)
+}
+
+/// One email as the service got it.
+#[derive(Clone, Debug)]
+pub struct Posted {
+    pub token: String,
+    pub letter: Value,
+}
+
+impl Posted {
+    pub fn to(&self) -> &str {
+        self.letter["to"][0].as_str().unwrap()
+    }
+
+    pub fn subject(&self) -> &str {
+        self.letter["subject"].as_str().unwrap()
+    }
+
+    /// The page and the secret in the link, if there is one.
+    pub fn link(&self) -> Option<(String, String)> {
+        let text = self.letter["text"].as_str().unwrap();
+        let (_, rest) = text.split_once(&format!("{ORIGIN}/#/"))?;
+        let (page, token) = rest.split_whitespace().next()?.split_once('/')?;
+        Some((page.to_owned(), token.to_owned()))
+    }
+}
+
+/// Stands in for the email service. It answers from this computer and keeps what it gets.
+#[derive(Clone, Default)]
+pub struct Postbox {
+    posted: Arc<Mutex<Vec<Posted>>>,
+    /// What it answers instead of taking the letter, and how long that takes.
+    trouble: Arc<Mutex<Option<StatusCode>>>,
+    delay: Arc<Mutex<Duration>>,
+}
+
+impl Postbox {
+    pub async fn open(&self) -> Mailer {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let service = Router::new()
+            .route("/v1/send", post(take_letter))
+            .with_state(self.clone());
+        tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+        Mailer::at(&format!("http://{address}"))
+    }
+
+    pub fn answer_with(&self, status: Option<StatusCode>) {
+        *self.trouble.lock().unwrap() = status;
+    }
+
+    pub fn take_time(&self, delay: Duration) {
+        *self.delay.lock().unwrap() = delay;
+    }
+
+    /// Everything since the last time.
+    pub fn empty(&self) -> Vec<Posted> {
+        std::mem::take(&mut self.posted.lock().unwrap())
+    }
+
+    /// The secret in the only letter there is.
+    pub fn only_link(&self, to: &str, page: &str) -> String {
+        let posted = self.empty();
+        assert_eq!(posted.len(), 1, "{posted:?}");
+        assert_eq!(posted[0].to(), to);
+        let (found, token) = posted[0].link().expect("a letter with a link");
+        assert_eq!(found, page);
+        token
+    }
+}
+
+async fn take_letter(
+    State(postbox): State<Postbox>,
+    headers: HeaderMap,
+    Json(letter): Json<Value>,
+) -> StatusCode {
+    let delay = *postbox.delay.lock().unwrap();
+    tokio::time::sleep(delay).await;
+    if let Some(status) = *postbox.trouble.lock().unwrap() {
+        return status;
+    }
+    postbox.posted.lock().unwrap().push(Posted {
+        token: headers["x-lettermint-token"].to_str().unwrap().to_owned(),
+        letter,
+    });
+    StatusCode::ACCEPTED
 }
 
 /// A file with the outside of a JPEG picture and a mark to tell it by. Nothing decodes it here.
