@@ -30,7 +30,7 @@ Keep one outcome per pull request. The description says what changed and why, wh
 
 These always need a **second review by a fresh agent** before merging, because mistakes there are hard to undo:
 
-- login, sessions or the password;
+- accounts, login, sessions or passwords;
 - migrations or stored data, including export, restore and deletion.
 
 Fix what the review finds and note it in the pull request. If you disagree with a finding that matters, ask the user.

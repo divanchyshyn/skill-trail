@@ -35,6 +35,36 @@ pub fn oslo_today(now: DateTime<Utc>) -> NaiveDate {
     now.with_timezone(&Oslo).date_naive()
 }
 
+/// Returns an email address as it is stored: in small letters, without
+/// surrounding spaces. Only plain addresses are taken, so that one can never
+/// stand for several people or carry anything else into a message.
+pub fn normalize_email(input: &str) -> Result<String, &'static str> {
+    const WRONG: &str = "That is not an email address.";
+    let email = input.trim().to_ascii_lowercase();
+    let (name, domain) = email.rsplit_once('@').ok_or(WRONG)?;
+    let name_is_fine = (1..=64).contains(&name.len())
+        && !name.starts_with('.')
+        && !name.ends_with('.')
+        && !name.contains("..")
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b".!#$%&'*+/=?^_`{|}~-".contains(&byte));
+    let domain_is_fine = domain.contains('.')
+        && domain.split('.').all(|label| {
+            (1..=63).contains(&label.len())
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        });
+    if email.len() <= 254 && name_is_fine && domain_is_fine {
+        Ok(email)
+    } else {
+        Err(WRONG)
+    }
+}
+
 /// Returns the title as it is stored, without surrounding spaces.
 pub fn normalize_title(input: &str) -> Result<String, &'static str> {
     let title = input.trim();
@@ -188,6 +218,45 @@ mod tests {
 
     fn date(year: i32, month: u32, day: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(year, month, day).unwrap()
+    }
+
+    #[test]
+    fn an_address_is_kept_in_one_way_only() {
+        for typed in ["reader@example.test", "  Reader@Example.TEST "] {
+            assert_eq!(normalize_email(typed).unwrap(), "reader@example.test");
+        }
+        for fine in [
+            "a@b.no",
+            "first.last+dive@mail.example.test",
+            "o'neil@example.test",
+        ] {
+            assert_eq!(normalize_email(fine).unwrap(), fine);
+        }
+    }
+
+    #[test]
+    fn refuses_what_is_not_one_plain_address() {
+        let too_long = format!("{}@example.test", "a".repeat(65));
+        for wrong in [
+            "",
+            "reader",
+            "@example.test",
+            "reader@",
+            "reader@localhost",
+            "reader@example..test",
+            "reader@-example.test",
+            ".reader@example.test",
+            "rea..der@example.test",
+            "one@example.test,two@example.test",
+            "one@two@example.test",
+            "Reader <reader@example.test>",
+            "reader@example.test\r\nBcc: other@example.test",
+            "rea der@example.test",
+            "lærer@example.test",
+            too_long.as_str(),
+        ] {
+            assert!(normalize_email(wrong).is_err(), "{wrong:?}");
+        }
     }
 
     fn reading(id: i64, activity_date: NaiveDate, pages: i32, active_seconds: i32) -> ReadingRow {

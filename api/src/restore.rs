@@ -11,6 +11,7 @@ use zip::ZipArchive;
 
 use crate::{
     covers::{validate_cover, validate_page_count},
+    db::only_account,
     domain::{normalize_title, validate_finish_date, validate_reading},
     export::{
         ExportBook, ExportReading, ExportSettings, ExportSnapshot, ExportSubmarine, FORMAT_VERSION,
@@ -272,19 +273,17 @@ pub async fn restore(pool: &PgPool, snapshot: &ExportSnapshot) -> Result<()> {
         );
     }
 
-    let settings = sqlx::query("UPDATE app_access SET language = $1 WHERE id = 1")
+    let account = only_account(&mut transaction).await?;
+    sqlx::query("UPDATE accounts SET language = $2 WHERE id = $1")
+        .bind(account)
         .bind(snapshot.settings.language.as_str())
         .execute(&mut *transaction)
         .await
         .context("restore the language")?;
-    if settings.rows_affected() == 0 {
-        bail!(
-            "The app password has not been configured. Run `skill-trail access init` first, then restore."
-        );
-    }
 
     let submarine = &snapshot.submarine;
-    let changed = sqlx::query("UPDATE submarine SET name = $1, parts = $2 WHERE id = 1")
+    let changed = sqlx::query("UPDATE submarine SET name = $2, parts = $3 WHERE id = $1")
+        .bind(account)
         .bind(&submarine.name)
         .bind(&submarine.parts)
         .execute(&mut *transaction)
@@ -297,9 +296,10 @@ pub async fn restore(pool: &PgPool, snapshot: &ExportSnapshot) -> Result<()> {
 
     let books = &snapshot.books;
     sqlx::query(
-        "INSERT INTO books (id, title, finished_on) OVERRIDING SYSTEM VALUE
-         SELECT * FROM unnest($1::bigint[], $2::text[], $3::date[])",
+        "INSERT INTO books (account_id, id, title, finished_on) OVERRIDING SYSTEM VALUE
+         SELECT $1, * FROM unnest($2::bigint[], $3::text[], $4::date[])",
     )
+    .bind(account)
     .bind(books.iter().map(|book| book.id).collect::<Vec<_>>())
     .bind(books.iter().map(|b| b.title.as_str()).collect::<Vec<_>>())
     .bind(books.iter().map(|b| b.finished_on).collect::<Vec<_>>())
@@ -324,15 +324,23 @@ pub async fn restore(pool: &PgPool, snapshot: &ExportSnapshot) -> Result<()> {
 
     let readings = &snapshot.readings;
     sqlx::query(
-        "INSERT INTO reading_records (id, book_id, activity_date, pages, active_seconds)
+        "INSERT INTO reading_records
+             (account_id, id, book_id, activity_date, pages, active_seconds)
          OVERRIDING SYSTEM VALUE
-         SELECT * FROM unnest($1::bigint[], $2::bigint[], $3::date[], $4::integer[], $5::integer[])",
+         SELECT $1, * FROM
+             unnest($2::bigint[], $3::bigint[], $4::date[], $5::integer[], $6::integer[])",
     )
+    .bind(account)
     .bind(readings.iter().map(|r| r.id).collect::<Vec<_>>())
     .bind(readings.iter().map(|r| r.book_id).collect::<Vec<_>>())
     .bind(readings.iter().map(|r| r.activity_date).collect::<Vec<_>>())
     .bind(readings.iter().map(|r| r.pages).collect::<Vec<_>>())
-    .bind(readings.iter().map(|r| r.active_seconds).collect::<Vec<_>>())
+    .bind(
+        readings
+            .iter()
+            .map(|r| r.active_seconds)
+            .collect::<Vec<_>>(),
+    )
     .execute(&mut *transaction)
     .await
     .context("restore the readings")?;

@@ -6,10 +6,17 @@ import type { Language, Session } from '../types'
 import { LanguageSwitch } from './LanguageSwitch'
 
 type GateError =
-  | 'passwordRequired'
+  | 'bothRequired'
   | 'invalidPassword'
+  | 'blocked'
   | 'tooManyAttempts'
   | 'signInFailed'
+
+const errors: Record<string, GateError> = {
+  invalid_credentials: 'invalidPassword',
+  account_blocked: 'blocked',
+  too_many_attempts: 'tooManyAttempts',
+}
 
 interface GateProps {
   language: Language
@@ -25,30 +32,26 @@ export function Gate({
   sessionExpired,
 }: GateProps) {
   const copy = copyFor(language)
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<GateError | null>(null)
   const [busy, setBusy] = useState(false)
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!password) {
-      setError('passwordRequired')
+    if (!email.trim() || !password) {
+      setError('bothRequired')
       return
     }
     setBusy(true)
     setError(null)
     try {
-      const session = await api.login(password)
+      const session = await api.login(email, password)
       setPassword('')
       onAuthenticated(session)
     } catch (requestError) {
-      if (requestError instanceof ApiError && requestError.code === 'invalid_credentials') {
-        setError('invalidPassword')
-      } else if (requestError instanceof ApiError && requestError.code === 'too_many_attempts') {
-        setError('tooManyAttempts')
-      } else {
-        setError('signInFailed')
-      }
+      const code = requestError instanceof ApiError ? requestError.code : ''
+      setError(errors[code] ?? 'signInFailed')
     } finally {
       setBusy(false)
     }
@@ -71,6 +74,20 @@ export function Gate({
           </p>
         )}
 
+        <label htmlFor="gate-email">{copy.gate.email}</label>
+        <input
+          id="gate-email"
+          className="large-field"
+          type="email"
+          autoComplete="username"
+          value={email}
+          aria-invalid={error !== null}
+          aria-describedby={error ? 'gate-problem' : undefined}
+          onChange={(event) => {
+            setEmail(event.target.value)
+            setError(null)
+          }}
+        />
         <label htmlFor="gate-password">{copy.gate.password}</label>
         <input
           id="gate-password"

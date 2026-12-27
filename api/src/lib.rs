@@ -8,6 +8,8 @@ pub mod domain;
 pub mod error;
 pub mod export;
 pub mod library;
+pub mod limits;
+pub mod passwords;
 pub mod restore;
 pub mod state;
 pub mod workshop;

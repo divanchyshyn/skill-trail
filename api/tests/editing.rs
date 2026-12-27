@@ -2,7 +2,7 @@ mod common;
 
 use axum::http::{Method, StatusCode};
 use common::{
-    TestClock, api, app_cookie, create_book, create_reading, json_body, reading_body, seed_access,
+    TestClock, admin_cookie, api, create_book, create_reading, json_body, reading_body, seed_admin,
     test_app,
 };
 use serde_json::json;
@@ -10,9 +10,9 @@ use sqlx::PgPool;
 
 #[sqlx::test]
 async fn readings_can_be_corrected_and_soft_deleted_and_database_can_restore_them(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let app = test_app(pool.clone(), TestClock::default_test());
-    let cookie = app_cookie(&app).await;
+    let cookie = admin_cookie(&app).await;
     let moon_book = create_book(&app, &cookie, "Månebok").await["id"]
         .as_i64()
         .unwrap();
@@ -127,9 +127,9 @@ async fn readings_can_be_corrected_and_soft_deleted_and_database_can_restore_the
 
 #[sqlx::test]
 async fn reading_corrections_validate_before_changing_anything(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let app = test_app(pool, TestClock::default_test());
-    let cookie = app_cookie(&app).await;
+    let cookie = admin_cookie(&app).await;
     let book_id = create_book(&app, &cookie, "Månebok").await["id"]
         .as_i64()
         .unwrap();
@@ -198,9 +198,9 @@ async fn reading_corrections_validate_before_changing_anything(pool: PgPool) {
 
 #[sqlx::test]
 async fn deleting_one_reading_leaves_the_other_active_and_recalculates_the_streak(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let app = test_app(pool, TestClock::default_test());
-    let cookie = app_cookie(&app).await;
+    let cookie = admin_cookie(&app).await;
     let book_id = create_book(&app, &cookie, "Månebok").await["id"]
         .as_i64()
         .unwrap();
@@ -236,9 +236,9 @@ async fn deleting_one_reading_leaves_the_other_active_and_recalculates_the_strea
 
 #[sqlx::test]
 async fn a_book_title_can_be_corrected_without_changing_its_records(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let app = test_app(pool.clone(), TestClock::default_test());
-    let cookie = app_cookie(&app).await;
+    let cookie = admin_cookie(&app).await;
     let book_id = create_book(&app, &cookie, "Månebok").await["id"]
         .as_i64()
         .unwrap();

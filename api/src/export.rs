@@ -215,19 +215,23 @@ pub async fn begin_export_snapshot(pool: &PgPool) -> Result<Transaction<'_, Post
     Ok(transaction)
 }
 
+/// Everything that belongs to one account.
 pub async fn read_export_snapshot(
     transaction: &mut Transaction<'_, Postgres>,
+    account_id: i64,
 ) -> Result<ExportSnapshot> {
-    let settings = sqlx::query_as::<_, SettingsRow>("SELECT language FROM app_access WHERE id = 1")
+    let settings = sqlx::query_as::<_, SettingsRow>("SELECT language FROM accounts WHERE id = $1")
+        .bind(account_id)
         .fetch_optional(&mut **transaction)
         .await
-        .context("read app settings for export")?
-        .ok_or_else(|| anyhow::anyhow!("app access is missing"))?;
+        .context("read the settings for export")?
+        .ok_or_else(|| anyhow::anyhow!("the account is missing"))?;
     let language = Language::from_db(&settings.language)
         .ok_or_else(|| anyhow::anyhow!("app language is invalid"))?;
     let settings = ExportSettings { language };
     let submarine =
-        sqlx::query_as::<_, SubmarineRow>("SELECT name, parts FROM submarine WHERE id = 1")
+        sqlx::query_as::<_, SubmarineRow>("SELECT name, parts FROM submarine WHERE id = $1")
+            .bind(account_id)
             .fetch_one(&mut **transaction)
             .await
             .context("read the submarine for export")?
@@ -237,8 +241,10 @@ pub async fn read_export_snapshot(
         "SELECT b.id, b.title, b.finished_on, c.image, c.pages
          FROM books b
          LEFT JOIN book_covers c ON c.book_id = b.id
+         WHERE b.account_id = $1
          ORDER BY b.id",
     )
+    .bind(account_id)
     .fetch_all(&mut **transaction)
     .await
     .context("read books for export")?
@@ -249,9 +255,10 @@ pub async fn read_export_snapshot(
         "SELECT r.id, r.book_id, b.title AS book_title, r.activity_date, r.pages, r.active_seconds
          FROM reading_records r
          JOIN books b ON b.id = r.book_id
-         WHERE r.deleted_at IS NULL
+         WHERE r.account_id = $1 AND r.deleted_at IS NULL
          ORDER BY r.activity_date, r.id",
     )
+    .bind(account_id)
     .fetch_all(&mut **transaction)
     .await
     .context("read readings for export")?
@@ -266,9 +273,9 @@ pub async fn read_export_snapshot(
     })
 }
 
-pub async fn load_export_snapshot(pool: &PgPool) -> Result<ExportSnapshot> {
+pub async fn load_export_snapshot(pool: &PgPool, account_id: i64) -> Result<ExportSnapshot> {
     let mut transaction = begin_export_snapshot(pool).await?;
-    let snapshot = read_export_snapshot(&mut transaction).await?;
+    let snapshot = read_export_snapshot(&mut transaction, account_id).await?;
     transaction
         .commit()
         .await

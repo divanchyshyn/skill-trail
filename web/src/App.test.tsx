@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import App from './App'
+import { readStored, writeStored } from './device'
 import { stubServer } from './test/stubServer'
 
 vi.mock('./dive', () => import('./test/fakeDive'))
@@ -12,10 +13,11 @@ afterEach(() => {
 })
 
 describe('Skill Trail application', () => {
-  it('shows only the password gate when signed out, in either language', async () => {
+  it('shows only the sign-in form when signed out, in either language', async () => {
     stubServer().signedIn = false
     render(<App />)
     expect(await screen.findByRole('heading', { name: 'Velkommen tilbake' })).toBeInTheDocument()
+    expect(screen.getByLabelText('E-post')).toBeInTheDocument()
     expect(screen.getByLabelText('Passord')).toBeInTheDocument()
     expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
       'Norsk',
@@ -27,24 +29,26 @@ describe('Skill Trail application', () => {
     expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
   })
 
-  it('opens the dive with only a password', async () => {
+  it('opens the dive with an email address and its password', async () => {
     const server = stubServer()
     server.signedIn = false
     render(<App />)
     await screen.findByRole('heading', { name: 'Velkommen tilbake' })
 
+    const { email, password } = server.account
     fireEvent.change(screen.getByLabelText('Passord'), { target: { value: 'something else' } })
     fireEvent.click(screen.getByRole('button', { name: 'Logg inn' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Passordet stemte ikke.')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Skriv inn e-post og passord.')
+    fireEvent.change(screen.getByLabelText('E-post'), { target: { value: email } })
+    fireEvent.click(screen.getByRole('button', { name: 'Logg inn' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Feil e-post eller passord.')
 
-    fireEvent.change(screen.getByLabelText('Passord'), {
-      target: { value: 'the shared password' },
-    })
+    fireEvent.change(screen.getByLabelText('Passord'), { target: { value: password } })
     fireEvent.click(screen.getByRole('button', { name: 'Logg inn' }))
     expect(await screen.findByRole('button', { name: 'Start' })).toBeEnabled()
   })
 
-  it('switches the one saved app language and offers only a password after signing out', async () => {
+  it("switches the account's language and offers only the sign-in form after signing out", async () => {
     const server = stubServer()
     window.history.replaceState(null, '', '#/settings')
     render(<App />)
@@ -89,6 +93,69 @@ describe('Skill Trail application', () => {
     fireEvent.click(found)
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('Your session ended. Sign in again.')
+  })
+
+  it('never hands what waits on this device to another account', async () => {
+    const page = {
+      requestId: 'a'.repeat(32),
+      bookId: 1,
+      activityDate: '2026-12-20',
+      pages: 1,
+      activeSeconds: 100,
+    }
+    // From before there were accounts: it belongs to the first one.
+    writeStored('reading', { clock: { phase: 'idle' }, bookId: null, waiting: [page] })
+    writeStored('book', { bookId: 1, after: null })
+    const server = stubServer()
+    server.trouble = 'refuses-readings'
+    const first = render(<App />)
+    expect(await screen.findByRole('button', { name: 'Start' })).toBeInTheDocument()
+    expect(readStored('reading')).toHaveProperty('waiting', [page])
+    expect(readStored('book')).not.toBeNull()
+    first.unmount()
+
+    server.trouble = null
+    server.account.id = 2
+    render(<App />)
+    expect(await screen.findByRole('button', { name: 'Start' })).toBeInTheDocument()
+    expect(JSON.stringify(readStored('reading'))).not.toContain(page.requestId)
+    expect(readStored('book')).toBeNull()
+    expect(server.readings).toEqual([])
+  })
+
+  it('clears what another window wrote after signing out, even for the first account', async () => {
+    stubServer()
+    writeStored('account', 0)
+    writeStored('book', { bookId: 1, after: null })
+    render(<App />)
+    expect(await screen.findByRole('button', { name: 'Start' })).toBeInTheDocument()
+    expect(readStored('book')).toBeNull()
+  })
+
+  it('follows when another window signs in as somebody else or signs out', async () => {
+    const otherWindow = (change: () => void) => {
+      act(() => {
+        change()
+        window.dispatchEvent(new StorageEvent('storage', { key: 'skill-trail.account' }))
+      })
+    }
+    const server = stubServer()
+    render(<App />)
+    expect(await screen.findByRole('button', { name: 'For grown-ups' })).toBeInTheDocument()
+
+    otherWindow(() => {
+      server.account.id = 2
+      server.language = 'nb'
+      writeStored('account', 2)
+    })
+    expect(await screen.findByRole('button', { name: 'For voksne' })).toBeInTheDocument()
+
+    otherWindow(() => {
+      server.signedIn = false
+      writeStored('account', 0)
+    })
+    expect(await screen.findByLabelText('E-post')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Start' })).not.toBeInTheDocument()
   })
 
   it('keeps the reading screen when the refresh at midnight fails', async () => {

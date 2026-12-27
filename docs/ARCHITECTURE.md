@@ -15,21 +15,29 @@ How the current code works. [PRODUCT.md](PRODUCT.md) says what is still planned.
 
 | Table | Holds |
 | --- | --- |
-| `app_access` | One row: the Argon2id password hash and the saved language |
-| `sessions` | SHA-256 hash of each session token and its expiry, 30 days after signing in or the last renewal |
-| `books` | Title (unique, ignoring case) and an optional finish date |
+| `accounts` | One row for each reader: email address, Argon2id password hash, language, whether it is the administrator, when it was made or blocked, and about when it was last used (the day of signing in or of the last renewal) |
+| `sessions` | The account, the SHA-256 hash of each session token and its expiry, 30 days after signing in or the last renewal |
+| `books` | The account, the title (unique in the account, ignoring case) and an optional finish date |
 | `book_covers` | For a book with a cover: the JPEG picture itself, at most 128 KB, and how many pages that edition has, if the library knows |
-| `reading_records` | Book, date, whole pages, active seconds, `updated_at`, `deleted_at`, and an optional `request_id` |
-| `submarine` | One row: the submarine's name, if it has one, and the parts chosen in the Workshop, in order |
+| `reading_records` | The account, book, date, whole pages, active seconds, `updated_at`, `deleted_at`, and an optional `request_id` |
+| `submarine` | One row for each account, with the same number: the submarine's name, if it has one, and the parts chosen in the Workshop, in order |
+| `app_access` | The shared password from before there were accounts. Only versions from that time read it; a later migration removes it |
 
-The database repeats the important rules: valid language, non-empty titles, positive pages and seconds, an existing book, and a short name for the submarine.
+The database repeats the important rules: valid language, non-empty titles, positive pages and seconds, a book of the same account, and a short name for the submarine. Deleting an account's row removes everything that belongs to it.
+
+For now `account_id` is 1 when a statement does not name it, because the version from before accounts has to work with this database. New code always names it.
 
 ## Login and security
 
-- One shared password opens everything. There are no roles. The password is set and reset with the `skill-trail access` commands, never over HTTP.
-- The session token lives only in an `HttpOnly`, `SameSite=Lax` cookie. A password reset signs everyone out.
-- Using the app renews the login: `GET /api/progress` moves the expiry and the cookie to 30 days ahead, at most once a day. A device that is not used for 30 days has to sign in again. There is no other limit: only signing out or a new password ends the login on a device in use. `web/src/api.ts` notices when the server no longer accepts a session and tells the app once, which then asks for the password.
-- Five wrong passwords in a row block login for 30 seconds. The counter is held in memory, which is enough with a single instance.
+- Every reader has an account with an email address, a password and their own records. One account is the administrator's. `skill-trail admin init` makes it in an empty database and `skill-trail admin reset` gives it a new address and password. `skill-trail admin take-over` makes the records from before there were accounts the administrator's. None of these can be done over HTTP.
+- Every query about records is limited to the account of the session, `CurrentSession` in `api/src/auth.rs`. The number of somebody else's book or reading gives the same 404 as one that does not exist. `api/tests/accounts.rs` tries every route with another account's numbers and without a session; add new routes there.
+- A blocked account cannot sign in, and its sessions stop working at once.
+- A password has 15 to 256 characters, with no rules about which, but well-known ones, and those with the address in them, are refused. At most two are checked at the same time, because each check needs 19 MB of memory (`api/src/passwords.rs`).
+- A wrong password and an unknown address get the same answer after the same work.
+- The session token lives only in an `HttpOnly`, `SameSite=Lax` cookie. Over HTTPS it is called `__Host-skill_trail_session`, which no other site under the same domain can set. The old name, `skill_trail_session`, is accepted as well, so that devices from before stay signed in. Remove that 30 days after the release that brought accounts: by then every session in use has the new name. `skill-trail admin reset` signs the administrator out everywhere.
+- Using the app renews the login: `GET /api/progress` moves the expiry and the cookie to 30 days ahead, at most once a day. A device that is not used for 30 days has to sign in again. There is no other limit: only signing out, a new password or a block ends the login on a device in use. `web/src/api.ts` notices when the server no longer accepts a session and tells the app once, which then asks to sign in.
+- Wrong passwords slow down whoever guesses (`api/src/limits.rs`). For one account from one network address, five are allowed and then one a minute. One address may miss 30 times over all accounts, and then once every 30 seconds. One account may be missed 100 times from everywhere together, and then once every 6 seconds. So a stranger at one address cannot keep an owner from signing in, but somebody with many addresses can; devices that are signed in do not notice. The counters are held in memory, which is enough with a single instance.
+- The network address is the last one in `X-Forwarded-For`, the one Google adds. IPv6 addresses count as one when their first 56 bits are the same, as they are for one home line. Whatever stands before it comes from the sender and is ignored.
 - Every change must come from the configured origin. The content security policy allows scripts, images and connections from the app's own origin only, and camera and microphone are turned off.
 
 ## Covers
@@ -51,10 +59,10 @@ JSON fields are camelCase and dates are `YYYY-MM-DD`. Everything except health, 
 | Method and path | Purpose |
 | --- | --- |
 | `GET /api/health` | Database check |
-| `POST /api/auth/login` | `{password}`, returns `{language}` and sets the cookie |
+| `POST /api/auth/login` | `{email, password}`, returns the session and sets the cookie |
 | `POST /api/auth/logout` | Ends the session |
-| `GET /api/auth/session` | `{language}`, or 401 |
-| `PATCH /api/settings/language` | `{language: "nb" or "en"}` |
+| `GET /api/auth/session` | `{accountId, email, admin, language}`, or 401 |
+| `PATCH /api/settings/language` | `{language: "nb" or "en"}`, returns the session |
 | `GET`, `POST /api/books` | List, or add `{title}`. A book is `{id, title, finishedOn, cover, pages}`; `cover` is the address of its picture or `null` |
 | `PATCH /api/books/{id}` | Correct the title |
 | `PUT`, `DELETE /api/books/{id}/finish` | Set `{finishedOn}`, or clear it |
@@ -70,7 +78,7 @@ JSON fields are camelCase and dates are `YYYY-MM-DD`. Everything except health, 
 
 A client that may have to send a reading again puts the same `requestId` on every attempt. The first one stores it (201); later ones return the stored reading (200), so a page is never stored twice. The answer shows the reading as it is now, also when it was corrected or deleted in the meantime; a repeat changes nothing. Different data needs a new id. The id is a technical key: it is not in any response or in the export.
 
-Errors look like `{error: {code, message}}`: 401 not signed in, 403 wrong origin, 404 not found, 409 duplicate title or a part that is not offered, 422 invalid input, 429 too many login attempts, 502 the library did not answer.
+Errors look like `{error: {code, message}}`: 401 not signed in, 403 wrong origin or a blocked account, 404 not found, 409 duplicate title, a part that is not offered or a `requestId` that is taken, 422 invalid input, 429 too many login attempts, 502 the library did not answer.
 
 ## Calculations
 
@@ -99,13 +107,13 @@ Corrections overwrite the old values; no history is kept.
 - `skill-trail.json`: `formatVersion: 5`, export time, language, the submarine's name and parts, books with `finishedOn` and their covers as Base64 text, and readings;
 - `books.csv` and `reading_records.csv` for spreadsheets. Cells that could be read as a formula get a leading apostrophe.
 
-It never contains the password hash, sessions or deleted readings. New kinds of data must be added to it, and to the restore below.
+It holds the records of one account, and never the email address, the password hash, sessions or deleted readings. New kinds of data must be added to it, and to the restore below.
 
 `skill-trail backup <folder>` writes the same ZIP file into a folder, named after the time in UTC. It never replaces a file, reads the result back and checks that a restore would accept it. If anything is wrong it ends with an error.
 
 `skill-trail restore <file>` reads an export back, either the ZIP file or the `skill-trail.json` inside it. It is an operator command, not an API route.
 
-- It works only when the password is set and there are no books or readings, not even deleted ones, and the submarine has no name or parts. It never changes the password or signs anyone out.
+- It works only when the administrator's is the only account and has no books or readings, not even deleted ones, and the submarine has no name or parts. It never changes the password or signs anyone out.
 - The file is checked before anything is written, with the same rules as the API, and it must have exactly the fields of its format version. Versions 3 to 5 are read; version 4 is from before there were covers, and version 3 from before the Workshop. When the format changes, keep reading the older versions too, or old backups become useless.
 - A part that this version of the app does not know is kept, not refused: it may come from a later version.
 - Everything is written in one transaction, so a failure leaves no data behind. Two books with the same title, for example, are only found by the database.
@@ -120,7 +128,7 @@ It never contains the password hash, sessions or deleted readings. New kinds of 
 - `web/src/useRecords.ts` sends waiting pages one at a time and keeps trying. A page leaves the device only after the server has answered with its number. Sending and reading never overlap, so no page counts twice in the depth.
 - Depth is `(pages on the server + waiting pages) × 10`. Each device remembers the depth it showed last; a greater one plays as a descent.
 - Lines typed on the notebook page (`web/src/notebook.ts`) are kept on the device too, and go to the server as waiting pages.
-- Signing out removes what the device remembers about reading. The choice to hide the clock stays.
+- Signing out removes what the device remembers about reading. The choice to hide the clock stays. The device also remembers whose reading it holds: when another account signs in, everything is removed first, so waiting pages never reach somebody else's records (`web/src/App.tsx`).
 - `web/src/dive/` draws the submarine with three.js. `web/src/components/DiveScene.tsx` downloads it after sign-in, only for the dive. It is built in short slices so the page stays responsive; until it is ready, or without WebGL, the last picture or plain water is shown.
 - The Workshop (`web/src/components/WorkshopScreen.tsx`) lies over the running dive, so there is only ever one 3D scene. It tells the dive which part to try on and what the camera should turn to. Trying on is not stored.
 - Each part is one file in `web/src/dive/parts/`. A new one also needs its id at the end of `PARTS` in `api/src/workshop.rs` and its name and sentence in `web/src/i18n.ts`. Never rename an id or change the order: both decide what has already been chosen and what is offered next.

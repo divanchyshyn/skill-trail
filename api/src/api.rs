@@ -22,17 +22,18 @@ use tower_http::services::{ServeDir, ServeFile};
 
 use crate::{
     auth::{
-        CurrentSession, SESSION_TTL_DAYS, clear_session_cookie, hash_session_token,
-        new_session_token, session_cookie, session_token, verify_password,
+        CurrentSession, SESSION_TTL_DAYS, clear_session_cookies, hash_session_token,
+        new_session_token, session_cookie, session_token,
     },
     covers::validate_page_count,
     domain::{
-        Language, ReadingProgress, ReadingRow, build_progress, normalize_title, oslo_today,
-        validate_finish_date, validate_reading,
+        Language, ReadingProgress, ReadingRow, build_progress, normalize_email, normalize_title,
+        oslo_today, validate_finish_date, validate_reading,
     },
     error::ApiError,
     export::{build_archive, load_export_snapshot},
     library::{Edition, LibraryError, PictureId},
+    limits::Client,
     state::AppState,
     workshop::{Submarine, SubmarineRow, is_part, normalize_name},
 };
@@ -207,75 +208,123 @@ async fn api_not_found() -> impl IntoResponse {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct LoginRequest {
+    email: String,
     password: String,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SessionResponse {
+    account_id: i64,
+    /// `null` only for the records from before there were accounts, until they get an owner.
+    email: Option<String>,
+    admin: bool,
     language: Language,
 }
 
-#[derive(FromRow)]
-struct LoginAccess {
-    password_hash: String,
-    language: String,
+impl From<CurrentSession> for SessionResponse {
+    fn from(session: CurrentSession) -> Self {
+        Self {
+            account_id: session.account_id,
+            email: session.email,
+            admin: session.is_admin,
+            language: session.language,
+        }
+    }
 }
 
+#[derive(FromRow)]
+struct LoginAccount {
+    id: i64,
+    password_hash: Option<String>,
+    is_admin: bool,
+    language: String,
+    blocked: bool,
+}
+
+/// An address nobody has gets the same answer as a wrong password, after the same work.
 async fn login(
     State(state): State<AppState>,
+    client: Client,
     ApiJson(body): ApiJson<LoginRequest>,
 ) -> Result<Response, ApiError> {
-    let mut throttle = state.login_throttle.attempt().await;
-    if let Some(retry_after) = throttle.retry_after() {
-        return Err(ApiError::throttled(retry_after));
+    let email = normalize_email(&body.email).map_err(|_| ApiError::invalid_credentials())?;
+    state
+        .sign_in_limits
+        .attempt(client, &email)
+        .map_err(ApiError::throttled)?;
+
+    let account = account_with_password(&state, &email, body.password).await;
+    if !matches!(account, Ok(None)) {
+        state.sign_in_limits.take_back(client, &email);
+    }
+    let account = account?.ok_or_else(ApiError::invalid_credentials)?;
+    if account.blocked {
+        return Err(ApiError::account_blocked());
     }
 
-    let access = sqlx::query_as::<_, LoginAccess>(
-        "SELECT password_hash, language FROM app_access WHERE id = 1",
+    let cookie = start_session(&state, &account).await?;
+    let language = Language::from_db(&account.language).ok_or_else(ApiError::internal)?;
+    let mut response = Json(SessionResponse {
+        account_id: account.id,
+        email: Some(email),
+        admin: account.is_admin,
+        language,
+    })
+    .into_response();
+    response.headers_mut().insert(SET_COOKIE, cookie);
+    Ok(response)
+}
+
+async fn account_with_password(
+    state: &AppState,
+    email: &str,
+    password: String,
+) -> Result<Option<LoginAccount>, ApiError> {
+    let account = sqlx::query_as::<_, LoginAccount>(
+        "SELECT id, password_hash, is_admin, language, blocked_at IS NOT NULL AS blocked
+         FROM accounts WHERE email = $1",
     )
+    .bind(email)
     .fetch_optional(&state.pool)
     .await?;
+    let password_hash = account.as_ref().and_then(|a| a.password_hash.clone());
+    let verified = state.passwords.check(password_hash, password).await?;
+    Ok(account.filter(|_| verified))
+}
 
-    let Some(access) = access else {
-        throttle.record_failure();
-        return Err(ApiError::invalid_credentials());
-    };
-
-    let password_hash = access.password_hash.clone();
-    let password = body.password.clone();
-    let verified = tokio::task::spawn_blocking(move || verify_password(&password_hash, &password))
-        .await
-        .unwrap_or(false);
-
-    if !verified {
-        throttle.record_failure();
-        return Err(ApiError::invalid_credentials());
-    }
-    throttle.record_success();
-    drop(throttle);
-
+/// Signs a browser in, and returns the cookie that proves it.
+async fn start_session(state: &AppState, account: &LoginAccount) -> Result<HeaderValue, ApiError> {
     let now = state.clock.now();
     let expires_at = now + chrono::Duration::days(SESSION_TTL_DAYS);
     let (token, token_hash) = new_session_token();
     let mut transaction = state.pool.begin().await?;
+    // Checking the password took a moment. If it was changed or the account was
+    // blocked meanwhile, everybody has just been signed out, and that has to last.
+    let still_valid = sqlx::query(
+        "UPDATE accounts SET last_seen_on = $3
+         WHERE id = $1 AND password_hash = $2 AND blocked_at IS NULL",
+    )
+    .bind(account.id)
+    .bind(&account.password_hash)
+    .bind(oslo_today(now))
+    .execute(&mut *transaction)
+    .await?;
+    if still_valid.rows_affected() == 0 {
+        return Err(ApiError::invalid_credentials());
+    }
     sqlx::query("DELETE FROM sessions WHERE expires_at <= $1")
         .bind(now)
         .execute(&mut *transaction)
         .await?;
-    sqlx::query("INSERT INTO sessions (token_hash, expires_at) VALUES ($1, $2)")
+    sqlx::query("INSERT INTO sessions (account_id, token_hash, expires_at) VALUES ($1, $2, $3)")
+        .bind(account.id)
         .bind(&token_hash)
         .bind(expires_at)
         .execute(&mut *transaction)
         .await?;
     transaction.commit().await?;
-
-    let language = Language::from_db(&access.language).ok_or_else(ApiError::internal)?;
-    let mut response = Json(SessionResponse { language }).into_response();
-    response
-        .headers_mut()
-        .insert(SET_COOKIE, session_cookie(&token, state.cookie_secure));
-    Ok(response)
+    Ok(session_cookie(&token, state.cookie_secure))
 }
 
 async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Result<Response, ApiError> {
@@ -286,16 +335,12 @@ async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Result<Res
             .await?;
     }
     let mut response = StatusCode::NO_CONTENT.into_response();
-    response
-        .headers_mut()
-        .insert(SET_COOKIE, clear_session_cookie(state.cookie_secure));
+    clear_session_cookies(response.headers_mut(), state.cookie_secure);
     Ok(response)
 }
 
 async fn session(session: CurrentSession) -> Json<SessionResponse> {
-    Json(SessionResponse {
-        language: session.language,
-    })
+    Json(session.into())
 }
 
 #[derive(Deserialize)]
@@ -305,19 +350,18 @@ struct LanguageRequest {
 }
 
 async fn update_language(
-    _session: CurrentSession,
+    session: CurrentSession,
     State(state): State<AppState>,
     ApiJson(body): ApiJson<LanguageRequest>,
 ) -> Result<Json<SessionResponse>, ApiError> {
-    let updated = sqlx::query("UPDATE app_access SET language = $1 WHERE id = 1")
+    sqlx::query("UPDATE accounts SET language = $2 WHERE id = $1")
+        .bind(session.account_id)
         .bind(body.language.as_str())
         .execute(&state.pool)
         .await?;
-    if updated.rows_affected() == 0 {
-        return Err(ApiError::internal());
-    }
     Ok(Json(SessionResponse {
         language: body.language,
+        ..session.into()
     }))
 }
 
@@ -356,13 +400,14 @@ impl From<BookRow> for Book {
     }
 }
 
-async fn load_book(state: &AppState, id: i64) -> Result<Json<Book>, ApiError> {
+async fn load_book(state: &AppState, account_id: i64, id: i64) -> Result<Json<Book>, ApiError> {
     let book = sqlx::query_as::<_, BookRow>(
         "SELECT b.id, b.title, b.finished_on, c.pages, c.version AS cover_version
          FROM books b
          LEFT JOIN book_covers c ON c.book_id = b.id
-         WHERE b.id = $1",
+         WHERE b.account_id = $1 AND b.id = $2",
     )
+    .bind(account_id)
     .bind(id)
     .fetch_optional(&state.pool)
     .await?
@@ -371,15 +416,17 @@ async fn load_book(state: &AppState, id: i64) -> Result<Json<Book>, ApiError> {
 }
 
 async fn list_books(
-    _session: CurrentSession,
+    session: CurrentSession,
     State(state): State<AppState>,
 ) -> Result<Json<Vec<Book>>, ApiError> {
     let books = sqlx::query_as::<_, BookRow>(
         "SELECT b.id, b.title, b.finished_on, c.pages, c.version AS cover_version
          FROM books b
          LEFT JOIN book_covers c ON c.book_id = b.id
+         WHERE b.account_id = $1
          ORDER BY b.id",
     )
+    .bind(session.account_id)
     .fetch_all(&state.pool)
     .await?;
     Ok(Json(books.into_iter().map(Book::from).collect()))
@@ -392,15 +439,16 @@ struct CreateBookRequest {
 }
 
 async fn create_book(
-    _session: CurrentSession,
+    session: CurrentSession,
     State(state): State<AppState>,
     ApiJson(body): ApiJson<CreateBookRequest>,
 ) -> Result<(StatusCode, Json<Book>), ApiError> {
     let title = normalize_title(&body.title).map_err(ApiError::validation)?;
     let result = sqlx::query_as::<_, BookRow>(
-        "INSERT INTO books (title) VALUES ($1)
+        "INSERT INTO books (account_id, title) VALUES ($1, $2)
          RETURNING id, title, finished_on, NULL::integer AS pages, NULL::text AS cover_version",
     )
+    .bind(session.account_id)
     .bind(title)
     .fetch_one(&state.pool)
     .await;
@@ -412,19 +460,20 @@ async fn create_book(
 }
 
 async fn update_book(
-    _session: CurrentSession,
+    session: CurrentSession,
     State(state): State<AppState>,
     Path(id): Path<i64>,
     ApiJson(body): ApiJson<CreateBookRequest>,
 ) -> Result<Json<Book>, ApiError> {
     let title = normalize_title(&body.title).map_err(ApiError::validation)?;
-    let result = sqlx::query("UPDATE books SET title = $2 WHERE id = $1")
+    let result = sqlx::query("UPDATE books SET title = $3 WHERE account_id = $1 AND id = $2")
+        .bind(session.account_id)
         .bind(id)
         .bind(title)
         .execute(&state.pool)
         .await;
     match result {
-        Ok(_) => load_book(&state, id).await,
+        Ok(_) => load_book(&state, session.account_id, id).await,
         Err(error) if is_unique_violation(&error) => Err(ApiError::book_exists()),
         Err(error) => Err(error.into()),
     }
@@ -437,31 +486,33 @@ struct FinishBookRequest {
 }
 
 async fn finish_book(
-    _session: CurrentSession,
+    session: CurrentSession,
     State(state): State<AppState>,
     Path(id): Path<i64>,
     ApiJson(body): ApiJson<FinishBookRequest>,
 ) -> Result<Json<Book>, ApiError> {
     validate_finish_date(body.finished_on, oslo_today(state.clock.now()))
         .map_err(ApiError::validation)?;
-    sqlx::query("UPDATE books SET finished_on = $2 WHERE id = $1")
+    sqlx::query("UPDATE books SET finished_on = $3 WHERE account_id = $1 AND id = $2")
+        .bind(session.account_id)
         .bind(id)
         .bind(body.finished_on)
         .execute(&state.pool)
         .await?;
-    load_book(&state, id).await
+    load_book(&state, session.account_id, id).await
 }
 
 async fn clear_book_finish(
-    _session: CurrentSession,
+    session: CurrentSession,
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<Json<Book>, ApiError> {
-    sqlx::query("UPDATE books SET finished_on = NULL WHERE id = $1")
+    sqlx::query("UPDATE books SET finished_on = NULL WHERE account_id = $1 AND id = $2")
+        .bind(session.account_id)
         .bind(id)
         .execute(&state.pool)
         .await?;
-    load_book(&state, id).await
+    load_book(&state, session.account_id, id).await
 }
 
 /// The library can be down for a while. That is worth a line in the log, without the title.
@@ -501,45 +552,51 @@ struct ChooseCoverRequest {
 
 /// Fetches the picture once and keeps it. From then on it comes from here.
 async fn choose_cover(
-    _session: CurrentSession,
+    session: CurrentSession,
     State(state): State<AppState>,
     Path(id): Path<i64>,
     ApiJson(body): ApiJson<ChooseCoverRequest>,
 ) -> Result<Json<Book>, ApiError> {
     validate_page_count(body.pages).map_err(ApiError::validation)?;
     // No need to ask the library for a book that does not exist.
-    let _ = load_book(&state, id).await?;
+    let _ = load_book(&state, session.account_id, id).await?;
     let image = state
         .library
         .picture(&body.picture)
         .await
         .map_err(library_error)?;
     let stored = sqlx::query(
-        "INSERT INTO book_covers (book_id, image, pages) VALUES ($1, $2, $3)
+        "INSERT INTO book_covers (book_id, image, pages)
+         SELECT id, $3, $4 FROM books WHERE account_id = $1 AND id = $2
          ON CONFLICT (book_id) DO UPDATE SET image = EXCLUDED.image, pages = EXCLUDED.pages",
     )
+    .bind(session.account_id)
     .bind(id)
     .bind(image)
     .bind(body.pages)
     .execute(&state.pool)
     .await;
     match stored {
-        Ok(_) => load_book(&state, id).await,
+        Ok(_) => load_book(&state, session.account_id, id).await,
         Err(error) if is_foreign_key_violation(&error) => Err(ApiError::book_not_found()),
         Err(error) => Err(error.into()),
     }
 }
 
 async fn remove_cover(
-    _session: CurrentSession,
+    session: CurrentSession,
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<Json<Book>, ApiError> {
-    sqlx::query("DELETE FROM book_covers WHERE book_id = $1")
-        .bind(id)
-        .execute(&state.pool)
-        .await?;
-    load_book(&state, id).await
+    sqlx::query(
+        "DELETE FROM book_covers c USING books b
+         WHERE b.id = c.book_id AND b.account_id = $1 AND b.id = $2",
+    )
+    .bind(session.account_id)
+    .bind(id)
+    .execute(&state.pool)
+    .await?;
+    load_book(&state, session.account_id, id).await
 }
 
 #[derive(Deserialize)]
@@ -548,14 +605,18 @@ struct CoverQuery {
 }
 
 async fn get_cover(
-    _session: CurrentSession,
+    session: CurrentSession,
     State(state): State<AppState>,
     Path(id): Path<i64>,
     Query(query): Query<CoverQuery>,
 ) -> Result<Response, ApiError> {
     let (image, version) = sqlx::query_as::<_, (Vec<u8>, String)>(
-        "SELECT image, version FROM book_covers WHERE book_id = $1",
+        "SELECT c.image, c.version
+         FROM book_covers c
+         JOIN books b ON b.id = c.book_id
+         WHERE b.account_id = $1 AND b.id = $2",
     )
+    .bind(session.account_id)
     .bind(id)
     .fetch_optional(&state.pool)
     .await?
@@ -613,7 +674,7 @@ fn validate_request_id(request_id: &str) -> Result<(), ApiError> {
 }
 
 async fn create_reading(
-    _session: CurrentSession,
+    session: CurrentSession,
     State(state): State<AppState>,
     ApiJson(body): ApiJson<NewReadingRequest>,
 ) -> Result<(StatusCode, Json<ReadingProgress>), ApiError> {
@@ -627,15 +688,16 @@ async fn create_reading(
     let result = sqlx::query_as::<_, ReadingRow>(
         "WITH inserted AS (
              INSERT INTO reading_records
-                 (book_id, activity_date, pages, active_seconds, request_id)
-             VALUES ($1, $2, $3, $4, $5)
-             ON CONFLICT (request_id) DO NOTHING
+                 (account_id, book_id, activity_date, pages, active_seconds, request_id)
+             VALUES ($1, $2, $3, $4, $5, $6)
+             ON CONFLICT DO NOTHING
              RETURNING id, book_id, activity_date, pages, active_seconds
          )
          SELECT i.id, i.book_id, b.title AS book_title, i.activity_date, i.pages, i.active_seconds
          FROM inserted i
          JOIN books b ON b.id = i.book_id",
     )
+    .bind(session.account_id)
     .bind(body.book_id)
     .bind(body.activity_date)
     .bind(body.pages)
@@ -646,7 +708,8 @@ async fn create_reading(
     match result {
         Ok(Some(row)) => Ok((StatusCode::CREATED, Json(ReadingProgress::from_row(row)))),
         Ok(None) => {
-            let row = reading_from_earlier_attempt(&state, &body.request_id).await?;
+            let row =
+                reading_from_earlier_attempt(&state, session.account_id, &body.request_id).await?;
             Ok((StatusCode::OK, Json(ReadingProgress::from_row(row))))
         }
         Err(error) if is_foreign_key_violation(&error) => Err(ApiError::book_not_found()),
@@ -658,22 +721,24 @@ async fn create_reading(
 /// answered even when it was deleted since, so a late retry does not bring it back.
 async fn reading_from_earlier_attempt(
     state: &AppState,
+    account_id: i64,
     request_id: &Option<String>,
 ) -> Result<ReadingRow, ApiError> {
     let row = sqlx::query_as::<_, ReadingRow>(
         "SELECT r.id, r.book_id, b.title AS book_title, r.activity_date, r.pages, r.active_seconds
          FROM reading_records r
          JOIN books b ON b.id = r.book_id
-         WHERE r.request_id = $1",
+         WHERE r.account_id = $1 AND r.request_id = $2",
     )
+    .bind(account_id)
     .bind(request_id)
-    .fetch_one(&state.pool)
+    .fetch_optional(&state.pool)
     .await?;
-    Ok(row)
+    row.ok_or_else(ApiError::request_id_taken)
 }
 
 async fn update_reading(
-    _session: CurrentSession,
+    session: CurrentSession,
     State(state): State<AppState>,
     Path(id): Path<i64>,
     ApiJson(body): ApiJson<ReadingRequest>,
@@ -683,18 +748,19 @@ async fn update_reading(
     let result = sqlx::query_as::<_, ReadingRow>(
         "WITH changed AS (
              UPDATE reading_records
-             SET book_id = $2,
-                 activity_date = $3,
-                 pages = $4,
-                 active_seconds = $5,
-                 updated_at = $6
-             WHERE id = $1 AND deleted_at IS NULL
+             SET book_id = $3,
+                 activity_date = $4,
+                 pages = $5,
+                 active_seconds = $6,
+                 updated_at = $7
+             WHERE account_id = $1 AND id = $2 AND deleted_at IS NULL
              RETURNING id, book_id, activity_date, pages, active_seconds
          )
          SELECT c.id, c.book_id, b.title AS book_title, c.activity_date, c.pages, c.active_seconds
          FROM changed c
          JOIN books b ON b.id = c.book_id",
     )
+    .bind(session.account_id)
     .bind(id)
     .bind(body.book_id)
     .bind(body.activity_date)
@@ -712,15 +778,16 @@ async fn update_reading(
 }
 
 async fn delete_reading(
-    _session: CurrentSession,
+    session: CurrentSession,
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<StatusCode, ApiError> {
     let deleted = sqlx::query(
         "UPDATE reading_records
-         SET deleted_at = $2, updated_at = $2
-         WHERE id = $1 AND deleted_at IS NULL",
+         SET deleted_at = $3, updated_at = $3
+         WHERE account_id = $1 AND id = $2 AND deleted_at IS NULL",
     )
+    .bind(session.account_id)
     .bind(id)
     .bind(state.clock.now())
     .execute(&state.pool)
@@ -742,17 +809,21 @@ async fn get_progress(
         "SELECT r.id, r.book_id, b.title AS book_title, r.activity_date, r.pages, r.active_seconds
          FROM reading_records r
          JOIN books b ON b.id = r.book_id
-         WHERE r.deleted_at IS NULL
+         WHERE r.account_id = $1 AND r.deleted_at IS NULL
          ORDER BY r.activity_date, r.id",
     )
+    .bind(session.account_id)
     .fetch_all(&state.pool)
     .await?;
-    let finished_books: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM books WHERE finished_on IS NOT NULL")
-            .fetch_one(&state.pool)
-            .await?;
+    let finished_books: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM books WHERE account_id = $1 AND finished_on IS NOT NULL",
+    )
+    .bind(session.account_id)
+    .fetch_one(&state.pool)
+    .await?;
     let submarine =
-        sqlx::query_as::<_, SubmarineRow>("SELECT name, parts FROM submarine WHERE id = 1")
+        sqlx::query_as::<_, SubmarineRow>("SELECT name, parts FROM submarine WHERE id = $1")
+            .bind(session.account_id)
             .fetch_one(&state.pool)
             .await?;
     let today = oslo_today(state.clock.now());
@@ -774,7 +845,7 @@ struct ChoosePartRequest {
 /// Mounts one of the offered parts for good. Sending the same choice again
 /// changes nothing, so a client that lost the answer can simply repeat it.
 async fn choose_part(
-    _session: CurrentSession,
+    session: CurrentSession,
     State(state): State<AppState>,
     ApiJson(body): ApiJson<ChoosePartRequest>,
 ) -> Result<Json<Submarine>, ApiError> {
@@ -785,18 +856,20 @@ async fn choose_part(
     // The lock makes a second device wait and then see this choice, so one
     // choice cannot be used twice.
     let mut row = sqlx::query_as::<_, SubmarineRow>(
-        "SELECT name, parts FROM submarine WHERE id = 1 FOR UPDATE",
+        "SELECT name, parts FROM submarine WHERE id = $1 FOR UPDATE",
     )
+    .bind(session.account_id)
     .fetch_one(&mut *transaction)
     .await?;
-    let total_pages = total_pages(&mut transaction).await?;
+    let total_pages = total_pages(&mut transaction, session.account_id).await?;
 
     if !row.parts.contains(&body.part) {
         let now = Submarine::new(row.clone(), total_pages);
         if !now.offer.contains(&body.part.as_str()) {
             return Err(ApiError::part_not_offered());
         }
-        sqlx::query("UPDATE submarine SET parts = array_append(parts, $1) WHERE id = 1")
+        sqlx::query("UPDATE submarine SET parts = array_append(parts, $2) WHERE id = $1")
+            .bind(session.account_id)
             .bind(&body.part)
             .execute(&mut *transaction)
             .await?;
@@ -806,10 +879,12 @@ async fn choose_part(
     Ok(Json(Submarine::new(row, total_pages)))
 }
 
-async fn total_pages(connection: &mut PgConnection) -> Result<i64, ApiError> {
+async fn total_pages(connection: &mut PgConnection, account_id: i64) -> Result<i64, ApiError> {
     let pages = sqlx::query_scalar(
-        "SELECT COALESCE(sum(pages), 0) FROM reading_records WHERE deleted_at IS NULL",
+        "SELECT COALESCE(sum(pages), 0) FROM reading_records
+         WHERE account_id = $1 AND deleted_at IS NULL",
     )
+    .bind(account_id)
     .fetch_one(connection)
     .await?;
     Ok(pages)
@@ -825,7 +900,7 @@ struct NameSubmarineRequest {
 
 /// Gives the submarine a name, or takes it away with null.
 async fn name_submarine(
-    _session: CurrentSession,
+    session: CurrentSession,
     State(state): State<AppState>,
     ApiJson(body): ApiJson<NameSubmarineRequest>,
 ) -> Result<Json<Submarine>, ApiError> {
@@ -837,24 +912,27 @@ async fn name_submarine(
         .map_err(ApiError::validation)?;
     let mut transaction = state.pool.begin().await?;
     let row = sqlx::query_as::<_, SubmarineRow>(
-        "UPDATE submarine SET name = $1 WHERE id = 1 RETURNING name, parts",
+        "UPDATE submarine SET name = $2 WHERE id = $1 RETURNING name, parts",
     )
+    .bind(session.account_id)
     .bind(name)
     .fetch_one(&mut *transaction)
     .await?;
-    let total_pages = total_pages(&mut transaction).await?;
+    let total_pages = total_pages(&mut transaction, session.account_id).await?;
     transaction.commit().await?;
     Ok(Json(Submarine::new(row, total_pages)))
 }
 
 async fn export_data(
-    _session: CurrentSession,
+    session: CurrentSession,
     State(state): State<AppState>,
 ) -> Result<Response, ApiError> {
-    let snapshot = load_export_snapshot(&state.pool).await.map_err(|error| {
-        tracing::error!(%error, "load export snapshot");
-        ApiError::internal()
-    })?;
+    let snapshot = load_export_snapshot(&state.pool, session.account_id)
+        .await
+        .map_err(|error| {
+            tracing::error!(%error, "load export snapshot");
+            ApiError::internal()
+        })?;
     let archive = build_archive(state.clock.now(), &snapshot).map_err(|error| {
         tracing::error!(%error, "build export archive");
         ApiError::internal()

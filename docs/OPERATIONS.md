@@ -1,6 +1,6 @@
 # Operations
 
-How the live site runs, how to release, how to go back, and how to set the password.
+How the live site runs, how to release, how to go back, and how to set up the administrator's account.
 
 ## The live site
 
@@ -70,16 +70,16 @@ Then check the site and `/api/health`.
 
 To undo a migration, restore the Neon snapshot. This has not been practised, so make a plan first.
 
-## Set or reset the password
+## Set up or reset the administrator's account
 
-Only when the user asks, and never as a test. Nobody but the user sees the password. They type it into their own window; it travels in a secret that exists for a few minutes, and a job with the image that is already live reads it. Nothing is built or deployed.
+Only when the user asks, and never as a test. Nobody but the user sees the email address and the password. They type both into their own window; they travel in a secret that exists for a few minutes, and a job with the image that is already live reads it. Nothing is built or deployed.
 
-There are two commands. `reset-password` changes the password and signs every device out; the records and the language stay. `init` is for a new, empty database and refuses when there is a password already. During a [restore](#restore-the-live-site), nobody signs in or tries the password until the restore is finished.
+There are three commands. `init` makes the administrator's account in an empty database and refuses any other. `take-over` is needed once, after migration 9: it makes the records from before there were accounts the administrator's, and devices that are signed in stay signed in. `reset` gives the administrator a new address and password and signs their devices out; the records and the language stay. During a [restore](#restore-the-live-site), nobody signs in until the restore is finished.
 
 **1. The agent prepares.** Set the values from [Manual release](#manual-release) first, and stay in one window.
 
 ```powershell
-$mode = 'reset-password'   # or 'init', for a new and empty database
+$mode = 'reset'   # or 'take-over', once after migration 9; or 'init', in an empty database
 $name = 'skill-trail-access'
 $accountsSa = 'skill-trail-accounts@skill-trail-prod.iam.gserviceaccount.com'
 $common = "--project=$env:ST_GCP_PROJECT"
@@ -94,23 +94,24 @@ Write-Output "$($live[0].revisionName)`n$image"
 
 The revision must be in the [release history](#release-history).
 
-**2. The user types the password** in a PowerShell window of their own. It needs 8 to 256 characters on one line.
+**2. The user types the address and the password** in a PowerShell window of their own. The password needs 15 to 256 characters on one line; a few words are enough. Well-known ones are refused.
 
 ```powershell
 $gcloud = Join-Path $env:LOCALAPPDATA 'Google\Cloud SDK\google-cloud-sdk\bin\gcloud.cmd'
 $file = Join-Path $env:TEMP "skill-trail-$([guid]::NewGuid()).txt"
 try {
+    $email = Read-Host 'Email address'
     $first, $second = 'New password', 'The same again' | ForEach-Object {
         [Net.NetworkCredential]::new('', (Read-Host $_ -AsSecureString)).Password
     }
     if ($first -cne $second) { throw 'The two are not the same. Nothing was changed.' }
-    if ($first.Length -lt 8) { throw 'It is too short. Nothing was changed.' }
-    [IO.File]::WriteAllText($file, $first)
+    if ($first.Length -lt 15) { throw 'It is too short. Nothing was changed.' }
+    [IO.File]::WriteAllText($file, "$email`n$first")
     & $gcloud secrets create skill-trail-access --data-file=$file `
       --replication-policy=user-managed --locations=europe-north1 --project=skill-trail-prod
 } finally {
     Remove-Item $file -Force -ErrorAction SilentlyContinue
-    Remove-Variable first, second -ErrorAction SilentlyContinue
+    Remove-Variable email, first, second -ErrorAction SilentlyContinue
 }
 ```
 
@@ -122,20 +123,26 @@ It must say `Created version [1] of the secret`. If it says that the secret alre
 & $gcloud secrets add-iam-policy-binding $name $common `
   --member="serviceAccount:$accountsSa" --role=roles/secretmanager.secretAccessor
 if ($LASTEXITCODE -ne 0) { throw 'Go to step 4.' }
-$command = "exec skill-trail access $mode --stdin < /mnt/access/password"
+$command = "exec skill-trail admin $mode --stdin < /mnt/access/account"
 & $gcloud run jobs create $name $common $region `
   --image=$image --command=/bin/sh "--args=-c,$command" `
   --tasks=1 --parallelism=1 --max-retries=0 --task-timeout=300s --cpu=1 --memory=512Mi `
   --service-account=$accountsSa `
-  "--set-secrets=DATABASE_URL=skill-trail-database-url:latest,/mnt/access/password=${name}:1"
+  "--set-secrets=DATABASE_URL=skill-trail-database-url:latest,/mnt/access/account=${name}:1"
 if ($LASTEXITCODE -ne 0) { throw 'Go to step 4.' }
 & $gcloud run jobs execute $name $common $region --wait
 & $gcloud run jobs logs read $name $common $region --limit=20
 ```
 
-The run must end with `has successfully completed`, and the log must have a line **with the time of this run**: `Password updated and all existing sessions were signed out.` or, for `init`, `Created the app access password.` The log also shows earlier runs of the same day. If one of the two is missing, do not run the job again: the change may have been made just before it stopped. Do step 4 and let the user try the new password. If that does not work, start again from step 1.
+The run must end with `has successfully completed`, and the log must have a line **with the time of this run**:
 
-**4. Clean up, whatever happened.** Deleting the secret destroys the password in it. The first command shows whether the job is still running; if so, stop it with `& $gcloud run jobs executions cancel <NAME> $common $region`.
+- `take-over`: `The records that were here now belong to the administrator's account.`
+- `reset`: `The administrator has a new address and password and is signed out everywhere.`
+- `init`: `Created the administrator's account.`
+
+The log also shows earlier runs of the same day. If one of the two is missing, do not run the job again: the change may have been made just before it stopped. Do step 4 and let the user try to sign in. If that does not work, start again from step 1.
+
+**4. Clean up, whatever happened.** Deleting the secret destroys the address and the password in it. The first command shows whether the job is still running; if so, stop it with `& $gcloud run jobs executions cancel <NAME> $common $region`.
 
 ```powershell
 & $gcloud run jobs executions list --job=$name $common $region
@@ -145,11 +152,11 @@ The run must end with `has successfully completed`, and the log must have a line
 & $gcloud run jobs list $common $region --filter="metadata.name=$name" --format='value(metadata.name)'
 ```
 
-The last two commands must show nothing. Then the user signs in with the new password.
+The last two commands must show nothing. Then the user signs in with the new address and password.
 
 ## Backup and restore
 
-An export holds everything the family would miss, but not the password or deleted readings. `skill-trail backup` makes the file and `skill-trail restore` reads it back; [ARCHITECTURE.md](ARCHITECTURE.md#export) describes both. The **Export** button in the app gives the same file, for a copy of your own.
+An export holds everything the family would miss, but not the email address, the password or deleted readings. `skill-trail backup` makes the file and `skill-trail restore` reads it back; [ARCHITECTURE.md](ARCHITECTURE.md#export) describes both. The **Export** button in the app gives the same file, for a copy of your own.
 
 **State on 2026-12-26: running every night.** The first nightly run saved its file at 03:00 with the released version. A real backup was restored into an empty local copy, and a new backup of that copy was identical. Both kinds of failure were caused on purpose, and both emails arrived. The steps for restoring the live site have not been practised.
 
@@ -168,7 +175,7 @@ Restore it into an empty local copy with the command in the [README](../README.m
 Only when the user asks, and only into an empty database. **Nobody opens the site until step 4 is done:** it can start on the new, empty database at any moment, and what is entered on the old one is lost.
 
 1. Keep the damaged database. In Neon, the user creates a new, empty one in Frankfurt and adds its address, copied with **Connection pooling** switched off, as a new version of the secret `skill-trail-database-url`.
-2. Run the migration job, then [set the password](#set-or-reset-the-password) with `init`.
+2. Run the migration job, then [set up the administrator's account](#set-up-or-reset-the-administrators-account) with `init`.
 3. Pick a file and restore it with the backup job, using the values from [Manual release](#manual-release):
 
    ```powershell
@@ -207,7 +214,7 @@ Write-Output "Versions of the live address: $liveBefore"
 2. Choose **Connect**, switch **Connection pooling** off and copy the connection string.
 3. In Google Cloud, open [Secret Manager](https://console.cloud.google.com/security/secret-manager?project=skill-trail-prod) and then `restore-practice`. **Not `skill-trail-database-url`: that is the live one.** Choose **New version**, paste the address and save.
 
-**3. The agent restores the newest backup** and makes a new backup of the result inside the job. The password is random and is thrown away. If the live address was pasted by mistake, the first command refuses, because that database already has a password.
+**3. The agent restores the newest backup** and makes a new backup of the result inside the job. The account is made up and its password is random and thrown away. If the live address was pasted by mistake, the first command refuses, because that database already has records.
 
 ```powershell
 $liveAfter = @(& $gcloud secrets versions list skill-trail-database-url $common --format='value(name)').Count
@@ -216,7 +223,7 @@ $file = (& $gcloud storage ls gs://skill-trail-prod-backups | Sort-Object | Sele
 $image = (& $gcloud run jobs describe skill-trail-backup $common $region `
   --format='value(spec.template.spec.template.spec.containers[0].image)').Trim()
 Write-Output "$file`n$image"
-$steps = "set -e; head -c 24 /dev/urandom | base64 > /tmp/password; skill-trail access init --stdin < /tmp/password; skill-trail restore /backups/$file; mkdir /tmp/again; skill-trail backup /tmp/again"
+$steps = "set -e; echo practice@example.test > /tmp/account; head -c 24 /dev/urandom | base64 >> /tmp/account; skill-trail admin init --stdin < /tmp/account; skill-trail restore /backups/$file; mkdir /tmp/again; skill-trail backup /tmp/again"
 & $gcloud run jobs create $practice $common $region `
   --image=$image --command=/bin/sh "--args=-c,$steps" `
   --tasks=1 --parallelism=1 --max-retries=0 --task-timeout=300s --cpu=1 --memory=512Mi `
@@ -226,7 +233,7 @@ $steps = "set -e; head -c 24 /dev/urandom | base64 > /tmp/password; skill-trail 
 & $gcloud run jobs logs read $practice $common $region --limit=20
 ```
 
-The log must say `Created the app access password.`, `Restored … books, … covers, … readings and … parts` and `Backup saved and checked`. Compare the numbers with the app. If it stops halfway, do step 4 and start again: a second try needs a new, empty database.
+The log must say `Created the administrator's account.`, `Restored … books, … covers, … readings and … parts` and `Backup saved and checked`. Compare the numbers with the app. If it stops halfway, do step 4 and start again: a second try needs a new, empty database.
 
 If the live address was changed, nobody opens the site. The user copies the address of the Neon project `Skill Trail` and adds it to `skill-trail-database-url` as the newest version.
 
@@ -405,5 +412,9 @@ $env:CLOUDSDK_PYTHON = ($py | Select-Object -Last 1).Trim()
 On 2026-12-25 a release of `3d4e7e7` ([51854543442](https://github.com/divanchyshyn/skill-trail/actions/runs/51854543442)) applied **migration 6** and then stopped, because `main` had changed meanwhile. The next release went live without a new migration.
 
 Migrations 7 and 8 only add tables, so `skill-trail-00020-mub` and `skill-trail-00023-mac` work with the changed database and can be used for rollback. This was tried locally. While one of them runs, backups contain no covers, and it cannot restore a backup made by a newer version.
+
+Migration 9 gives every record an owner. **After its release, run [`take-over`](#set-up-or-reset-the-administrators-account) at once:** until then nobody can sign in anew, because no account has an address. Devices that are signed in keep working. A sign-in page that was open during the release has to be loaded again.
+
+The versions before it still work with the changed database, but **they know nothing about accounts and show all records to whoever has the old shared password**. Use them for rollback only while the administrator has the only account. The old password then works again, and devices that signed in with an email address have to sign in anew.
 
 Migration 4 replaced the old accounts with one shared password, so **revisions before `skill-trail-00011-wez` cannot be used for rollback**. Detailed records of the first releases and the domain setup are in the [earlier version of this document](https://github.com/divanchyshyn/skill-trail/blob/156e96d39abee5f4063c212285366449f5b35530/docs/OPERATIONS.md#dated-deployment-records).

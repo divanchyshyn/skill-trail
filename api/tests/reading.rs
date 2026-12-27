@@ -3,18 +3,18 @@ mod common;
 use axum::http::{Method, StatusCode};
 use chrono::{TimeZone, Utc};
 use common::{
-    TestClock, api, app_cookie, create_book, create_reading, json_body, login, reading_body,
-    seed_access, test_app, waits_for_a_lock,
+    TestClock, admin_cookie, api, create_book, create_reading, json_body, reading_body, seed_admin,
+    test_app, waits_for_a_lock,
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
 #[sqlx::test]
 async fn manual_readings_validate_persist_and_belong_to_the_shared_workspace(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let clock = TestClock::default_test();
     let app = test_app(pool.clone(), clock.clone());
-    let cookie = app_cookie(&app).await;
+    let cookie = admin_cookie(&app).await;
 
     let book = create_book(&app, &cookie, "  Månebok  ").await;
     let book_id = book["id"].as_i64().unwrap();
@@ -98,7 +98,7 @@ async fn manual_readings_validate_persist_and_belong_to_the_shared_workspace(poo
 
     let logout = api(&app, Method::POST, "/api/auth/logout", None, Some(&cookie)).await;
     assert_eq!(logout.status(), StatusCode::NO_CONTENT);
-    let again = login(&app, common::APP_PASSWORD).await;
+    let again = admin_cookie(&app).await;
     let after_relogin =
         json_body(api(&app, Method::GET, "/api/progress", None, Some(&again)).await).await;
     assert_eq!(after_relogin, progress);
@@ -106,10 +106,10 @@ async fn manual_readings_validate_persist_and_belong_to_the_shared_workspace(poo
 
 #[sqlx::test]
 async fn oslo_day_controls_today_and_future_date_validation(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let clock = TestClock::new(Utc.with_ymd_and_hms(2026, 12, 21, 23, 30, 0).unwrap());
     let app = test_app(pool, clock);
-    let cookie = app_cookie(&app).await;
+    let cookie = admin_cookie(&app).await;
     let book_id = create_book(&app, &cookie, "Månebok").await["id"]
         .as_i64()
         .unwrap();
@@ -131,9 +131,9 @@ fn numbered_body(book_id: i64, seconds: i32, request_id: &str) -> Value {
 
 #[sqlx::test]
 async fn a_reading_sent_twice_is_stored_once(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let app = test_app(pool.clone(), TestClock::default_test());
-    let cookie = app_cookie(&app).await;
+    let cookie = admin_cookie(&app).await;
     let book_id = create_book(&app, &cookie, "Månebok").await["id"]
         .as_i64()
         .unwrap();
@@ -173,17 +173,17 @@ async fn a_reading_sent_twice_is_stored_once(pool: PgPool) {
 /// Sends a reading while an earlier attempt with the same id is still being
 /// stored, and lets that attempt end as `earlier_succeeds` says.
 async fn send_during_an_earlier_attempt(pool: PgPool, earlier_succeeds: bool) -> StatusCode {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let app = test_app(pool.clone(), TestClock::default_test());
-    let cookie = app_cookie(&app).await;
+    let cookie = admin_cookie(&app).await;
     let book_id = create_book(&app, &cookie, "Månebok").await["id"]
         .as_i64()
         .unwrap();
 
     let mut earlier = pool.begin().await.unwrap();
     sqlx::query(
-        "INSERT INTO reading_records (book_id, activity_date, pages, active_seconds, request_id)
-         VALUES ($1, DATE '2026-12-21', 1, 200, 'page-1')",
+        "INSERT INTO reading_records (account_id, book_id, activity_date, pages, active_seconds, request_id)
+         VALUES (1, $1, DATE '2026-12-21', 1, 200, 'page-1')",
     )
     .bind(book_id)
     .execute(&mut *earlier)
@@ -238,9 +238,9 @@ async fn a_repeat_stores_the_reading_when_the_earlier_attempt_fails(pool: PgPool
 
 #[sqlx::test]
 async fn a_late_repeat_neither_undoes_a_correction_nor_brings_back_a_deleted_reading(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let app = test_app(pool, TestClock::default_test());
-    let cookie = app_cookie(&app).await;
+    let cookie = admin_cookie(&app).await;
     let book_id = create_book(&app, &cookie, "Månebok").await["id"]
         .as_i64()
         .unwrap();
@@ -280,9 +280,9 @@ async fn a_late_repeat_neither_undoes_a_correction_nor_brings_back_a_deleted_rea
 
 #[sqlx::test]
 async fn request_ids_are_short_plain_text(pool: PgPool) {
-    seed_access(&pool).await;
+    seed_admin(&pool).await;
     let app = test_app(pool, TestClock::default_test());
-    let cookie = app_cookie(&app).await;
+    let cookie = admin_cookie(&app).await;
     let book_id = create_book(&app, &cookie, "Månebok").await["id"]
         .as_i64()
         .unwrap();

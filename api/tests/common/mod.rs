@@ -17,14 +17,19 @@ use serde_json::{Value, json};
 use skill_trail::{
     api::app,
     db,
+    domain::Language,
     library::Library,
+    passwords,
     state::{AppState, Clock},
 };
 use sqlx::PgPool;
 use tower::ServiceExt;
 
 pub const ORIGIN: &str = "http://test.local";
-pub const APP_PASSWORD: &str = "app-password-123";
+pub const ADMIN_EMAIL: &str = "admin@example.test";
+pub const ADMIN_PASSWORD: &str = "three blue whales";
+pub const OTHER_EMAIL: &str = "other@example.test";
+pub const OTHER_PASSWORD: &str = "seven grey seals";
 
 pub struct TestClock {
     now: Mutex<DateTime<Utc>>,
@@ -72,10 +77,25 @@ pub fn jpeg(mark: u8) -> Vec<u8> {
     [&start[..], &size, &[0xff, 0xd9]].concat()
 }
 
-pub async fn seed_access(pool: &PgPool) {
-    db::initialize_access(pool, APP_PASSWORD)
+pub async fn seed_admin(pool: &PgPool) {
+    db::admin_init(pool, ADMIN_EMAIL, ADMIN_PASSWORD)
         .await
-        .expect("configure the test password");
+        .expect("create the administrator");
+}
+
+/// Adds an ordinary account and returns its number.
+pub async fn seed_other(pool: &PgPool) -> i64 {
+    let password_hash = passwords::hash(OTHER_PASSWORD).unwrap();
+    let mut connection = pool.acquire().await.unwrap();
+    db::create_account(
+        &mut connection,
+        OTHER_EMAIL,
+        &password_hash,
+        Language::Nb,
+        false,
+    )
+    .await
+    .expect("create another account")
 }
 
 pub async fn api(
@@ -130,21 +150,23 @@ pub fn cookie_from(response: &Response) -> Option<String> {
         .map(str::to_string)
 }
 
-pub async fn login(app: &Router, password: &str) -> String {
-    let response = api(
-        app,
-        Method::POST,
-        "/api/auth/login",
-        Some(json!({"password": password})),
-        None,
-    )
-    .await;
+pub async fn try_login(app: &Router, email: &str, password: &str) -> Response {
+    let body = json!({"email": email, "password": password});
+    api(app, Method::POST, "/api/auth/login", Some(body), None).await
+}
+
+pub async fn login(app: &Router, email: &str, password: &str) -> String {
+    let response = try_login(app, email, password).await;
     assert_eq!(response.status(), 200, "login should succeed");
     cookie_from(&response).expect("login must set a session cookie")
 }
 
-pub async fn app_cookie(app: &Router) -> String {
-    login(app, APP_PASSWORD).await
+pub async fn admin_cookie(app: &Router) -> String {
+    login(app, ADMIN_EMAIL, ADMIN_PASSWORD).await
+}
+
+pub async fn other_cookie(app: &Router) -> String {
+    login(app, OTHER_EMAIL, OTHER_PASSWORD).await
 }
 
 pub async fn json_body(response: Response) -> Value {

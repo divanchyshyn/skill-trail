@@ -250,7 +250,9 @@ describe('a poor connection', () => {
     server.signedIn = false
     await press('Page done')
     await wait()
-    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'the shared password' } })
+    const { email, password } = server.account
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: email } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: password } })
     await press('Sign in')
     await wait()
     expect(savedSeconds()).toEqual([100])
@@ -302,7 +304,7 @@ describe('signing out', () => {
     await press('Done for today')
     expect(window.localStorage.length).toBeGreaterThan(0)
     await signOut()
-    expect(Object.keys(window.localStorage)).toEqual([])
+    expect(Object.entries(window.localStorage)).toEqual([['skill-trail.account', '0']])
   })
 })
 
