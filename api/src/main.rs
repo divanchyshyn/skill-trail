@@ -11,7 +11,7 @@ use skill_trail::{
     api::app,
     backup::backup,
     config::{Config, database_url_from_env},
-    db::{self, AdminSetup},
+    db,
     domain::oslo_today,
     library::Library,
     restore,
@@ -21,7 +21,7 @@ use sqlx::{PgPool, postgres::PgPoolOptions};
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
-const USAGE: &str = "skill-trail [serve | migrate | migrate-status | admin init [--stdin] | admin reset [--stdin] | backup <folder> | restore <export file>]";
+const USAGE: &str = "skill-trail [serve | migrate | migrate-status | admin init [--stdin] | admin take-over [--stdin] | admin reset [--stdin] | backup <folder> | restore <export file>]";
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -57,6 +57,8 @@ async fn main() -> anyhow::Result<()> {
         }
         ["admin", "init"] => admin_init(false).await,
         ["admin", "init", "--stdin"] => admin_init(true).await,
+        ["admin", "take-over"] => admin_take_over(false).await,
+        ["admin", "take-over", "--stdin"] => admin_take_over(true).await,
         ["admin", "reset"] => admin_reset(false).await,
         ["admin", "reset", "--stdin"] => admin_reset(true).await,
         ["backup", folder] => {
@@ -117,12 +119,16 @@ async fn admin_init(from_stdin: bool) -> anyhow::Result<()> {
     let pool = connect_database().await?;
     db::migrate(&pool).await?;
     let (email, password) = new_credentials(from_stdin)?;
-    match db::admin_init(&pool, &email, &password).await? {
-        AdminSetup::Created => println!("Created the administrator's account."),
-        AdminSetup::TookOver => {
-            println!("The records that were here now belong to the administrator's account.");
-        }
-    }
+    db::admin_init(&pool, &email, &password).await?;
+    println!("Created the administrator's account.");
+    Ok(())
+}
+
+async fn admin_take_over(from_stdin: bool) -> anyhow::Result<()> {
+    let pool = connect_database().await?;
+    let (email, password) = new_credentials(from_stdin)?;
+    db::admin_take_over(&pool, &email, &password).await?;
+    println!("The records that were here now belong to the administrator's account.");
     Ok(())
 }
 

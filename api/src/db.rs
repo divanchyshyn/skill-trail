@@ -1,4 +1,4 @@
-use anyhow::{Context, bail};
+use anyhow::{Context, bail, ensure};
 use serde::Serialize;
 use sqlx::{PgConnection, PgPool, migrate::Migrator};
 
@@ -177,16 +177,8 @@ fn checked_credentials(email: &str, password: &str) -> anyhow::Result<(String, S
     Ok((email, password_hash))
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub enum AdminSetup {
-    /// The database had no account.
-    Created,
-    /// The records from before there were accounts now have an owner.
-    TookOver,
-}
-
-/// Gives the app its administrator, once. This is the only way to become one.
-pub async fn admin_init(pool: &PgPool, email: &str, password: &str) -> anyhow::Result<AdminSetup> {
+/// Gives an app without accounts its administrator, once.
+pub async fn admin_init(pool: &PgPool, email: &str, password: &str) -> anyhow::Result<()> {
     let (email, password_hash) = checked_credentials(email, password)?;
     let mut transaction = pool.begin().await.context("start the setup")?;
     sqlx::query("LOCK TABLE accounts IN SHARE ROW EXCLUSIVE MODE")
@@ -197,27 +189,39 @@ pub async fn admin_init(pool: &PgPool, email: &str, password: &str) -> anyhow::R
         .fetch_all(&mut *transaction)
         .await
         .context("look for accounts")?;
-    let done = match owners.as_slice() {
-        [] => {
-            create_account(&mut transaction, &email, &password_hash, Language::En, true)
-                .await
-                .context("create the account")?;
-            AdminSetup::Created
-        }
-        // Whoever is signed in stays so: it is the same family as before.
-        [None] => {
-            sqlx::query("UPDATE accounts SET email = $1, password_hash = $2, is_admin = TRUE")
-                .bind(&email)
-                .bind(&password_hash)
-                .execute(&mut *transaction)
-                .await
-                .context("give the records an owner")?;
-            AdminSetup::TookOver
-        }
+    match owners.as_slice() {
+        [] => create_account(&mut transaction, &email, &password_hash, Language::En, true)
+            .await
+            .context("create the account")?,
+        [None] => bail!(
+            "There are records from before there were accounts. Run `skill-trail admin take-over` to make them the administrator's."
+        ),
         _ => bail!("The app already has an account; refusing to change it."),
     };
-    transaction.commit().await.context("commit the setup")?;
-    Ok(done)
+    transaction.commit().await.context("commit the setup")
+}
+
+/// Makes the records from before there were accounts the administrator's, once.
+/// Whoever is signed in stays so: it is the same family as before.
+///
+/// It is not a part of `admin_init`, so that nobody takes over the live records
+/// who only wants to set up a new database and has the wrong address.
+pub async fn admin_take_over(pool: &PgPool, email: &str, password: &str) -> anyhow::Result<()> {
+    let (email, password_hash) = checked_credentials(email, password)?;
+    let taken = sqlx::query(
+        "UPDATE accounts SET email = $1, password_hash = $2, is_admin = TRUE
+         WHERE email IS NULL AND NOT EXISTS (SELECT 1 FROM accounts WHERE is_admin)",
+    )
+    .bind(&email)
+    .bind(&password_hash)
+    .execute(pool)
+    .await
+    .context("give the records an owner")?;
+    ensure!(
+        taken.rows_affected() == 1,
+        "There are no records without an owner; nothing was changed."
+    );
+    Ok(())
 }
 
 /// Lets the administrator back in with a new address and password, whatever

@@ -71,7 +71,7 @@ History, books, numbers, export and settings sit behind a small button, in the s
 
 ## Privacy and data
 
-- Store only what the app uses: readings, books, the reader's choices in the app, and for each account the email address, the language, a hash of the password and the day it was last used. No names, birth dates or locations.
+- Store only what the app uses: readings, books, the reader's choices in the app, and for each account the email address, the language, a hash of the password and about when it was last used. No names, birth dates or locations.
 - Data stays in Europe. Nothing is shared or public, and no account sees another's records. One thing leaves the server: when somebody looks for a cover, the title goes to the National Library of Norway, without anything about who asks.
 - Deleting a reading hides it; it can still be recovered in the database.
 - The export contains all active data. It can be restored, and a backup is made every night.

@@ -8,8 +8,18 @@ use common::{
     TestClock, admin_cookie, api, create_book, create_reading, jpeg, json_body, other_cookie,
     reading_body, seed_admin, seed_other, test_app,
 };
+use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use sqlx::PgPool;
+
+/// The export of an account, as it is inside the ZIP file.
+async fn export(app: &Router, cookie: &str) -> Value {
+    let response = api(app, Method::GET, "/api/export", None, Some(cookie)).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let file = response.into_body().collect().await.unwrap().to_bytes();
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(file)).unwrap();
+    serde_json::from_reader(archive.by_name("skill-trail.json").unwrap()).unwrap()
+}
 
 /// Everything an account can see of itself.
 async fn view(app: &Router, cookie: &str) -> Vec<Value> {
@@ -19,6 +29,7 @@ async fn view(app: &Router, cookie: &str) -> Vec<Value> {
         assert_eq!(response.status(), StatusCode::OK, "{uri}");
         seen.push(json_body(response).await);
     }
+    seen.push(export(app, cookie).await);
     seen
 }
 
@@ -68,6 +79,10 @@ async fn one_account_can_neither_see_nor_change_anything_of_another(pool: PgPool
         .execute(&pool)
         .await
         .unwrap();
+    sqlx::query("UPDATE books SET finished_on = '2026-12-20'")
+        .execute(&pool)
+        .await
+        .unwrap();
     let own_book = create_book(&app, &stranger, "Månebok").await["id"].clone();
     let own_reading = create_reading(
         &app,
@@ -84,6 +99,14 @@ async fn one_account_can_neither_see_nor_change_anything_of_another(pool: PgPool
     assert_eq!(seen[1].as_array().unwrap().len(), 1);
     assert_eq!(seen[1][0]["id"], own_book);
     assert_eq!(seen[2]["summary"]["totalPages"], 1);
+    assert_eq!(seen[2]["summary"]["finishedBooks"], 0);
+    assert_eq!(seen[3]["submarine"], json!({"name": null, "parts": []}));
+    let exported = seen[3]["books"].as_array().unwrap();
+    assert_eq!(exported.len(), 1);
+    assert_eq!(exported[0]["id"], own_book);
+    let exported = seen[3]["readingRecords"].as_array().unwrap();
+    assert_eq!(exported.len(), 1);
+    assert_eq!(exported[0]["id"], own_reading);
     assert_eq!(
         seen[2]["submarine"],
         json!({"name": null, "parts": [], "waiting": 0, "offer": []})

@@ -156,14 +156,21 @@ export default function App() {
     }
   }, [bootAttempt, enter])
 
-  // Another window signed in as somebody else, and the browser shares that between them.
+  const startOver = useCallback(() => {
+    setSession(null)
+    setChecking(true)
+    setBootError(false)
+    setBootAttempt((attempt) => attempt + 1)
+  }, [])
+
+  // Another window signed out or signed in as somebody else. That counts for this one too.
   const accountId = session?.accountId
   useEffect(() => {
     if (accountId === undefined) return
     return onStoredChange(ACCOUNT_KEY, (stored) => {
-      if (stored !== null && stored !== accountId) window.location.reload()
+      if (stored !== accountId) startOver()
     })
-  }, [accountId])
+  }, [accountId, startOver])
 
   const expire = useCallback(() => {
     setSession(null)
@@ -173,16 +180,7 @@ export default function App() {
   if (checking) return <StartScreen copy={copyFor(language)} />
 
   if (bootError) {
-    return (
-      <StartScreen
-        copy={copyFor(language)}
-        onRetry={() => {
-          setChecking(true)
-          setBootError(false)
-          setBootAttempt((attempt) => attempt + 1)
-        }}
-      />
-    )
+    return <StartScreen copy={copyFor(language)} onRetry={startOver} />
   }
 
   if (!session) {

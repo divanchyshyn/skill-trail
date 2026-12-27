@@ -407,6 +407,20 @@ async fn restore_needs_an_account_first(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn an_export_is_not_restored_among_several_accounts(pool: PgPool) {
+    seed_admin(&pool).await;
+    common::seed_other(&pool).await;
+    let file = read_export(sample().to_string().as_bytes(), today()).unwrap();
+    let error = restore(&pool, &file.snapshot).await.unwrap_err();
+    assert!(error.to_string().contains("several accounts"), "{error:#}");
+    let books: i64 = sqlx::query_scalar("SELECT count(*) FROM books")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(books, 0);
+}
+
+#[sqlx::test]
 async fn a_failure_halfway_leaves_nothing_behind(pool: PgPool) {
     seed_admin(&pool).await;
     let before = database_state(&pool).await;

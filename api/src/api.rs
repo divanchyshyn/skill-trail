@@ -254,24 +254,16 @@ async fn login(
         .attempt(client, &email)
         .map_err(ApiError::throttled)?;
 
-    let account = sqlx::query_as::<_, LoginAccount>(
-        "SELECT id, password_hash, is_admin, language, blocked_at IS NOT NULL AS blocked
-         FROM accounts WHERE email = $1",
-    )
-    .bind(&email)
-    .fetch_optional(&state.pool)
-    .await?;
-    let password_hash = account.as_ref().and_then(|a| a.password_hash.clone());
-    let verified = state.passwords.check(password_hash, body.password).await?;
-    let Some(account) = account.filter(|_| verified) else {
-        return Err(ApiError::invalid_credentials());
-    };
-    state.sign_in_limits.succeeded(client, &email);
+    let account = account_with_password(&state, &email, body.password).await;
+    if !matches!(account, Ok(None)) {
+        state.sign_in_limits.take_back(client, &email);
+    }
+    let account = account?.ok_or_else(ApiError::invalid_credentials)?;
     if account.blocked {
         return Err(ApiError::account_blocked());
     }
 
-    let cookie = start_session(&state, account.id).await?;
+    let cookie = start_session(&state, &account).await?;
     let language = Language::from_db(&account.language).ok_or_else(ApiError::internal)?;
     let mut response = Json(SessionResponse {
         account_id: account.id,
@@ -284,25 +276,51 @@ async fn login(
     Ok(response)
 }
 
+async fn account_with_password(
+    state: &AppState,
+    email: &str,
+    password: String,
+) -> Result<Option<LoginAccount>, ApiError> {
+    let account = sqlx::query_as::<_, LoginAccount>(
+        "SELECT id, password_hash, is_admin, language, blocked_at IS NOT NULL AS blocked
+         FROM accounts WHERE email = $1",
+    )
+    .bind(email)
+    .fetch_optional(&state.pool)
+    .await?;
+    let password_hash = account.as_ref().and_then(|a| a.password_hash.clone());
+    let verified = state.passwords.check(password_hash, password).await?;
+    Ok(account.filter(|_| verified))
+}
+
 /// Signs a browser in, and returns the cookie that proves it.
-async fn start_session(state: &AppState, account_id: i64) -> Result<HeaderValue, ApiError> {
+async fn start_session(state: &AppState, account: &LoginAccount) -> Result<HeaderValue, ApiError> {
     let now = state.clock.now();
     let expires_at = now + chrono::Duration::days(SESSION_TTL_DAYS);
     let (token, token_hash) = new_session_token();
     let mut transaction = state.pool.begin().await?;
+    // Checking the password took a moment. If it was changed or the account was
+    // blocked meanwhile, everybody has just been signed out, and that has to last.
+    let still_valid = sqlx::query(
+        "UPDATE accounts SET last_seen_on = $3
+         WHERE id = $1 AND password_hash = $2 AND blocked_at IS NULL",
+    )
+    .bind(account.id)
+    .bind(&account.password_hash)
+    .bind(oslo_today(now))
+    .execute(&mut *transaction)
+    .await?;
+    if still_valid.rows_affected() == 0 {
+        return Err(ApiError::invalid_credentials());
+    }
     sqlx::query("DELETE FROM sessions WHERE expires_at <= $1")
         .bind(now)
         .execute(&mut *transaction)
         .await?;
     sqlx::query("INSERT INTO sessions (account_id, token_hash, expires_at) VALUES ($1, $2, $3)")
-        .bind(account_id)
+        .bind(account.id)
         .bind(&token_hash)
         .bind(expires_at)
-        .execute(&mut *transaction)
-        .await?;
-    sqlx::query("UPDATE accounts SET last_seen_on = $2 WHERE id = $1")
-        .bind(account_id)
-        .bind(oslo_today(now))
         .execute(&mut *transaction)
         .await?;
     transaction.commit().await?;

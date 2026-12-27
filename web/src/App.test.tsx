@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import App from './App'
-import { readStored, writeStored } from './device'
+import { forgetStored, readStored, writeStored } from './device'
 import { stubServer } from './test/stubServer'
 
 vi.mock('./dive', () => import('./test/fakeDive'))
@@ -121,6 +121,32 @@ describe('Skill Trail application', () => {
     expect(JSON.stringify(readStored('reading'))).not.toContain(page.requestId)
     expect(readStored('book')).toBeNull()
     expect(server.readings).toEqual([])
+  })
+
+  it('follows when another window signs in as somebody else or signs out', async () => {
+    const otherWindow = (change: () => void) => {
+      act(() => {
+        change()
+        window.dispatchEvent(new StorageEvent('storage', { key: 'skill-trail.account' }))
+      })
+    }
+    const server = stubServer()
+    render(<App />)
+    expect(await screen.findByRole('button', { name: 'For grown-ups' })).toBeInTheDocument()
+
+    otherWindow(() => {
+      server.account.id = 2
+      server.language = 'nb'
+      writeStored('account', 2)
+    })
+    expect(await screen.findByRole('button', { name: 'For voksne' })).toBeInTheDocument()
+
+    otherWindow(() => {
+      server.signedIn = false
+      forgetStored('account')
+    })
+    expect(await screen.findByLabelText('E-post')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Start' })).not.toBeInTheDocument()
   })
 
   it('keeps the reading screen when the refresh at midnight fails', async () => {

@@ -74,12 +74,12 @@ To undo a migration, restore the Neon snapshot. This has not been practised, so 
 
 Only when the user asks, and never as a test. Nobody but the user sees the email address and the password. They type both into their own window; they travel in a secret that exists for a few minutes, and a job with the image that is already live reads it. Nothing is built or deployed.
 
-There are two commands. `init` makes the administrator's account. If there are records from before there were accounts, it gives them to the administrator, and devices that are signed in stay signed in. It refuses when somebody has an account already. `reset` gives the administrator a new address and password and signs their devices out; the records and the language stay. During a [restore](#restore-the-live-site), nobody signs in until the restore is finished.
+There are three commands. `init` makes the administrator's account in an empty database and refuses any other. `take-over` is needed once, after migration 9: it makes the records from before there were accounts the administrator's, and devices that are signed in stay signed in. `reset` gives the administrator a new address and password and signs their devices out; the records and the language stay. During a [restore](#restore-the-live-site), nobody signs in until the restore is finished.
 
 **1. The agent prepares.** Set the values from [Manual release](#manual-release) first, and stay in one window.
 
 ```powershell
-$mode = 'reset'   # or 'init', when the administrator has no account yet
+$mode = 'reset'   # or 'take-over', once after migration 9; or 'init', in an empty database
 $name = 'skill-trail-access'
 $accountsSa = 'skill-trail-accounts@skill-trail-prod.iam.gserviceaccount.com'
 $common = "--project=$env:ST_GCP_PROJECT"
@@ -134,7 +134,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Go to step 4.' }
 & $gcloud run jobs logs read $name $common $region --limit=20
 ```
 
-The run must end with `has successfully completed`, and the log must have a line **with the time of this run**: `The administrator has a new address and password and is signed out everywhere.` or, for `init`, `The records that were here now belong to the administrator's account.` In an empty database, `init` says `Created the administrator's account.` The log also shows earlier runs of the same day. If one of the two is missing, do not run the job again: the change may have been made just before it stopped. Do step 4 and let the user try to sign in. If that does not work, start again from step 1.
+The run must end with `has successfully completed`, and the log must have a line **with the time of this run**: `The administrator has a new address and password and is signed out everywhere.` for `take-over`, `The records that were here now belong to the administrator's account.`, or for `init`, `Created the administrator's account.` The log also shows earlier runs of the same day. If one of the two is missing, do not run the job again: the change may have been made just before it stopped. Do step 4 and let the user try to sign in. If that does not work, start again from step 1.
 
 **4. Clean up, whatever happened.** Deleting the secret destroys the address and the password in it. The first command shows whether the job is still running; if so, stop it with `& $gcloud run jobs executions cancel <NAME> $common $region`.
 
@@ -208,7 +208,7 @@ Write-Output "Versions of the live address: $liveBefore"
 2. Choose **Connect**, switch **Connection pooling** off and copy the connection string.
 3. In Google Cloud, open [Secret Manager](https://console.cloud.google.com/security/secret-manager?project=skill-trail-prod) and then `restore-practice`. **Not `skill-trail-database-url`: that is the live one.** Choose **New version**, paste the address and save.
 
-**3. The agent restores the newest backup** and makes a new backup of the result inside the job. The account is made up and its password is random and thrown away. If the live address was pasted by mistake, the first command refuses, because that database already has an account.
+**3. The agent restores the newest backup** and makes a new backup of the result inside the job. The account is made up and its password is random and thrown away. If the live address was pasted by mistake, the first command refuses, because that database already has records.
 
 ```powershell
 $liveAfter = @(& $gcloud secrets versions list skill-trail-database-url $common --format='value(name)').Count
@@ -407,6 +407,8 @@ On 2026-12-25 a release of `3d4e7e7` ([51854543442](https://github.com/divanchys
 
 Migrations 7 and 8 only add tables, so `skill-trail-00020-mub` and `skill-trail-00023-mac` work with the changed database and can be used for rollback. This was tried locally. While one of them runs, backups contain no covers, and it cannot restore a backup made by a newer version.
 
-Migration 9 gives every record an owner. The versions before it still work with the changed database, but **they know nothing about accounts and show all records to whoever has the old shared password**. Use them for rollback only while the administrator has the only account. The old password then works again, and devices that signed in with an email address have to sign in anew.
+Migration 9 gives every record an owner. **After its release, run [`take-over`](#set-up-or-reset-the-administrators-account) at once:** until then nobody can sign in anew, because no account has an address. Devices that are signed in keep working. A sign-in page that was open during the release has to be loaded again.
+
+The versions before it still work with the changed database, but **they know nothing about accounts and show all records to whoever has the old shared password**. Use them for rollback only while the administrator has the only account. The old password then works again, and devices that signed in with an email address have to sign in anew.
 
 Migration 4 replaced the old accounts with one shared password, so **revisions before `skill-trail-00011-wez` cannot be used for rollback**. Detailed records of the first releases and the domain setup are in the [earlier version of this document](https://github.com/divanchyshyn/skill-trail/blob/156e96d39abee5f4063c212285366449f5b35530/docs/OPERATIONS.md#dated-deployment-records).

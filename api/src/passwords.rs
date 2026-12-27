@@ -1,6 +1,9 @@
 //! What a password has to be like, and how it is kept.
 
-use std::sync::{Arc, LazyLock};
+use std::{
+    collections::HashSet,
+    sync::{Arc, LazyLock},
+};
 
 use argon2::{
     Argon2, PasswordHash, PasswordHasher, PasswordVerifier,
@@ -18,39 +21,51 @@ const LONGEST: usize = 256;
 /// time, which is what one instance accepts, would not fit.
 const CHECKS_AT_ONCE: usize = 2;
 
-/// Well-known ones of this length. Shorter ones are refused for their length, and
-/// those that only repeat or count are recognised below.
+/// Words that everybody tries first, with some digits or signs around them.
+const WORDS: &[&str] = &[
+    "abcdef",
+    "admin",
+    "administrator",
+    "changeme",
+    "iloveyou",
+    "jegelskerdeg",
+    "letmein",
+    "passord",
+    "password",
+    "qazwsxedc",
+    "qazwsxedcrfvtgbyhnujmikolp",
+    "qwerty",
+    "qwertyuiop",
+    "qwertyuiopå",
+    "qwertyuiopasdfgh",
+    "qwertyuiopasdfghjkl",
+    "qwertyuiopasdfghjklzxcvbnm",
+    "qwertyuiopåasdfghjkløæzxcvbnm",
+    "skilltrail",
+    "thisisapassword",
+    "thisismypassword",
+    "trustno",
+    "velkommen",
+    "welcome",
+    "zxcvbnm",
+    "zxcvbnmasdfghjklqwertyuiop",
+];
+
+/// Well-known ones that are mixed in another way.
 const WELL_KNOWN: &[&str] = &[
     "1q2w3e4r5t6y7u8i9o0p",
     "1qaz2wsx3edc4rfv",
     "1qaz2wsx3edc4rfv5tgb",
     "1qazxsw23edcvfr4",
-    "administrator123",
-    "changemechangeme1",
     "correct horse battery staple",
-    "correcthorsebatterystaple",
     "correct-horse-battery-staple",
+    "correcthorsebatterystaple",
     "iloveyousomuch123",
-    "letmeinletmein123",
-    "passord123456789",
-    "password12345678",
-    "password123456789",
-    "password1234567890",
     "q1w2e3r4t5y6u7i8o9p0",
-    "qazwsxedcrfvtgbyhnujmikolp",
-    "qwertyuiop123456",
-    "qwertyuiop123456789",
-    "qwertyuiop1234567890",
-    "qwertyuiopasdfgh",
-    "qwertyuiopasdfghjkl",
-    "qwertyuiopasdfghjklzxcvbnm",
-    "qwertyuiopåasdfghjkløæzxcvbnm",
-    "skilltrailskilltrail1",
-    "thisisapassword",
-    "thisismypassword",
-    "velkommen123456789",
-    "zxcvbnmasdfghjklqwertyuiop",
 ];
+
+/// Any few words have more different characters than this.
+const FEWEST_DIFFERENT: usize = 5;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum BadPassword {
@@ -74,14 +89,22 @@ impl std::error::Error for BadPassword {}
 
 /// For a new password. An old one is never checked again, only compared.
 pub fn validate(password: &str, email: &str) -> Result<(), BadPassword> {
-    let characters: Vec<char> = password.to_lowercase().chars().collect();
     if !(SHORTEST..=LONGEST).contains(&password.chars().count()) {
         return Err(BadPassword::Length);
     }
-    let lower: String = characters.iter().collect();
+    let lower = password.to_lowercase();
+    let characters: Vec<char> = lower.chars().collect();
+    let different = characters.iter().collect::<HashSet<_>>().len();
+    // What is left without the digits and signs before and after it.
+    let core = lower.trim_matches(|character: char| !character.is_alphabetic());
+    let core_characters: Vec<char> = core.chars().collect();
     if WELL_KNOWN.contains(&lower.trim())
-        || lower.trim() == email
+        || WORDS.contains(&core)
+        || (!email.is_empty() && lower.contains(email))
+        || email.split('@').next() == Some(core)
+        || different < FEWEST_DIFFERENT
         || repeats(&characters)
+        || repeats(&core_characters)
         || counts(&characters)
     {
         return Err(BadPassword::WellKnown);
@@ -194,6 +217,8 @@ mod tests {
             "🌊🐟🦀🐙🦑🐡🐠🐳🐋🦈🐚🪸🦐🦞🪼",
             "112358132134558",
             "passwordless living",
+            "password of the seven seas",
+            "493827165049382",
         ] {
             assert_eq!(validate(good, EMAIL), Ok(()), "{good}");
         }
@@ -229,6 +254,17 @@ mod tests {
             "Correct Horse Battery Staple",
             " qwertyuiopasdfgh",
             "A.Long.Address@example.test",
+            "a.long.address@example.test1",
+            "a.long.address12",
+            "password1234567",
+            "passord12345678",
+            "qwertyuiop12345",
+            "velkommen123456",
+            "!!Welcome!!2026!!",
+            "changemechangeme1",
+            "letmeinletmein123",
+            "aaaaaaaaaaaaaab",
+            "121212112211221",
         ] {
             assert_eq!(validate(bad, EMAIL), Err(BadPassword::WellKnown), "{bad}");
         }
@@ -239,6 +275,10 @@ mod tests {
         for known in WELL_KNOWN {
             assert!(known.chars().count() >= SHORTEST, "{known} is not needed");
             assert_eq!(*known, known.to_lowercase());
+        }
+        for word in WORDS {
+            assert_eq!(*word, word.to_lowercase());
+            assert!(word.chars().all(char::is_alphabetic), "{word} is never met");
         }
     }
 

@@ -7,10 +7,7 @@ use common::{
     ADMIN_EMAIL, ADMIN_PASSWORD, TestClock, admin_cookie, api, json_body, seed_admin, test_app,
 };
 use serde_json::json;
-use skill_trail::{
-    auth::hash_session_token,
-    db::{self, AdminSetup},
-};
+use skill_trail::{auth::hash_session_token, db};
 use sqlx::PgPool;
 
 const BEFORE: [&str; 8] = [
@@ -68,8 +65,14 @@ async fn the_family_keeps_its_records_and_stays_signed_in(pool: PgPool) {
     assert_eq!(progress["submarine"]["parts"], json!(["drone"]));
     assert_eq!(see("/api/books").await.as_array().unwrap().len(), 2);
 
-    let setup = db::admin_init(&pool, ADMIN_EMAIL, ADMIN_PASSWORD).await;
-    assert_eq!(setup.unwrap(), AdminSetup::TookOver);
+    // Setting up a new database must never take these records over by mistake.
+    let setup = db::admin_init(&pool, "practice@example.test", ADMIN_PASSWORD).await;
+    assert!(setup.unwrap_err().to_string().contains("take-over"));
+    assert_eq!(see("/api/auth/session").await["email"], json!(null));
+
+    db::admin_take_over(&pool, ADMIN_EMAIL, ADMIN_PASSWORD)
+        .await
+        .unwrap();
     assert_eq!(
         see("/api/auth/session").await,
         json!({"accountId": 1, "email": ADMIN_EMAIL, "admin": true, "language": "nb"})
@@ -77,11 +80,12 @@ async fn the_family_keeps_its_records_and_stays_signed_in(pool: PgPool) {
     let cookie = admin_cookie(&app).await;
     let same = api(&app, Method::GET, "/api/progress", None, Some(&cookie)).await;
     assert_eq!(json_body(same).await["summary"]["totalPages"], 13);
-    assert!(
-        db::admin_init(&pool, ADMIN_EMAIL, ADMIN_PASSWORD)
-            .await
-            .is_err()
-    );
+    for again in [
+        db::admin_init(&pool, ADMIN_EMAIL, ADMIN_PASSWORD).await,
+        db::admin_take_over(&pool, ADMIN_EMAIL, ADMIN_PASSWORD).await,
+    ] {
+        assert!(again.is_err());
+    }
     assert_eq!(common::seed_other(&pool).await, 2, "numbers continue");
 }
 

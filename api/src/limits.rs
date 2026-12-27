@@ -111,8 +111,9 @@ impl<S: Send + Sync> FromRequestParts<S> for Client {
 }
 
 /// Wrong passwords. Whoever guesses is slowed down, and hardly anybody else is:
-/// the limit for an account from everywhere together is much wider, so that a
-/// stranger cannot easily keep its owner from signing in.
+/// the limit for an account from everywhere together is wider and recovers ten
+/// times as fast as one address can use it up. So it takes many addresses, all
+/// the time, to keep the owner from signing in.
 pub struct SignInLimits {
     client: Allowance<Client>,
     client_and_account: Allowance<(Client, String)>,
@@ -123,23 +124,27 @@ impl Default for SignInLimits {
     fn default() -> Self {
         Self {
             client: Allowance::new(30, Duration::from_secs(30)),
-            client_and_account: Allowance::new(5, Duration::from_secs(30)),
-            account: Allowance::new(50, Duration::from_secs(60)),
+            client_and_account: Allowance::new(5, Duration::from_secs(60)),
+            account: Allowance::new(100, Duration::from_secs(6)),
         }
     }
 }
 
 impl SignInLimits {
     /// Counts an attempt before the password is checked, so that many at the
-    /// same time are counted too. `succeeded` takes it back.
+    /// same time are counted too. `take_back` undoes that.
     pub fn attempt(&self, client: Client, account: &str) -> Result<(), u64> {
+        self.attempt_at(client, account, Instant::now())
+    }
+
+    fn attempt_at(&self, client: Client, account: &str, now: Instant) -> Result<(), u64> {
         let pair = (client, account.to_owned());
-        self.client.take(client)?;
-        if let Err(wait) = self.client_and_account.take(pair.clone()) {
+        self.client.take_at(client, now)?;
+        if let Err(wait) = self.client_and_account.take_at(pair.clone(), now) {
             self.client.give_back(&client);
             return Err(wait);
         }
-        if let Err(wait) = self.account.take(account.to_owned()) {
+        if let Err(wait) = self.account.take_at(account.to_owned(), now) {
             self.client.give_back(&client);
             self.client_and_account.give_back(&pair);
             return Err(wait);
@@ -147,7 +152,8 @@ impl SignInLimits {
         Ok(())
     }
 
-    pub fn succeeded(&self, client: Client, account: &str) {
+    /// The attempt was no wrong guess: the password was right, or could not be checked.
+    pub fn take_back(&self, client: Client, account: &str) {
         self.client.give_back(&client);
         self.client_and_account
             .give_back(&(client, account.to_owned()));
@@ -257,6 +263,23 @@ mod tests {
     }
 
     #[test]
+    fn a_patient_guesser_does_not_lock_out_the_owner_either() {
+        for pause in [2, 30, 60] {
+            let limits = SignInLimits::default();
+            let (guesser, owner) = (client(&["192.0.2.1"]), client(&["203.0.113.7"]));
+            let start = Instant::now();
+            for second in (0..24 * 60 * 60).step_by(pause) {
+                let now = start + Duration::from_secs(second);
+                let _ = limits.attempt_at(guesser, "a@example.test", now);
+                if second % 600 == 0 {
+                    let owner = limits.attempt_at(owner, "a@example.test", now);
+                    assert_eq!(owner, Ok(()), "after {second} seconds");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn guessing_from_many_places_is_limited_too() {
         let limits = SignInLimits::default();
         let allowed = (0..=255)
@@ -265,6 +288,6 @@ mod tests {
                 limits.attempt(place, "a@example.test").is_ok()
             })
             .count();
-        assert_eq!(allowed, 50);
+        assert_eq!(allowed, 100);
     }
 }

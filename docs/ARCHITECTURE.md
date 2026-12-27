@@ -15,7 +15,7 @@ How the current code works. [PRODUCT.md](PRODUCT.md) says what is still planned.
 
 | Table | Holds |
 | --- | --- |
-| `accounts` | One row for each reader: email address, Argon2id password hash, language, whether it is the administrator, when it was made or blocked, and the day it was last used |
+| `accounts` | One row for each reader: email address, Argon2id password hash, language, whether it is the administrator, when it was made or blocked, and about when it was last used (the day of signing in or of the last renewal) |
 | `sessions` | The account, the SHA-256 hash of each session token and its expiry, 30 days after signing in or the last renewal |
 | `books` | The account, the title (unique in the account, ignoring case) and an optional finish date |
 | `book_covers` | For a book with a cover: the JPEG picture itself, at most 128 KB, and how many pages that edition has, if the library knows |
@@ -29,14 +29,14 @@ For now `account_id` is 1 when a statement does not name it, because the version
 
 ## Login and security
 
-- Every reader has an account with an email address, a password and their own records. One account is the administrator's. `skill-trail admin init` makes it and `skill-trail admin reset` gives it a new address and password; neither can be done over HTTP.
+- Every reader has an account with an email address, a password and their own records. One account is the administrator's. `skill-trail admin init` makes it in an empty database and `skill-trail admin reset` gives it a new address and password. `skill-trail admin take-over` makes the records from before there were accounts the administrator's. None of these can be done over HTTP.
 - Every query about records is limited to the account of the session, `CurrentSession` in `api/src/auth.rs`. The number of somebody else's book or reading gives the same 404 as one that does not exist. `api/tests/accounts.rs` tries every route with another account's numbers and without a session; add new routes there.
 - A blocked account cannot sign in, and its sessions stop working at once.
-- A password has 15 to 256 characters, with no rules about which, but well-known ones are refused. At most two are checked at the same time, because each check needs 19 MB of memory (`api/src/passwords.rs`).
+- A password has 15 to 256 characters, with no rules about which, but well-known ones, and those with the address in them, are refused. At most two are checked at the same time, because each check needs 19 MB of memory (`api/src/passwords.rs`).
 - A wrong password and an unknown address get the same answer after the same work.
-- The session token lives only in an `HttpOnly`, `SameSite=Lax` cookie. Over HTTPS it is called `__Host-skill_trail_session`, which no other site under the same domain can set. `skill-trail admin reset` signs the administrator out everywhere.
+- The session token lives only in an `HttpOnly`, `SameSite=Lax` cookie. Over HTTPS it is called `__Host-skill_trail_session`, which no other site under the same domain can set. The old name, `skill_trail_session`, is accepted as well, so that devices from before stay signed in. Remove that 30 days after the release that brought accounts: by then every session in use has the new name. `skill-trail admin reset` signs the administrator out everywhere.
 - Using the app renews the login: `GET /api/progress` moves the expiry and the cookie to 30 days ahead, at most once a day. A device that is not used for 30 days has to sign in again. There is no other limit: only signing out, a new password or a block ends the login on a device in use. `web/src/api.ts` notices when the server no longer accepts a session and tells the app once, which then asks to sign in.
-- Wrong passwords slow down whoever guesses (`api/src/limits.rs`). For one account from one network address, five are allowed and then one every 30 seconds. One address may miss 30 times over all accounts, and one account 50 times from everywhere together, so a stranger cannot easily keep its owner out. The counters are held in memory, which is enough with a single instance.
+- Wrong passwords slow down whoever guesses (`api/src/limits.rs`). For one account from one network address, five are allowed and then one a minute. One address may miss 30 times over all accounts, and then once every 30 seconds. One account may be missed 100 times from everywhere together, and then once every 6 seconds. So one stranger cannot keep an owner from signing in, but somebody with many addresses can; devices that are signed in do not notice. The counters are held in memory, which is enough with a single instance.
 - The network address is the last one in `X-Forwarded-For`, the one Google adds. Whatever stands before it comes from the sender and is ignored.
 - Every change must come from the configured origin. The content security policy allows scripts, images and connections from the app's own origin only, and camera and microphone are turned off.
 

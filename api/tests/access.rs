@@ -1,6 +1,7 @@
 mod common;
 
 use axum::{
+    body::Body,
     extract::FromRequestParts,
     http::{Method, Request, StatusCode, header::COOKIE},
 };
@@ -8,15 +9,17 @@ use chrono::{DateTime, Duration, TimeZone, Utc};
 use common::{
     ADMIN_EMAIL, ADMIN_PASSWORD, ORIGIN, OTHER_EMAIL, OTHER_PASSWORD, TestClock, admin_cookie, api,
     cookie_from, json_body, login, other_cookie, seed_admin, seed_other, test_app, try_login,
+    waits_for_a_lock,
 };
 use serde_json::json;
 use skill_trail::{
     api::app as build_app,
     auth::{CurrentSession, hash_session_token},
-    db::{self, AdminSetup},
+    db,
     state::{AppState, Clock},
 };
 use sqlx::PgPool;
+use tower::ServiceExt;
 
 #[sqlx::test]
 async fn an_address_and_password_open_an_account_that_keeps_its_language(pool: PgPool) {
@@ -170,14 +173,17 @@ async fn the_administrator_is_set_up_once_and_only_with_a_good_password(pool: Pg
     ] {
         assert!(db::admin_init(&pool, email, password).await.is_err());
     }
-    assert_eq!(
-        db::admin_init(&pool, ADMIN_EMAIL, ADMIN_PASSWORD)
-            .await
-            .unwrap(),
-        AdminSetup::Created
-    );
-    let again = db::admin_init(&pool, OTHER_EMAIL, OTHER_PASSWORD).await;
-    assert!(again.is_err());
+    let nothing_there = db::admin_take_over(&pool, ADMIN_EMAIL, ADMIN_PASSWORD).await;
+    assert!(nothing_there.is_err());
+    db::admin_init(&pool, ADMIN_EMAIL, ADMIN_PASSWORD)
+        .await
+        .unwrap();
+    for again in [
+        db::admin_init(&pool, OTHER_EMAIL, OTHER_PASSWORD).await,
+        db::admin_take_over(&pool, OTHER_EMAIL, OTHER_PASSWORD).await,
+    ] {
+        assert!(again.is_err());
+    }
 
     let session = admin_cookie(&app).await;
     let other = try_login(&app, OTHER_EMAIL, OTHER_PASSWORD).await;
@@ -243,6 +249,94 @@ async fn repeated_failed_logins_are_slowed_down(pool: PgPool) {
     // Nobody else notices, and signing in often is not guessing.
     for _ in 0..10 {
         other_cookie(&app).await;
+    }
+}
+
+#[sqlx::test]
+async fn guesses_from_one_address_leave_the_owner_at_another_alone(pool: PgPool) {
+    seed_admin(&pool).await;
+    let app = test_app(pool, TestClock::default_test());
+    let sign_in = async |address: &str, password: &str| {
+        let body = json!({"email": ADMIN_EMAIL, "password": password});
+        let request = Request::builder()
+            .method(Method::POST)
+            .uri("/api/auth/login")
+            .header("origin", ORIGIN)
+            .header("content-type", "application/json")
+            .header("x-forwarded-for", address)
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        app.clone().oneshot(request).await.unwrap().status()
+    };
+    for number in 0..5 {
+        // What the sender writes in front does not make it another address.
+        let address = format!("198.51.100.{number}, 192.0.2.1");
+        let status = sign_in(&address, "a wrong password").await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+    let guesser = sign_in("192.0.2.1", ADMIN_PASSWORD).await;
+    assert_eq!(guesser, StatusCode::TOO_MANY_REQUESTS);
+    let owner = sign_in("203.0.113.7", ADMIN_PASSWORD).await;
+    assert_eq!(owner, StatusCode::OK);
+}
+
+#[sqlx::test]
+async fn trouble_with_the_database_does_not_count_as_guessing(pool: PgPool) {
+    seed_admin(&pool).await;
+    let app = test_app(pool.clone(), TestClock::default_test());
+    sqlx::query("ALTER TABLE accounts RENAME TO away")
+        .execute(&pool)
+        .await
+        .unwrap();
+    for _ in 0..10 {
+        let response = try_login(&app, ADMIN_EMAIL, ADMIN_PASSWORD).await;
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    }
+    sqlx::query("ALTER TABLE away RENAME TO accounts")
+        .execute(&pool)
+        .await
+        .unwrap();
+    admin_cookie(&app).await;
+}
+
+#[sqlx::test]
+async fn a_sign_in_on_its_way_does_not_survive_a_new_password_or_a_block(pool: PgPool) {
+    seed_admin(&pool).await;
+    let app = test_app(pool.clone(), TestClock::default_test());
+    for change in [
+        "UPDATE accounts SET blocked_at = now()",
+        "UPDATE accounts SET blocked_at = NULL, password_hash = 'another one'",
+    ] {
+        let mut transaction = pool.begin().await.unwrap();
+        sqlx::query(change)
+            .execute(&mut *transaction)
+            .await
+            .unwrap();
+        // The old password is still right when it is checked.
+        let signing_in = tokio::spawn({
+            let app = app.clone();
+            async move { try_login(&app, ADMIN_EMAIL, ADMIN_PASSWORD).await }
+        });
+        assert!(waits_for_a_lock(&pool, &signing_in).await, "{change}");
+        sqlx::query("DELETE FROM sessions")
+            .execute(&mut *transaction)
+            .await
+            .unwrap();
+        transaction.commit().await.unwrap();
+
+        let response = signing_in.await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{change}");
+        assert!(response.headers().get("set-cookie").is_none());
+        let sessions: i64 = sqlx::query_scalar("SELECT count(*) FROM sessions")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(sessions, 0, "{change}");
+        // For the next round.
+        sqlx::query("UPDATE accounts SET blocked_at = NULL")
+            .execute(&pool)
+            .await
+            .unwrap();
     }
 }
 
