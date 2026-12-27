@@ -212,6 +212,21 @@ async fn one_account_can_neither_see_nor_change_anything_of_another(pool: PgPool
         let response = api(&app, method, uri, Some(body), Some(&stranger)).await;
         assert_eq!(response.status(), StatusCode::OK, "{uri}");
     }
+    // Also a page with an id that the owner has used for another one.
+    let mut page = taken(&own_book);
+    page["requestId"] = json!("page-1");
+    for status in [StatusCode::CREATED, StatusCode::OK] {
+        let response = api(
+            &app,
+            Method::POST,
+            "/api/readings",
+            Some(page.clone()),
+            Some(&stranger),
+        )
+        .await;
+        assert_eq!(response.status(), status);
+        assert_eq!(json_body(response).await["bookId"], own_book);
+    }
     assert_eq!(view(&app, &owner).await, unchanged);
 }
 
