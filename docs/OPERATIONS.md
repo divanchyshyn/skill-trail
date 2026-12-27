@@ -23,6 +23,7 @@ A backup is saved **every night at 03:00**; see [Backup and restore](#backup-and
 | Backups | Private bucket `skill-trail-prod-backups` in `europe-north1`; job and timer `skill-trail-backup` |
 | Runs backups | `skill-trail-backup@skill-trail-prod.iam.gserviceaccount.com` |
 | Runs password jobs | `skill-trail-accounts@skill-trail-prod.iam.gserviceaccount.com` |
+| Logs | Kept for 30 days in the log bucket `skill-trail-logs` in Finland. The rule `_Default` sends them there; Google's own bucket has no fixed place. Changes to the project itself stay with Google, as in every project |
 | Cost alert | `Skill Trail production guard`: 10 NOK. It warns; it does not stop spending |
 
 Rules for production:
@@ -50,7 +51,7 @@ The saved image expires after 14 days. If the workflow says it is missing, run C
 
 ### How the access is set up
 
-Done once, on 2026-12-22. The GitHub environment `production` allows only `main` and needs the user's approval. The repository variable `GCP_WORKLOAD_IDENTITY_PROVIDER` names the Google provider `skill-trail-production` in the pool `github-skill-trail`, which trusts only this repository, `main` and that environment. The release account can publish images, update the service and the migration job, act as the runtime account, read logs and see the database secret's metadata, but not its value. The full setup commands are in the [earlier version of this document](https://github.com/divanchyshyn/skill-trail/blob/156e96d39abee5f4063c212285366449f5b35530/docs/OPERATIONS.md#automated-release-setup).
+Done once, on 2026-12-22. The GitHub environment `production` allows only `main` and needs the user's approval. The repository variable `GCP_WORKLOAD_IDENTITY_PROVIDER` names the Google provider `skill-trail-production` in the pool `github-skill-trail`, which trusts only this repository, `main` and that environment. The release account can publish images, update the service and the migration job, act as the runtime account, read the logs of the project and of `skill-trail-logs`, and see the database secret's metadata, but not its value. The full setup commands are in the [earlier version of this document](https://github.com/divanchyshyn/skill-trail/blob/156e96d39abee5f4063c212285366449f5b35530/docs/OPERATIONS.md#automated-release-setup).
 
 ## Rollback
 
@@ -271,7 +272,7 @@ The user deletes the project `restore-practice` in Neon, in its settings. **The 
 
 ### How the daily backup works
 
-Every night at 03:00 Cloud Scheduler starts the Cloud Run job `skill-trail-backup`. It writes one file to a private bucket in Finland. Files are never deleted automatically; a deleted file can be brought back for 90 days. An account of its own does this, so the site itself cannot touch the backups. Each release gives the job the new image. The timetable itself is kept in Belgium (`europe-west1`), because Finland does not offer it; it holds no family data.
+Every night at 03:00 Cloud Scheduler starts the Cloud Run job `skill-trail-backup`. It writes one file to a private bucket in Finland. A file is deleted after 60 days and can be brought back for 30 more. Then it is gone, as the privacy page promises, so change the text there if you change this. An account of its own does this, so the site itself cannot touch the backups. Each release gives the job the new image. The timetable itself is kept in Belgium (`europe-west1`), because Finland does not offer it; it holds no family data.
 
 A run that fails or cannot start sends an email. A second email, "Alert recovered", follows after some minutes. It only means that no new failure came in, **not that a backup was saved**: start the job again or check the newest file. No email is sent if someone pauses the schedule or the whole project stops. Look now and then whether the newest file is from last night:
 
