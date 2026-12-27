@@ -114,7 +114,12 @@ mod tests {
         let contact = Contact::parse(" Kari Nordmann <kari@example.test> ").unwrap();
         assert_eq!(contact.name, "Kari Nordmann");
         assert_eq!(contact.email, "kari@example.test");
-        for wrong in ["kari@example.test", "<kari@example.test>", "Kari <kari>", "Kari"] {
+        for wrong in [
+            "kari@example.test",
+            "<kari@example.test>",
+            "Kari <kari>",
+            "Kari",
+        ] {
             assert_eq!(Contact::parse(wrong), None, "{wrong}");
         }
     }

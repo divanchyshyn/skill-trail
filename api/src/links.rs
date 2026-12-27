@@ -446,7 +446,11 @@ pub async fn send_notice(
     });
     if let Err(error) = counted.await {
         tracing::warn!(?error, "a notice was not sent");
-    } else if let Err(error) = state.mailer.send(letter.to(email, language, state.public_origin())).await {
+    } else if let Err(error) = state
+        .mailer
+        .send(letter.to(email, language, state.public_origin()))
+        .await
+    {
         tracing::warn!(%error, "a notice was not sent");
     }
 }

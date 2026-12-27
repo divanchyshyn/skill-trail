@@ -49,7 +49,10 @@ async fn health_reports_the_real_database_as_up() {
 async fn the_contact_is_for_everybody_and_may_be_missing() {
     let state = AppState::with_clock(test_pool().await, ORIGIN, false, TestClock::default_test());
     let nobody = get(&app(state.clone(), None), "/api/contact").await;
-    assert_eq!(json_body(nobody).await, json!({"name": null, "email": null}));
+    assert_eq!(
+        json_body(nobody).await,
+        json!({"name": null, "email": null})
+    );
     let state = state.with_contact(Contact::parse("Kari Nordmann <kari@example.test>"));
     let somebody = get(&app(state, None), "/api/contact").await;
     assert_eq!(
