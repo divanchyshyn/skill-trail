@@ -22,7 +22,10 @@ export function PrivacyPage({ language: first, onClose }: PrivacyPageProps) {
     api.contact().then(setContact, () => undefined)
   }, [])
 
-  useEffect(() => window.scrollTo(0, 0), [])
+  useEffect(() => {
+    // Returns a promise in new browsers, which an effect must not do.
+    void window.scrollTo(0, 0)
+  }, [])
 
   return (
     <GateFrame title={text.title} language={language} onLanguageChange={setLanguage} wide>
