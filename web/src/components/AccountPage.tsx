@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 
 import { api } from '../api'
 import type { Copy } from '../i18n'
@@ -45,17 +45,28 @@ export function AccountPage({ copy, account, onSession, onDeleted }: AccountPage
         {account.admin ? (
           <p className="form-note">{copy.account.adminStays}</p>
         ) : (
-          <DeleteAccount copy={copy} onDeleted={onDeleted} />
+          <DeleteAccount copy={copy} email={account.email ?? ''} onDeleted={onDeleted} />
         )}
       </SettingsGroup>
     </div>
   )
 }
 
+interface OpenButtonProps {
+  label: string
+  /** The form has just closed, so the focus comes back here. */
+  wasOpen: boolean
+  onOpen: () => void
+}
+
 /** A button that opens a form. What came of the form stays when it has closed again. */
-function OpenButton({ label, onOpen }: { label: string; onOpen: () => void }) {
+function OpenButton({ label, wasOpen, onOpen }: OpenButtonProps) {
+  const button = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (wasOpen) button.current?.focus()
+  }, [wasOpen])
   return (
-    <button className="button button-secondary" type="button" onClick={onOpen}>
+    <button className="button button-secondary" type="button" ref={button} onClick={onOpen}>
       {label}
     </button>
   )
@@ -63,6 +74,8 @@ function OpenButton({ label, onOpen }: { label: string; onOpen: () => void }) {
 
 interface AccountFormProps {
   copy: Copy
+  /** Tells a password manager whose password is asked for. */
+  email: string
   submitLabel: string
   busy: boolean
   message: ReactNode
@@ -73,6 +86,7 @@ interface AccountFormProps {
 
 function AccountForm({
   copy,
+  email,
   submitLabel,
   busy,
   message,
@@ -80,19 +94,30 @@ function AccountForm({
   onCancel,
   children,
 }: AccountFormProps) {
+  const form = useRef<HTMLFormElement>(null)
+  useEffect(() => {
+    form.current?.querySelector<HTMLInputElement>('input:not([hidden])')?.focus()
+  }, [])
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     onSubmit()
   }
   return (
-    <form className="account-form field" onSubmit={submit} noValidate>
+    <form className="account-form field" ref={form} onSubmit={submit} noValidate>
+      <input type="email" autoComplete="username" value={email} readOnly hidden />
       {children}
       {message}
       <div className="form-actions">
         <button className="button button-primary" type="submit" disabled={busy}>
           {busy ? copy.common.loading : submitLabel}
         </button>
-        <button className="button button-secondary" type="button" onClick={onCancel}>
+        <button
+          className="button button-secondary"
+          type="button"
+          onClick={onCancel}
+          disabled={busy}
+        >
           {copy.workspace.cancel}
         </button>
       </div>
@@ -102,6 +127,7 @@ function AccountForm({
 
 function NewEmail({ copy, email }: { copy: Copy; email: string }) {
   const [open, setOpen] = useState(false)
+  const [wasOpen, setWasOpen] = useState(false)
   const [newEmail, setNewEmail] = useState('')
   const [password, setPassword] = useState('')
   const { busy, run, message, setProblem, clear } = useRequest(copy)
@@ -109,6 +135,7 @@ function NewEmail({ copy, email }: { copy: Copy; email: string }) {
   function show() {
     clear()
     setOpen(true)
+    setWasOpen(true)
   }
 
   function close() {
@@ -134,13 +161,14 @@ function NewEmail({ copy, email }: { copy: Copy; email: string }) {
     return (
       <>
         {message}
-        <OpenButton label={copy.account.changeEmail} onOpen={show} />
+        <OpenButton label={copy.account.changeEmail} wasOpen={wasOpen} onOpen={show} />
       </>
     )
   }
   return (
     <AccountForm
       copy={copy}
+      email={email}
       submitLabel={copy.gate.sendLink}
       busy={busy}
       message={message}
@@ -169,6 +197,7 @@ function NewEmail({ copy, email }: { copy: Copy; email: string }) {
 
 function NewPassword({ copy, email }: { copy: Copy; email: string }) {
   const [open, setOpen] = useState(false)
+  const [wasOpen, setWasOpen] = useState(false)
   const [password, setPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const { busy, run, message, clear } = useRequest(copy)
@@ -176,6 +205,7 @@ function NewPassword({ copy, email }: { copy: Copy; email: string }) {
   function show() {
     clear()
     setOpen(true)
+    setWasOpen(true)
   }
 
   function close() {
@@ -197,21 +227,20 @@ function NewPassword({ copy, email }: { copy: Copy; email: string }) {
     return (
       <>
         {message}
-        <OpenButton label={copy.account.changePassword} onOpen={show} />
+        <OpenButton label={copy.account.changePassword} wasOpen={wasOpen} onOpen={show} />
       </>
     )
   }
   return (
     <AccountForm
       copy={copy}
+      email={email}
       submitLabel={copy.account.savePassword}
       busy={busy}
       message={message}
       onSubmit={save}
       onCancel={close}
     >
-      {/* Only for a password manager, so that it knows whose password this is. */}
-      <input type="email" autoComplete="username" value={email} readOnly hidden />
       <PasswordField
         copy={copy}
         id="account-old-password"
@@ -258,14 +287,22 @@ function OtherDevices({ copy }: { copy: Copy }) {
   )
 }
 
-function DeleteAccount({ copy, onDeleted }: { copy: Copy; onDeleted: () => void }) {
+interface DeleteAccountProps {
+  copy: Copy
+  email: string
+  onDeleted: () => void
+}
+
+function DeleteAccount({ copy, email, onDeleted }: DeleteAccountProps) {
   const [open, setOpen] = useState(false)
+  const [wasOpen, setWasOpen] = useState(false)
   const [password, setPassword] = useState('')
   const { busy, run, message, clear } = useRequest(copy)
 
   function show() {
     clear()
     setOpen(true)
+    setWasOpen(true)
   }
 
   function close() {
@@ -287,6 +324,7 @@ function DeleteAccount({ copy, onDeleted }: { copy: Copy; onDeleted: () => void 
       {open ? (
         <AccountForm
           copy={copy}
+          email={email}
           submitLabel={copy.account.deleteConfirm}
           busy={busy}
           message={message}
@@ -302,7 +340,7 @@ function DeleteAccount({ copy, onDeleted }: { copy: Copy; onDeleted: () => void 
           />
         </AccountForm>
       ) : (
-        <OpenButton label={copy.account.deleteOpen} onOpen={show} />
+        <OpenButton label={copy.account.deleteOpen} wasOpen={wasOpen} onOpen={show} />
       )}
     </>
   )

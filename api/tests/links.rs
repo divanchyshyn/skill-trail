@@ -235,7 +235,7 @@ async fn nobody_learns_who_has_an_account_by_asking_for_a_password(pool: PgPool)
         for (status, headers, body, time) in [&known, &blocked, &unknown] {
             assert_eq!(*status, StatusCode::NO_CONTENT);
             assert_eq!((headers, body), (&known.1, &known.2));
-            assert!((2.0..5.0).contains(&time.as_secs_f64()), "{time:?}");
+            assert!((3.0..6.0).contains(&time.as_secs_f64()), "{time:?}");
         }
         tokio::time::sleep(Duration::from_secs(delay)).await;
         let posted = setup.postbox.empty();
@@ -299,6 +299,78 @@ async fn emails_are_limited_for_each_account_and_in_all(pool: PgPool) {
         1,
         "old ones are forgotten"
     );
+}
+
+#[sqlx::test]
+async fn emails_at_the_same_time_are_all_counted(pool: PgPool) {
+    let setup = setup(pool.clone()).await;
+    // While a new version starts, two servers can run at the same time.
+    let mailer = setup.postbox.open().await;
+    let second = state_with_mail(pool, setup.clock.clone(), mailer);
+    sqlx::query(
+        "INSERT INTO sent_emails (sent_at, kind) SELECT $1, 'notice' FROM generate_series(1, 249)",
+    )
+    .bind(setup.clock.now())
+    .execute(&setup.pool)
+    .await
+    .unwrap();
+    let results = tokio::join!(
+        send_password_link(&setup.state, 1, AskedBy::Administrator),
+        send_password_link(&second, 2, AskedBy::Administrator),
+        send_invitation(&setup.state, GUEST, Language::Nb),
+        send_invitation(&second, "another@example.test", Language::Nb),
+    );
+    let sent = [results.0, results.1, results.2, results.3];
+    assert_eq!(sent.iter().filter(|result| result.is_ok()).count(), 1);
+    assert_eq!(setup.postbox.empty().len(), 1);
+}
+
+#[sqlx::test]
+async fn an_email_that_is_stuck_stops_the_others_only_for_a_while(pool: PgPool) {
+    let setup = setup(pool).await;
+    let mut busy = setup.pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM accounts WHERE id = 2 FOR UPDATE")
+        .execute(&mut *busy)
+        .await
+        .unwrap();
+    let stuck = send_password_link(&setup.state, 2, AskedBy::Administrator);
+    let stuck = tokio::time::timeout(Duration::from_secs(15), stuck).await;
+    assert!(stuck.expect("it gives up").is_err());
+    send_password_link(&setup.state, 1, AskedBy::Administrator)
+        .await
+        .unwrap();
+    busy.rollback().await.unwrap();
+}
+
+#[sqlx::test]
+async fn the_owner_hears_of_a_change_even_when_whoever_made_it_leaves(pool: PgPool) {
+    let setup = setup(pool).await;
+    let cookie = other_cookie(&setup.app).await;
+    let mut busy = setup.pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM accounts WHERE id = 2 FOR UPDATE")
+        .execute(&mut *busy)
+        .await
+        .unwrap();
+    let change = tokio::spawn({
+        let app = setup.app.clone();
+        async move {
+            let body = json!({"password": OTHER_PASSWORD, "newPassword": NEW_PASSWORD});
+            let uri = "/api/account/password";
+            api(&app, Method::PUT, uri, Some(body), Some(&cookie)).await
+        }
+    });
+    assert!(waits_for_a_lock(&setup.pool, &change).await);
+    change.abort();
+    assert!(change.await.unwrap_err().is_cancelled());
+    busy.rollback().await.unwrap();
+
+    let mut told = Vec::new();
+    while told.is_empty() {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        told = setup.postbox.empty();
+    }
+    assert_eq!(told[0].to(), OTHER_EMAIL);
+    login(&setup.app, OTHER_EMAIL, NEW_PASSWORD).await;
 }
 
 #[sqlx::test]

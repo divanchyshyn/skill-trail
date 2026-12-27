@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use sqlx::{FromRow, PgConnection};
 
 use crate::{
-    accounts::{Owner, confirm},
+    accounts::{Owner, confirm, to_the_end},
     api::ApiJson,
     auth::CurrentSession,
     domain::{Language, normalize_email},
@@ -172,64 +172,67 @@ async fn open(
         .take(account_id)
         .map_err(ApiError::throttled)?;
 
-    let now = state.clock.now();
-    let mut transaction = state.pool.begin().await?;
-    links::lock_account(&mut transaction, Some(account_id)).await?;
-    let (secret, is_new): (Vec<u8>, bool) = sqlx::query_as(
-        "SELECT secret, confirmed_at IS NULL FROM admin_authenticator WHERE account_id = $1",
-    )
-    .bind(account_id)
-    .fetch_optional(&mut *transaction)
-    .await?
-    .ok_or_else(ApiError::wrong_code)?;
-    let is_right = match totp::step_of(&body.code, &secret, now) {
-        Some(step) => {
-            sqlx::query(
-                "UPDATE admin_authenticator
-             SET last_step = $2, confirmed_at = COALESCE(confirmed_at, $3)
-             WHERE account_id = $1 AND (last_step IS NULL OR last_step < $2)",
-            )
-            .bind(account_id)
-            .bind(step)
-            .bind(now)
-            .execute(&mut *transaction)
-            .await?
-            .rows_affected()
-                == 1
-        }
-        None => false,
-    };
-    if !is_right {
-        transaction.rollback().await?;
-        events::note(&state, Event::WrongCode, Some(account_id)).await;
-        return Err(ApiError::wrong_code());
-    }
-    let until = now + Duration::minutes(OPEN_MINUTES);
-    let opened = sqlx::query("UPDATE sessions SET admin_until = $2 WHERE token_hash = $1")
-        .bind(&session.token_hash)
-        .bind(until)
-        .execute(&mut *transaction)
-        .await?;
-    if opened.rows_affected() == 0 {
-        return Err(ApiError::unauthorized());
-    }
-    if is_new {
-        events::record(
-            &mut transaction,
-            Event::AuthenticatorAdded,
-            Some(account_id),
-            now,
+    to_the_end(async move {
+        let now = state.clock.now();
+        let mut transaction = state.pool.begin().await?;
+        links::lock_account(&mut transaction, Some(account_id)).await?;
+        let (secret, is_new): (Vec<u8>, bool) = sqlx::query_as(
+            "SELECT secret, confirmed_at IS NULL FROM admin_authenticator WHERE account_id = $1",
         )
-        .await?;
-    }
-    events::record(&mut transaction, Event::AdminOpened, Some(account_id), now).await?;
-    transaction.commit().await?;
-    state.admin_codes.give_back(&account_id);
+        .bind(account_id)
+        .fetch_optional(&mut *transaction)
+        .await?
+        .ok_or_else(ApiError::wrong_code)?;
+        let is_right = match totp::step_of(&body.code, &secret, now) {
+            Some(step) => {
+                sqlx::query(
+                    "UPDATE admin_authenticator
+                 SET last_step = $2, confirmed_at = COALESCE(confirmed_at, $3)
+                 WHERE account_id = $1 AND (last_step IS NULL OR last_step < $2)",
+                )
+                .bind(account_id)
+                .bind(step)
+                .bind(now)
+                .execute(&mut *transaction)
+                .await?
+                .rows_affected()
+                    == 1
+            }
+            None => false,
+        };
+        if !is_right {
+            transaction.rollback().await?;
+            events::note(&state, Event::WrongCode, Some(account_id)).await;
+            return Err(ApiError::wrong_code());
+        }
+        let until = now + Duration::minutes(OPEN_MINUTES);
+        let opened = sqlx::query("UPDATE sessions SET admin_until = $2 WHERE token_hash = $1")
+            .bind(&session.token_hash)
+            .bind(until)
+            .execute(&mut *transaction)
+            .await?;
+        if opened.rows_affected() == 0 {
+            return Err(ApiError::unauthorized());
+        }
+        if is_new {
+            events::record(
+                &mut transaction,
+                Event::AuthenticatorAdded,
+                Some(account_id),
+                now,
+            )
+            .await?;
+        }
+        events::record(&mut transaction, Event::AdminOpened, Some(account_id), now).await?;
+        transaction.commit().await?;
+        state.admin_codes.give_back(&account_id);
 
-    if is_new {
-        owner.tell(&state, Letter::AuthenticatorAdded).await;
-    }
-    Ok(Json(json!({"hasAuthenticator": true, "secondsLeft": OPEN_MINUTES * 60})))
+        if is_new {
+            owner.tell(&state, Letter::AuthenticatorAdded).await;
+        }
+        Ok(Json(json!({"hasAuthenticator": true, "secondsLeft": OPEN_MINUTES * 60})))
+    })
+    .await
 }
 
 async fn close(
@@ -454,23 +457,26 @@ async fn delete(
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<StatusCode, ApiError> {
-    let mut transaction = state.pool.begin().await?;
-    somebody_else(&mut transaction, id).await?;
-    let (email, language): (Option<String>, String) =
-        sqlx::query_as("DELETE FROM accounts WHERE id = $1 RETURNING email, language")
-            .bind(id)
-            .fetch_one(&mut *transaction)
-            .await?;
-    let now = state.clock.now();
-    events::record(&mut transaction, Event::Deleted, Some(id), now).await?;
-    transaction.commit().await?;
-    if let (Some(email), Some(language)) = (email, Language::from_db(&language)) {
-        let owner = Owner {
-            account_id: None,
-            email,
-            language,
-        };
-        owner.tell(&state, Letter::AccountDeleted).await;
-    }
-    Ok(StatusCode::NO_CONTENT)
+    to_the_end(async move {
+        let mut transaction = state.pool.begin().await?;
+        somebody_else(&mut transaction, id).await?;
+        let (email, language): (Option<String>, String) =
+            sqlx::query_as("DELETE FROM accounts WHERE id = $1 RETURNING email, language")
+                .bind(id)
+                .fetch_one(&mut *transaction)
+                .await?;
+        let now = state.clock.now();
+        events::record(&mut transaction, Event::Deleted, Some(id), now).await?;
+        transaction.commit().await?;
+        if let (Some(email), Some(language)) = (email, Language::from_db(&language)) {
+            let owner = Owner {
+                account_id: None,
+                email,
+                language,
+            };
+            owner.tell(&state, Letter::AccountDeleted).await;
+        }
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
 }

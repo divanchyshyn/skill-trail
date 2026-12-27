@@ -16,7 +16,10 @@ beforeEach(() => {
   server.signedIn = false
 })
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 function open(address: string) {
   window.history.replaceState(null, '', address)
@@ -27,6 +30,20 @@ const heading = (name: string) => screen.findByRole('heading', { name })
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } })
+
+/** A page that somebody has read here, and that the server does not have. */
+function leavePageOf(accountId: number) {
+  const page = {
+    requestId: 'a'.repeat(32),
+    bookId: 1,
+    activityDate: '2026-12-20',
+    pages: 1,
+    activeSeconds: 100,
+  }
+  writeStored('account', accountId)
+  writeStored('reading', { clock: { phase: 'idle' }, bookId: null, waiting: [page] })
+}
+const isPageHere = () => JSON.stringify(readStored('reading')).includes('a'.repeat(32))
 
 describe('a link in an email', () => {
   it('is known by its page and its secret', () => {
@@ -72,6 +89,44 @@ describe('a link in an email', () => {
     expect(server.links.size).toBe(1)
   })
 
+  it('asks before somebody who joins takes away the pages of another reader', async () => {
+    leavePageOf(1)
+    server.links.set('abc', { purpose: 'invite', email: 'guest@example.test', language: 'en' })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    open('#/join/abc')
+    await heading('Welcome aboard')
+    type('Password', 'nine orange crabs')
+    press('Join')
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('Another reader has pages'))
+    expect(server.links.size).toBe(1)
+    expect(isPageHere()).toBe(true)
+
+    confirm.mockReturnValue(true)
+    press('Join')
+    expect(await screen.findByRole('button', { name: 'For grown-ups' })).toBeInTheDocument()
+    expect(isPageHere()).toBe(false)
+    expect(server.readings).toEqual([])
+  })
+
+  it('does not end in the dive of somebody else after a new password', async () => {
+    server.signedIn = true
+    server.links.set('abc', { purpose: 'password', email: 'other@example.test', language: 'en' })
+    open('#/new-password/abc')
+    await heading('Somebody is signed in')
+    expect(screen.getByText(/^This link is for another account/)).toBeInTheDocument()
+    expect(server.links.size).toBe(1)
+  })
+
+  it('works on a device that is signed in to the same account', async () => {
+    server.signedIn = true
+    server.links.set('abc', { purpose: 'password', email: server.account.email, language: 'en' })
+    open('#/new-password/abc')
+    await heading('Choose a new password')
+    type('New password', 'nine orange crabs')
+    press('Save password')
+    expect(await screen.findByText(/^Your new password is saved/)).toBeInTheDocument()
+  })
+
   it('sets a new password, and then asks for it', async () => {
     server.links.set('abc', { purpose: 'password', email: server.account.email, language: 'en' })
     open('#/new-password/abc')
@@ -99,9 +154,23 @@ describe('a link in an email', () => {
     expect(screen.getByText('new@example.test')).toBeInTheDocument()
     press('Use this address')
     await heading('Done')
+    expect(screen.getByRole('heading', { name: 'Done' })).toHaveFocus()
+    expect(window.location.hash).toBe('#/')
     expect(server.account.email).toBe('new@example.test')
     press('To the dive')
     expect(await screen.findByRole('button', { name: 'Start' })).toBeInTheDocument()
+  })
+
+  it('asks to sign in again when the session has ended meanwhile', async () => {
+    server.signedIn = true
+    server.links.set('abc', { purpose: 'email', email: 'new@example.test', language: 'en' })
+    open('#/new-email/abc')
+    await heading('Confirm the address')
+    server.signedIn = false
+    press('Use this address')
+    await heading('Welcome back')
+    expect(screen.getByRole('status')).toHaveTextContent('Sign in with your old address first.')
+    expect(window.location.hash).toBe('#/new-email/abc')
   })
 
   it('says so when it is used up, or meant for something else', async () => {
@@ -129,6 +198,43 @@ describe('a link in an email', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Kunne ikke laste Skill Trail.')
     press('Prøv igjen')
     await heading('Velkommen om bord')
+  })
+})
+
+describe('signing in where another reader has pages', () => {
+  it('asks first, and leaves them alone if the answer is no', async () => {
+    leavePageOf(2)
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    open('#/')
+    await heading('Velkommen tilbake')
+    const signIn = () => {
+      type('E-post', server.account.email)
+      type('Passord', server.account.password)
+      press('Logg inn')
+    }
+    signIn()
+    await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(server.signedIn).toBe(false))
+    expect(screen.getByRole('heading', { name: 'Velkommen tilbake' })).toBeInTheDocument()
+    expect(isPageHere()).toBe(true)
+
+    confirm.mockReturnValue(true)
+    signIn()
+    expect(await screen.findByRole('button', { name: 'Start' })).toBeInTheDocument()
+    expect(isPageHere()).toBe(false)
+  })
+
+  it('does not ask when they are the reader’s own', async () => {
+    leavePageOf(1)
+    const confirm = vi.spyOn(window, 'confirm')
+    open('#/')
+    await heading('Velkommen tilbake')
+    type('E-post', server.account.email)
+    type('Passord', server.account.password)
+    press('Logg inn')
+    expect(await screen.findByRole('button', { name: 'Start' })).toBeInTheDocument()
+    expect(confirm).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(server.readings).toHaveLength(1))
   })
 })
 

@@ -13,3 +13,8 @@ export function emailLinkFrom(hash: string): EmailLink | null {
   const page = pages.find((candidate) => candidate === name)
   return start === '#' && page && token && rest.length === 0 ? { page, token } : null
 }
+
+/** After a link has been used, its secret has no business in the address or the history. */
+export function leaveLinkAddress() {
+  window.history.replaceState(null, '', '#/')
+}

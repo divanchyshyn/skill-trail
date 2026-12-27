@@ -26,7 +26,7 @@ export type GateNotice = 'sessionExpired' | 'passwordSaved' | 'signInToConfirm' 
 interface GateProps {
   language: Language
   onLanguageChange: (language: Language) => void
-  onAuthenticated: (session: Session) => void
+  onAuthenticated: (session: Session) => Promise<void>
   notice: GateNotice | null
 }
 
@@ -49,7 +49,7 @@ export function Gate({ language, onLanguageChange, onAuthenticated, notice }: Ga
     try {
       const session = await api.login(email, password)
       setPassword('')
-      onAuthenticated(session)
+      await onAuthenticated(session)
     } catch (requestError) {
       const code = requestError instanceof ApiError ? requestError.code : ''
       setError(errors[code] ?? 'signInFailed')

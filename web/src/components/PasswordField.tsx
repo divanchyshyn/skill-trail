@@ -44,8 +44,7 @@ export function PasswordField({
         />
         <button
           type="button"
-          aria-pressed={shown}
-          aria-label={copy.account.showPassword}
+          aria-label={shown ? copy.account.hidePassword : copy.account.showPassword}
           onClick={() => setShown(!shown)}
         >
           {shown ? copy.account.hide : copy.account.show}
