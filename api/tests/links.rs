@@ -2,106 +2,32 @@
 
 mod common;
 
-use std::{
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
 use axum::{
-    Router,
     http::{HeaderMap, Method, StatusCode, header::SET_COOKIE},
     response::Response,
 };
 use chrono::{TimeDelta, TimeZone, Utc};
 use common::{
-    ADMIN_EMAIL, ADMIN_PASSWORD, ORIGIN, OTHER_EMAIL, OTHER_PASSWORD, Postbox, TestClock,
-    admin_cookie, api, cookie_from, create_book, create_reading, json_body, login, other_cookie,
-    seed_admin, seed_other, state_with_mail, try_login, waits_for_a_lock,
+    ADMIN_EMAIL, ADMIN_PASSWORD, ORIGIN, OTHER_EMAIL, OTHER_PASSWORD, TestClock, admin_cookie, api,
+    cookie_from, create_book, create_reading, expect_error, is_signed_in, json_body, login,
+    other_cookie, seed_admin, seed_other, setup, state_with_mail, try_login, waits_for_a_lock,
 };
 use http_body_util::BodyExt;
-use serde_json::{Value, json};
+use serde_json::json;
 use skill_trail::{
     api::app,
     db,
     domain::Language,
     links::{AskedBy, send_invitation, send_password_link},
     mail::{MailError, Mailer},
-    state::{AppState, Clock},
+    state::Clock,
 };
 use sqlx::PgPool;
 
 const GUEST: &str = "guest@example.test";
 const NEW_PASSWORD: &str = "nine orange crabs";
-
-struct Setup {
-    pool: PgPool,
-    clock: Arc<TestClock>,
-    postbox: Postbox,
-    state: AppState,
-    app: Router,
-}
-
-/// An app with the administrator, another reader (number 2) and a place for emails.
-async fn setup(pool: PgPool) -> Setup {
-    seed_admin(&pool).await;
-    assert_eq!(seed_other(&pool).await, 2);
-    let clock = TestClock::default_test();
-    let postbox = Postbox::default();
-    let state = state_with_mail(pool.clone(), clock.clone(), postbox.open().await);
-    let app = app(state.clone(), None);
-    Setup {
-        pool,
-        clock,
-        postbox,
-        state,
-        app,
-    }
-}
-
-impl Setup {
-    fn later(&self, time: TimeDelta) {
-        self.clock.set(self.clock.now() + time);
-    }
-
-    async fn post(&self, uri: &str, body: Value, cookie: Option<&str>) -> Response {
-        api(&self.app, Method::POST, uri, Some(body), cookie).await
-    }
-
-    async fn forgot(&self, email: &str) -> Response {
-        self.post("/api/auth/forgot-password", json!({"email": email}), None)
-            .await
-    }
-
-    /// Asks for a new password and returns the secret from the letter.
-    async fn password_link(&self, email: &str) -> String {
-        assert_eq!(self.forgot(email).await.status(), StatusCode::NO_CONTENT);
-        self.postbox.only_link(email, "new-password")
-    }
-
-    async fn invite(&self, email: &str) -> String {
-        send_invitation(&self.state, email, Language::Nb)
-            .await
-            .unwrap();
-        self.postbox.only_link(email, "join")
-    }
-
-    async fn count(&self, table: &str) -> i64 {
-        sqlx::query_scalar(&format!("SELECT count(*) FROM {table}"))
-            .fetch_one(&self.pool)
-            .await
-            .unwrap()
-    }
-}
-
-async fn is_signed_in(app: &Router, cookie: &str) -> bool {
-    let response = api(app, Method::GET, "/api/auth/session", None, Some(cookie)).await;
-    response.status() == StatusCode::OK
-}
-
-async fn expect_error(response: Response, status: StatusCode, code: &str) {
-    assert_eq!(response.status(), status);
-    assert_eq!(json_body(response).await["error"]["code"], code);
-}
 
 #[sqlx::test]
 async fn an_invitation_becomes_an_empty_account_of_its_own_once(pool: PgPool) {

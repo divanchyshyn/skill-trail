@@ -2,55 +2,16 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 
 import { api } from '../api'
 import type { Copy } from '../i18n'
-import { problemText } from '../problem'
 import type { Session } from '../types'
 import { PasswordField } from './PasswordField'
+import { SettingsGroup } from './SettingsGroup'
+import { useRequest } from './useRequest'
 
 interface AccountPageProps {
   copy: Copy
   account: Session
   onSession: (session: Session) => void
   onDeleted: () => void
-}
-
-/** Runs one request at a time and keeps what came of it. */
-function useRequest(copy: Copy) {
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState('')
-  const [notice, setNotice] = useState('')
-
-  async function run(work: () => Promise<string | void>) {
-    setBusy(true)
-    setProblem('')
-    setNotice('')
-    try {
-      setNotice((await work()) ?? '')
-    } catch (error) {
-      setProblem(problemText(error, copy))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const message = (
-    <>
-      {problem && (
-        <p className="form-error" role="alert">
-          {problem}
-        </p>
-      )}
-      {notice && (
-        <p className="form-success" role="status">
-          {notice}
-        </p>
-      )}
-    </>
-  )
-  const clear = () => {
-    setProblem('')
-    setNotice('')
-  }
-  return { busy, run, message, setProblem, clear }
 }
 
 export function AccountPage({ copy, account, onSession, onDeleted }: AccountPageProps) {
@@ -70,33 +31,24 @@ export function AccountPage({ copy, account, onSession, onDeleted }: AccountPage
 
   return (
     <div className="area-page">
-      <Group title={copy.account.emailTitle}>
+      <SettingsGroup title={copy.account.emailTitle}>
         <p className="account-address">{account.email}</p>
         <NewEmail copy={copy} email={account.email ?? ''} />
-      </Group>
-      <Group title={copy.gate.password}>
+      </SettingsGroup>
+      <SettingsGroup title={copy.gate.password}>
         <NewPassword copy={copy} email={account.email ?? ''} />
-      </Group>
-      <Group title={copy.account.devicesTitle}>
+      </SettingsGroup>
+      <SettingsGroup title={copy.account.devicesTitle}>
         <OtherDevices copy={copy} />
-      </Group>
-      <Group title={copy.account.deleteTitle}>
+      </SettingsGroup>
+      <SettingsGroup title={copy.account.deleteTitle}>
         {account.admin ? (
           <p className="form-note">{copy.account.adminStays}</p>
         ) : (
           <DeleteAccount copy={copy} onDeleted={onDeleted} />
         )}
-      </Group>
+      </SettingsGroup>
     </div>
-  )
-}
-
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="settings-group">
-      <h2>{title}</h2>
-      {children}
-    </section>
   )
 }
 

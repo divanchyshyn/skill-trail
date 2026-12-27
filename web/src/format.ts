@@ -34,6 +34,17 @@ export function formatDate(isoDate: string, language: Language): string {
   }).format(date)
 }
 
+/** The day in Oslo, and the time too if it is asked for. */
+export function formatMoment(moment: string, language: Language, withTime = false): string {
+  return new Intl.DateTimeFormat(localeFor(language), {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    ...(withTime && { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }),
+    timeZone: 'Europe/Oslo',
+  }).format(new Date(moment))
+}
+
 /** A day in words: "Fredag 25. desember", with the year when it is not this year. */
 export function formatDay(isoDate: string, today: string, language: Language): string {
   const text = new Intl.DateTimeFormat(localeFor(language), {

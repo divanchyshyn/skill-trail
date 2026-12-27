@@ -29,6 +29,7 @@ use skill_trail::{
     db,
     domain::Language,
     library::Library,
+    links::send_invitation,
     mail::Mailer,
     passwords,
     state::{AppState, Clock},
@@ -168,6 +169,76 @@ async fn take_letter(
         letter,
     });
     StatusCode::ACCEPTED
+}
+
+pub struct Setup {
+    pub pool: PgPool,
+    pub clock: Arc<TestClock>,
+    pub postbox: Postbox,
+    pub state: AppState,
+    pub app: Router,
+}
+
+/// An app with the administrator, another reader (number 2) and a place for emails.
+pub async fn setup(pool: PgPool) -> Setup {
+    seed_admin(&pool).await;
+    assert_eq!(seed_other(&pool).await, 2);
+    let clock = TestClock::default_test();
+    let postbox = Postbox::default();
+    let state = state_with_mail(pool.clone(), clock.clone(), postbox.open().await);
+    let app = app(state.clone(), None);
+    Setup {
+        pool,
+        clock,
+        postbox,
+        state,
+        app,
+    }
+}
+
+impl Setup {
+    pub fn later(&self, time: chrono::TimeDelta) {
+        self.clock.set(self.clock.now() + time);
+    }
+
+    pub async fn post(&self, uri: &str, body: Value, cookie: Option<&str>) -> Response {
+        api(&self.app, Method::POST, uri, Some(body), cookie).await
+    }
+
+    pub async fn forgot(&self, email: &str) -> Response {
+        self.post("/api/auth/forgot-password", json!({"email": email}), None)
+            .await
+    }
+
+    /// Asks for a new password and returns the secret from the letter.
+    pub async fn password_link(&self, email: &str) -> String {
+        assert_eq!(self.forgot(email).await.status(), StatusCode::NO_CONTENT);
+        self.postbox.only_link(email, "new-password")
+    }
+
+    pub async fn invite(&self, email: &str) -> String {
+        send_invitation(&self.state, email, Language::Nb)
+            .await
+            .unwrap();
+        self.postbox.only_link(email, "join")
+    }
+
+    pub async fn count(&self, table: &str) -> i64 {
+        sqlx::query_scalar(&format!("SELECT count(*) FROM {table}"))
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
+    }
+}
+
+pub async fn is_signed_in(app: &Router, cookie: &str) -> bool {
+    let response = api(app, Method::GET, "/api/auth/session", None, Some(cookie)).await;
+    response.status() == StatusCode::OK
+}
+
+pub async fn expect_error(response: Response, status: StatusCode, code: &str) {
+    assert_eq!(response.status(), status);
+    assert_eq!(json_body(response).await["error"]["code"], code);
 }
 
 /// A file with the outside of a JPEG picture and a mark to tell it by. Nothing decodes it here.
