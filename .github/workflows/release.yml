@@ -35,6 +35,7 @@ env:
   GCP_SERVICE: skill-trail
   GCP_MIGRATION_JOB: skill-trail-migrate
   GCP_BACKUP_JOB: skill-trail-backup
+  GCP_LOG_BUCKET: skill-trail-logs
   GCP_ARTIFACT_REPOSITORY: skill-trail
   GCP_IMAGE_NAME: app
   GCP_IMAGE_REPOSITORY: europe-north1-docker.pkg.dev/skill-trail-prod/skill-trail/app
@@ -199,6 +200,7 @@ jobs:
           status_ready=false
           for attempt in {1..20}; do
             gcloud logging read "$status_filter" --project="$GCP_PROJECT" \
+              --bucket="$GCP_LOG_BUCKET" --location="$GCP_REGION" --view=_AllLogs \
               --limit=50 --format=json --order=asc > migration-status-logs.json
             if node .github/scripts/release/migration-status.mjs migration-status-logs.json \
                 > migration-status-output.txt 2> migration-status-error.txt; then
@@ -269,6 +271,7 @@ jobs:
           found=false
           for attempt in {1..20}; do
             gcloud logging read "$sentinel_filter" --project="$GCP_PROJECT" \
+              --bucket="$GCP_LOG_BUCKET" --location="$GCP_REGION" --view=_AllLogs \
               --limit=50 --format=json --order=asc > migration-logs.json
             if jq -e 'any(.[]; ((.textPayload // .jsonPayload.message // "") | contains("Migrations applied.")))' migration-logs.json >/dev/null; then
               found=true
@@ -367,6 +370,7 @@ jobs:
           node .github/scripts/release/smoke.mjs "$PUBLIC_ORIGIN" "$service_url"
           sleep 30
           errors="$(gcloud logging read "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"$GCP_SERVICE\" AND resource.labels.revision_name=\"$REVISION\" AND severity>=ERROR" \
+            --bucket="$GCP_LOG_BUCKET" --location="$GCP_REGION" --view=_AllLogs \
             --project="$GCP_PROJECT" --freshness=10m --limit=1 --format='value(severity)')"
           if [ -n "$errors" ]; then
             echo "The new revision recorded an error-level log entry." >&2

@@ -55,6 +55,15 @@ test("release promotes the CI archive rather than rebuilding it or using PR cred
   assert.doesNotMatch(workflows.release, /admin (init|reset)/);
 });
 
+test("the release reads the logs where they are kept", () => {
+  // Its account may read only this place and the two from Google, which are empty.
+  const reads = workflows.release.split("gcloud logging read").slice(1);
+  assert.equal(reads.length, 3);
+  for (const command of reads.map((text) => text.slice(0, 500))) {
+    assert.match(command, /--bucket="\$GCP_LOG_BUCKET" --location="\$GCP_REGION" --view=_AllLogs/);
+  }
+});
+
 test("the candidate image check compares Cloud Run's full repository digest", () => {
   assert.match(
     workflows.release,
