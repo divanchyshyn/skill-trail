@@ -171,7 +171,7 @@ The last two commands must show nothing. Then the user signs in with the new add
 
 ## Backup and restore
 
-An export holds everything the family would miss, but not the email address, the password or deleted readings. `skill-trail backup` makes the file and `skill-trail restore` reads it back; [ARCHITECTURE.md](ARCHITECTURE.md#export) describes both. The **Export** button in the app gives the same file, for a copy of your own.
+A backup holds the records and email addresses of all accounts, but no passwords and no deleted readings. `skill-trail backup` makes the file and `skill-trail restore` reads it back; [ARCHITECTURE.md](ARCHITECTURE.md#export) describes both. The **Export** button in the app gives the records of one account, for a copy of your own; it can be restored too.
 
 **State on 2026-12-26: running every night.** The first nightly run saved its file at 03:00 with the released version. A real backup was restored into an empty local copy, and a new backup of that copy was identical. Both kinds of failure were caused on purpose, and both emails arrived. The steps for restoring the live site have not been practised.
 
@@ -200,8 +200,10 @@ Only when the user asks, and only into an empty database. **Nobody opens the sit
      --args='restore,/backups/<FILE>.zip'
    ```
 
-   The log must say `Restored … books, … covers, … readings and … parts`. If it refuses because the database is not empty, create another empty one and start again at step 1.
+   The log must say `Restored. Accounts: …, books: …, covers: …, readings: …, parts: …`. If it refuses because the database is not empty, create another empty one and start again at step 1.
 4. Wait 20 minutes without opening the site, so that its old instance stops. The next visit starts one with the new address. Check the books and the newest readings.
+
+A backup has no passwords, so after this only the administrator can sign in. An account that was deleted after the backup was made is back; delete it again.
 
 ### Practise a restore
 
@@ -248,7 +250,7 @@ $steps = "set -e; echo practice@example.test > /tmp/account; head -c 24 /dev/ura
 & $gcloud run jobs logs read $practice $common $region --limit=20
 ```
 
-The log must say `Created the administrator's account.`, `Restored … books, … covers, … readings and … parts` and `Backup saved and checked`. Compare the numbers with the app. If it stops halfway, do step 4 and start again: a second try needs a new, empty database.
+The log must say `Created the administrator's account.`, `Restored. Accounts: …, books: …, covers: …, readings: …, parts: …` and `Backup saved and checked`. Compare the numbers with the app. If it stops halfway, do step 4 and start again: a second try needs a new, empty database.
 
 If the live address was changed, nobody opens the site. The user copies the address of the Neon project `Skill Trail` and adds it to `skill-trail-database-url` as the newest version.
 
@@ -430,6 +432,6 @@ Migrations 7 and 8 only add tables, so `skill-trail-00020-mub` and `skill-trail-
 
 Migration 9 gives every record an owner. **After its release, run [`take-over`](#set-up-or-reset-the-administrators-account) at once:** until then nobody can sign in anew, because no account has an address. Devices that are signed in keep working. A sign-in page that was open during the release has to be loaded again.
 
-The versions before it still work with the changed database, but **they know nothing about accounts and show all records to whoever has the old shared password**. Use them for rollback only while the administrator has the only account. The old password then works again, and devices that signed in with an email address have to sign in anew.
+The versions before it still work with the changed database, but **they know nothing about accounts and show all records to whoever has the old shared password**. Use them for rollback only while the administrator has the only account. The old password then works again, and devices that signed in with an email address have to sign in anew. They cannot restore the backups of the versions after them, so the backup job keeps the new version.
 
 Migration 4 replaced the old accounts with one shared password, so **revisions before `skill-trail-00011-wez` cannot be used for rollback**. Detailed records of the first releases and the domain setup are in the [earlier version of this document](https://github.com/divanchyshyn/skill-trail/blob/156e96d39abee5f4063c212285366449f5b35530/docs/OPERATIONS.md#dated-deployment-records).

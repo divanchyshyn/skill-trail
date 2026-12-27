@@ -13,15 +13,16 @@ use skill_trail::{
     config::{Config, database_url_from_env},
     db,
     domain::oslo_today,
+    export::ExportSnapshot,
     library::Library,
-    restore,
+    restore::{self, RestoreFile},
     state::AppState,
 };
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
-const USAGE: &str = "skill-trail [serve | migrate | migrate-status | admin init [--stdin] | admin take-over [--stdin] | admin reset [--stdin] | backup <folder> | restore <export file>]";
+const USAGE: &str = "skill-trail [serve | migrate | migrate-status | admin init [--stdin] | admin take-over [--stdin] | admin reset [--stdin] | backup <folder> | restore <file>]";
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -142,21 +143,33 @@ async fn admin_reset(from_stdin: bool) -> anyhow::Result<()> {
 
 async fn restore_export(file: &str) -> anyhow::Result<()> {
     let bytes = std::fs::read(file).with_context(|| format!("read {file}"))?;
-    let export = restore::read_export(&bytes, oslo_today(Utc::now()))?;
+    let content = restore::read_file(&bytes, oslo_today(Utc::now()))?;
     let pool = connect_database().await?;
-    restore::restore(&pool, &export.snapshot).await?;
+    let (made_at, snapshots) = match &content {
+        RestoreFile::One(export) => {
+            restore::restore(&pool, &export.snapshot).await?;
+            (export.exported_at, vec![&export.snapshot])
+        }
+        RestoreFile::All(backup) => {
+            restore::restore_all(&pool, backup).await?;
+            let snapshots = backup.accounts.iter().map(|(_, snapshot)| snapshot);
+            (backup.exported_at, snapshots.collect())
+        }
+    };
+    let total = |count: fn(&ExportSnapshot) -> usize| -> usize {
+        snapshots.iter().map(|snapshot| count(snapshot)).sum()
+    };
     println!(
-        "Restored {} books, {} covers, {} readings and {} parts from the export made at {}.",
-        export.snapshot.books.len(),
-        export
-            .snapshot
+        "Restored. Accounts: {}, books: {}, covers: {}, readings: {}, parts: {}. The file was made at {made_at}.",
+        snapshots.len(),
+        total(|snapshot| snapshot.books.len()),
+        total(|snapshot| snapshot
             .books
             .iter()
             .filter(|book| book.cover.is_some())
-            .count(),
-        export.snapshot.readings.len(),
-        export.snapshot.submarine.parts.len(),
-        export.exported_at
+            .count()),
+        total(|snapshot| snapshot.readings.len()),
+        total(|snapshot| snapshot.submarine.parts.len()),
     );
     Ok(())
 }

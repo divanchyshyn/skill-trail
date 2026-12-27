@@ -1,14 +1,28 @@
 mod common;
 
-use std::{fs, path::PathBuf};
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::{Cursor, Write},
+    path::PathBuf,
+};
 
-use axum::http::{Method, StatusCode};
+use axum::{
+    Router,
+    http::{Method, StatusCode},
+};
 use chrono::{DateTime, TimeZone, Utc};
-use common::{TestClock, admin_cookie, api, create_book, create_reading, seed_admin, test_app};
+use common::{
+    ADMIN_EMAIL, ADMIN_PASSWORD, OTHER_EMAIL, TestClock, admin_cookie, api, create_book,
+    create_reading, jpeg, json_body, login, other_cookie, seed_admin, seed_other, test_app,
+    try_login, waits_for_a_lock,
+};
 use http_body_util::BodyExt;
+use serde_json::{Value, json};
 use skill_trail::{
     backup::backup,
-    restore::{read_export, restore},
+    db,
+    restore::{BackupFile, RestoreFile, read_file, restore_all},
 };
 use sqlx::PgPool;
 
@@ -42,64 +56,315 @@ fn now() -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 12, 21, 12, 0, 0).unwrap()
 }
 
-#[sqlx::test]
-async fn a_backup_is_the_same_file_as_the_export_and_can_be_restored(pool: PgPool) {
-    seed_admin(&pool).await;
+type Entries = BTreeMap<String, String>;
+
+fn entries(archive: &[u8]) -> Entries {
+    let mut archive = zip::ZipArchive::new(Cursor::new(archive)).unwrap();
+    (0..archive.len())
+        .map(|index| {
+            let entry = archive.by_index(index).unwrap();
+            let name = entry.name().unwrap().into_owned();
+            (name, std::io::read_to_string(entry).unwrap())
+        })
+        .collect()
+}
+
+fn archive(entries: &Entries) -> Vec<u8> {
+    let mut archive = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, content) in entries {
+        let options = zip::write::SimpleFileOptions::default();
+        archive.start_file(name.as_str(), options).unwrap();
+        archive.write_all(content.as_bytes()).unwrap();
+    }
+    archive.finish().unwrap().into_inner()
+}
+
+fn read_backup(file: &[u8]) -> BackupFile {
+    match read_file(file, now().date_naive()).unwrap() {
+        RestoreFile::All(backup) => backup,
+        RestoreFile::One(_) => panic!("this is an export of one account"),
+    }
+}
+
+/// Two accounts with records that look alike, the second one blocked.
+async fn fill(pool: &PgPool) -> (Router, String) {
+    seed_admin(pool).await;
+    seed_other(pool).await;
     let app = test_app(pool.clone(), TestClock::new(now()));
-    let cookie = admin_cookie(&app).await;
-    let book = create_book(&app, &cookie, "Månebok").await["id"]
-        .as_i64()
-        .unwrap();
-    let reading = create_reading(&app, &cookie, book, "2026-12-20", 2, 480).await;
-    assert_eq!(reading.status(), StatusCode::CREATED);
-    sqlx::query("UPDATE submarine SET name = 'Havfruen', parts = ARRAY['drone']")
-        .execute(&pool)
+    let cookies = [admin_cookie(&app).await, other_cookie(&app).await];
+    for (cookie, pages) in cookies.iter().zip([2, 7]) {
+        let book = create_book(&app, cookie, "Månebok").await["id"].as_i64();
+        let reading = create_reading(&app, cookie, book.unwrap(), "2026-12-20", pages, 480).await;
+        assert_eq!(reading.status(), StatusCode::CREATED);
+    }
+    for change in [
+        "UPDATE submarine SET name = 'Havfruen', parts = ARRAY['drone'] WHERE id = 1",
+        "UPDATE submarine SET name = 'Nautilus' WHERE id = 2",
+        "INSERT INTO book_covers (book_id, image, pages) VALUES (2, $1, 96)",
+        "UPDATE accounts SET blocked_at = '2026-12-19T10:00:00.123456Z' WHERE id = 2",
+    ] {
+        let query = sqlx::query(change);
+        let query = if change.contains("$1") {
+            query.bind(jpeg(1))
+        } else {
+            query
+        };
+        query.execute(pool).await.unwrap();
+    }
+    let [admin, _] = cookies;
+    (app, admin)
+}
+
+/// As after `migrate` and `admin init` in a new database.
+async fn start_over(pool: &PgPool, email: &str) {
+    sqlx::query("TRUNCATE accounts RESTART IDENTITY CASCADE")
+        .execute(pool)
         .await
         .unwrap();
+    sqlx::query("ALTER TABLE books ALTER COLUMN id RESTART")
+        .execute(pool)
+        .await
+        .unwrap();
+    db::admin_init(pool, email, "nine slow turtles")
+        .await
+        .unwrap();
+}
+
+#[sqlx::test]
+async fn a_backup_brings_back_every_account(pool: PgPool) {
+    let (app, cookie) = fill(&pool).await;
     let folder = Folder::new("round-trip");
 
     let path = backup(&pool, &folder.0, now()).await.unwrap();
 
     assert_eq!(folder.files(), vec!["skill-trail-2026-12-21T120000Z.zip"]);
     let saved = fs::read(path).unwrap();
+    let files = entries(&saved);
+    assert_eq!(
+        files.keys().collect::<Vec<_>>(),
+        [
+            "accounts.json",
+            "accounts/1/skill-trail.json",
+            "accounts/2/skill-trail.json"
+        ]
+    );
     let export = api(&app, Method::GET, "/api/export", None, Some(&cookie)).await;
     let export = export.into_body().collect().await.unwrap().to_bytes();
     assert_eq!(
-        read_export(&saved, now().date_naive()).unwrap().exported_at,
-        now()
+        files["accounts/1/skill-trail.json"],
+        entries(&export)["skill-trail.json"]
     );
-    assert_eq!(json_entry(&saved), json_entry(&export));
+    for content in files.values() {
+        assert!(!content.contains("argon2"), "a password is in the backup");
+    }
 
-    sqlx::query("TRUNCATE books, book_covers, reading_records RESTART IDENTITY")
-        .execute(&pool)
-        .await
-        .unwrap();
-    sqlx::query("UPDATE submarine SET name = NULL, parts = '{}'")
-        .execute(&pool)
-        .await
-        .unwrap();
-    let file = read_export(&saved, now().date_naive()).unwrap();
-    restore(&pool, &file.snapshot).await.unwrap();
-    let rows: (i64, i64) = sqlx::query_as(
-        "SELECT (SELECT count(*) FROM books), (SELECT count(*) FROM reading_records)",
+    start_over(&pool, ADMIN_EMAIL).await;
+    let file = read_backup(&saved);
+    assert_eq!(file.exported_at, now());
+    restore_all(&pool, &file).await.unwrap();
+
+    let again = Folder::new("round-trip-again");
+    let path = backup(&pool, &again.0, now()).await.unwrap();
+    assert_eq!(entries(&fs::read(path).unwrap()), files);
+
+    // The administrator has the password from `admin init`, and nobody else has any.
+    let old = try_login(&app, ADMIN_EMAIL, ADMIN_PASSWORD).await;
+    assert_eq!(old.status(), StatusCode::UNAUTHORIZED);
+    let cookie = login(&app, ADMIN_EMAIL, "nine slow turtles").await;
+    let session = api(&app, Method::GET, "/api/auth/session", None, Some(&cookie)).await;
+    assert_eq!(json_body(session).await["admin"], true);
+    let with_password: Vec<i64> =
+        sqlx::query_scalar("SELECT id FROM accounts WHERE password_hash IS NOT NULL")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(with_password, vec![1]);
+
+    // New records and accounts continue after the restored ones.
+    assert_eq!(create_book(&app, &cookie, "Ny bok").await["id"], 3);
+    let next: i64 = sqlx::query_scalar(
+        "INSERT INTO accounts (email, language) VALUES ('third@example.test', 'nb') RETURNING id",
     )
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(rows, (1, 1));
-    let submarine: (String, Vec<String>) = sqlx::query_as("SELECT name, parts FROM submarine")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(
-        submarine,
-        ("Havfruen".to_string(), vec!["drone".to_string()])
-    );
+    assert_eq!(next, 3);
+    let error = restore_all(&pool, &file).await.unwrap_err();
+    assert!(error.to_string().contains("already contains"), "{error:#}");
 }
 
-fn json_entry(archive: &[u8]) -> String {
-    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(archive)).unwrap();
-    std::io::read_to_string(archive.by_name("skill-trail.json").unwrap()).unwrap()
+#[sqlx::test]
+async fn the_administrator_can_come_back_with_another_address(pool: PgPool) {
+    let _ = fill(&pool).await;
+    // As the backups are until `admin init` has run after the first release with accounts.
+    sqlx::query("DELETE FROM accounts WHERE id = 2")
+        .execute(&pool)
+        .await
+        .unwrap();
+    // Being blocked must not follow into the new database either.
+    sqlx::query("UPDATE accounts SET email = NULL, is_admin = FALSE, blocked_at = now()")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let folder = Folder::new("new-address");
+    let path = backup(&pool, &folder.0, now()).await.unwrap();
+    let file = read_backup(&fs::read(path).unwrap());
+
+    start_over(&pool, "new@example.test").await;
+    restore_all(&pool, &file).await.unwrap();
+    let accounts: Vec<(i64, String, bool, i64)> = sqlx::query_as(
+        "SELECT id, email, is_admin, (SELECT count(*) FROM books WHERE account_id = a.id)
+         FROM accounts a",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(accounts, vec![(1, "new@example.test".to_string(), true, 1)]);
+    let app = test_app(pool, TestClock::new(now()));
+    login(&app, "new@example.test", "nine slow turtles").await;
+}
+
+#[sqlx::test]
+async fn a_backup_that_does_not_fit_changes_nothing(pool: PgPool) {
+    let _ = fill(&pool).await;
+    let folder = Folder::new("does-not-fit");
+    let path = backup(&pool, &folder.0, now()).await.unwrap();
+    let file = read_backup(&fs::read(path).unwrap());
+
+    sqlx::query("TRUNCATE accounts CASCADE")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let error = restore_all(&pool, &file).await.unwrap_err();
+    assert!(error.to_string().contains("admin init"), "{error:#}");
+
+    // The new administrator typed the address of somebody else.
+    start_over(&pool, OTHER_EMAIL).await;
+    let error = format!("{:?}", restore_all(&pool, &file).await.unwrap_err());
+    assert!(error.contains("Account 2 has the email address"), "{error}");
+    assert!(!error.contains('@'), "{error}");
+    let state: (i64, String, i64) =
+        sqlx::query_as("SELECT id, email, (SELECT count(*) FROM books) FROM accounts")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(state, (1, OTHER_EMAIL.to_string(), 0));
+}
+
+#[sqlx::test]
+async fn only_a_whole_backup_is_accepted(pool: PgPool) {
+    let _ = fill(&pool).await;
+    let folder = Folder::new("whole");
+    let path = backup(&pool, &folder.0, now()).await.unwrap();
+    let good = entries(&fs::read(path).unwrap());
+    read_backup(&archive(&good));
+    let refuse = |files: &Entries, expected: &str| {
+        let error = read_file(&archive(files), now().date_naive()).unwrap_err();
+        let error = format!("{error:#}");
+        assert!(error.contains(expected), "{expected}: {error}");
+        assert!(!error.contains("example.test"), "{error}");
+        assert!(!error.contains("Månebok"), "{error}");
+    };
+
+    let list: Value = serde_json::from_str(&good["accounts.json"]).unwrap();
+    for (pointer, value, expected) in [
+        ("/formatVersion", json!(2), "format version 2"),
+        ("/extra", json!(1), "accounts.json is not a valid"),
+        ("/accounts/0/passwordHash", json!("x"), "not a valid"),
+        ("/accounts/0/id", json!(0), "Account 0"),
+        ("/accounts/0/id", json!(2), "Account 2 is in the file twice"),
+        ("/accounts/0/id", json!(3), "Account 3"),
+        (
+            "/accounts/1/admin",
+            json!(true),
+            "more than one administrator",
+        ),
+        ("/accounts/0/admin", json!(false), "no administrator"),
+        (
+            "/accounts/1/email",
+            json!("Other@example.test"),
+            "not an email",
+        ),
+        ("/accounts/1/email", json!(ADMIN_EMAIL), "of another one"),
+    ] {
+        let mut changed = list.clone();
+        let (parent, field) = pointer.rsplit_once('/').unwrap();
+        changed.pointer_mut(parent).unwrap()[field] = value;
+        let mut files = good.clone();
+        files.insert("accounts.json".to_string(), changed.to_string());
+        refuse(&files, expected);
+    }
+    for field in [
+        "id",
+        "email",
+        "admin",
+        "createdAt",
+        "blockedAt",
+        "lastSeenOn",
+    ] {
+        let mut changed = list.clone();
+        let account = changed["accounts"][0].as_object_mut().unwrap();
+        account.remove(field).unwrap();
+        let mut files = good.clone();
+        files.insert("accounts.json".to_string(), changed.to_string());
+        refuse(&files, "accounts.json is not a valid");
+    }
+
+    let second = "accounts/2/skill-trail.json";
+    let mut files = good.clone();
+    let records = files.remove(second).unwrap();
+    refuse(&files, "exactly one file of records");
+    files.insert("accounts/3/skill-trail.json".to_string(), records.clone());
+    refuse(&files, "Account 2");
+    let mut files = good.clone();
+    files.insert(second.to_string(), records.replace("Nautilus", " Nautilus"));
+    refuse(&files, "Account 2: The submarine's name");
+    let records: Value = serde_json::from_str(&records).unwrap();
+    for (pointers, expected) in [
+        (
+            &["/books/0/id", "/readingRecords/0/bookId"][..],
+            "Book 1 is in two accounts",
+        ),
+        (
+            &["/readingRecords/0/id"][..],
+            "Reading 1 is in two accounts",
+        ),
+    ] {
+        let mut changed = records.clone();
+        for pointer in pointers {
+            *changed.pointer_mut(pointer).unwrap() = json!(1);
+        }
+        let mut files = good.clone();
+        files.insert(second.to_string(), changed.to_string());
+        refuse(&files, expected);
+    }
+}
+
+/// Everything is from the same moment, also what is read last.
+#[sqlx::test]
+async fn a_change_during_a_backup_is_not_half_in_it(pool: PgPool) {
+    let _ = fill(&pool).await;
+    let folder = Folder::new("one-moment");
+    let mut transaction = pool.begin().await.unwrap();
+    sqlx::query("LOCK TABLE books IN ACCESS EXCLUSIVE MODE")
+        .execute(&mut *transaction)
+        .await
+        .unwrap();
+    let saving = tokio::spawn({
+        let (pool, folder) = (pool.clone(), folder.0.clone());
+        async move { backup(&pool, &folder, now()).await }
+    });
+    assert!(waits_for_a_lock(&pool, &saving).await);
+    sqlx::query("INSERT INTO books (account_id, title) VALUES (1, 'Senere'), (2, 'Senere')")
+        .execute(&mut *transaction)
+        .await
+        .unwrap();
+    transaction.commit().await.unwrap();
+
+    let path = saving.await.unwrap().unwrap();
+    for (name, content) in entries(&fs::read(path).unwrap()) {
+        assert!(!content.contains("Senere"), "{name}");
+    }
 }
 
 #[sqlx::test]

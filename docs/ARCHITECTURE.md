@@ -114,17 +114,23 @@ Corrections overwrite the old values; no history is kept.
 
 It holds the records of one account, and never the email address, the password hash, sessions or deleted readings. New kinds of data must be added to it, and to the restore below.
 
-`skill-trail backup <folder>` writes the same ZIP file into a folder, named after the time in UTC. It never replaces a file, reads the result back and checks that a restore would accept it. If anything is wrong it ends with an error.
+`skill-trail backup <folder>` writes all accounts into one ZIP file, named after the time in UTC:
 
-`skill-trail restore <file>` reads an export back, either the ZIP file or the `skill-trail.json` inside it. It is an operator command, not an API route.
+- `accounts.json`: `formatVersion: 1`, and for each account its number, email address, whether it is the administrator's, when it was made or blocked and the day it was last used;
+- `accounts/<number>/skill-trail.json`: the records of that account, in the same format as an export.
 
-- It works only when the administrator's is the only account and has no books or readings, not even deleted ones, and the submarine has no name or parts. It never changes the password or signs anyone out.
-- The file is checked before anything is written, with the same rules as the API, and it must have exactly the fields of its format version. Versions 3 to 5 are read; version 4 is from before there were covers, and version 3 from before the Workshop. When the format changes, keep reading the older versions too, or old backups become useless.
+It has no password hashes. The command never replaces a file, reads the result back and checks that a restore would accept it. If anything is wrong it ends with an error.
+
+`skill-trail restore <file>` reads back a backup, an export or the `skill-trail.json` inside one. It is an operator command, not an API route.
+
+- It works only when the administrator's is the only account and has no books or readings, not even deleted ones, and the submarine has no name or parts.
+- An export goes into that account. A backup brings back all accounts with their numbers. The administrator keeps the address and password just given to `skill-trail admin init`; the others have no password until they choose a new one, and nobody is signed in.
+- The file is checked before anything is written, with the same rules as the API, and it must have exactly the fields of its format version. Versions 3 to 5 are read; version 4 is from before there were covers, and version 3 from before the Workshop. When one of the two formats changes, keep reading the older versions too, or old backups become useless.
 - A part that this version of the app does not know is kept, not refused: it may come from a later version.
 - Everything is written in one transaction, so a failure leaves no data behind. Two books with the same title, for example, are only found by the database.
-- Books and readings keep their numbers, because the order of readings on the same day depends on them. New ones continue after the highest restored number.
+- Accounts, books and readings keep their numbers, because the order of readings on the same day depends on them. New ones continue after the highest restored number.
 - The export has no created or changed times. Restored rows get the time of the restore; no screen shows it.
-- Error messages name records by number and never quote titles or the submarine's name, because they can end up in cloud logs.
+- Error messages name records by number and never quote titles, email addresses or the submarine's name, because they can end up in cloud logs.
 
 ## Frontend
 

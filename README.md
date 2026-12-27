@@ -20,7 +20,7 @@ The last command prepares the database and asks for an email address and a passw
 | --- | --- |
 | Rebuild after changing code | `docker compose up -d --build` |
 | Apply new migrations | `docker compose run --rm api skill-trail migrate` |
-| Restore an export into an empty copy | `docker compose run --rm -v "$HOME\Downloads:/restore:ro" api skill-trail restore /restore/skill-trail-export.zip` |
+| Restore an export or a backup into an empty copy | `docker compose run --rm -v "$HOME\Downloads:/restore:ro" api skill-trail restore /restore/skill-trail-export.zip` |
 | Give the administrator a new address and password | `docker compose run --rm api skill-trail admin reset` |
 | Stop and keep the data | `docker compose down` |
 | Stop and **delete the local data** | `docker compose down -v` |
