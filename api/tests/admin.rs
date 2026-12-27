@@ -132,7 +132,7 @@ async fn the_door_opens_with_password_and_code_for_a_quarter_of_an_hour(pool: Pg
     let setup = setup(pool).await;
     let cookie = admin_cookie(&setup.app).await;
     let elsewhere = admin_cookie(&setup.app).await;
-    let shut = json!({"hasAuthenticator": false, "openUntil": null});
+    let shut = json!({"hasAuthenticator": false, "secondsLeft": null});
     assert_eq!(get(&setup, "/api/admin", &cookie).await, shut);
     let early = open(&setup, &cookie, "000000").await;
     expect_error(early, StatusCode::FORBIDDEN, "wrong_code").await;
@@ -165,10 +165,10 @@ async fn the_door_opens_with_password_and_code_for_a_quarter_of_an_hour(pool: Pg
     let used = code(&setup).await;
     let opened = open(&setup, &cookie, &used).await;
     assert_eq!(opened.status(), StatusCode::OK);
-    let until = Utc.with_ymd_and_hms(2026, 12, 21, 12, 15, 0).unwrap();
-    let expected = json!({"hasAuthenticator": true, "openUntil": until});
-    assert_eq!(json_body(opened).await, expected);
-    assert_eq!(get(&setup, "/api/admin", &cookie).await, expected);
+    let left = |seconds: i64| json!({"hasAuthenticator": true, "secondsLeft": seconds});
+    assert_eq!(json_body(opened).await, left(900));
+    setup.later(TimeDelta::milliseconds(899_500));
+    assert_eq!(get(&setup, "/api/admin", &cookie).await, left(1));
     get(&setup, "/api/admin/overview", &cookie).await;
     let told = setup.postbox.empty();
     assert_eq!(told.len(), 1);
@@ -190,7 +190,7 @@ async fn the_door_opens_with_password_and_code_for_a_quarter_of_an_hour(pool: Pg
     let another = set_up(&setup, &cookie).await;
     expect_error(another, StatusCode::CONFLICT, "authenticator_exists").await;
 
-    setup.later(TimeDelta::minutes(15));
+    setup.later(TimeDelta::milliseconds(500));
     let late = api(
         &setup.app,
         Method::GET,
@@ -208,7 +208,7 @@ async fn the_door_opens_with_password_and_code_for_a_quarter_of_an_hour(pool: Pg
         .await;
     assert_eq!(left.status(), StatusCode::NO_CONTENT);
     let closed = get(&setup, "/api/admin", &cookie).await;
-    assert_eq!(closed, json!({"hasAuthenticator": true, "openUntil": null}));
+    assert_eq!(closed, json!({"hasAuthenticator": true, "secondsLeft": null}));
     assert_eq!(
         kinds(&setup).await,
         [
@@ -259,7 +259,7 @@ async fn the_operator_can_replace_a_lost_phone(pool: PgPool) {
     let cookie = login(&setup.app, ADMIN_EMAIL, NEW_PASSWORD).await;
     assert_eq!(
         get(&setup, "/api/admin", &cookie).await,
-        json!({"hasAuthenticator": false, "openUntil": null})
+        json!({"hasAuthenticator": false, "secondsLeft": null})
     );
     let last = kinds(&setup).await.pop().unwrap();
     assert_eq!(last, ("admin_reset".to_owned(), Some(1)));

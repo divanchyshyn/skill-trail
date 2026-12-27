@@ -32,15 +32,20 @@ export function AdminOverviewPage({ copy, language, onShut }: AdminOverviewPageP
   const [overview, setOverview] = useState<AdminOverview | null>(null)
   const [failed, setFailed] = useState(false)
 
-  const load = useCallback(async () => {
-    try {
-      setOverview(await api.adminOverview())
-      setFailed(false)
-    } catch (error) {
-      if (isShut(error)) onShut()
-      else setFailed(true)
-    }
-  }, [onShut])
+  const load = useCallback(
+    () =>
+      api.adminOverview().then(
+        (next) => {
+          setOverview(next)
+          setFailed(false)
+        },
+        (error: unknown) => {
+          if (isShut(error)) onShut()
+          else setFailed(true)
+        },
+      ),
+    [onShut],
+  )
 
   useEffect(() => {
     void load()
@@ -227,7 +232,7 @@ function Accounts({ copy, language, accounts, change }: AccountsProps) {
 
   const isListed = accounts.some((account) => account.id === about)
   return (
-    <SettingsGroup title={copy.admin.title}>
+    <SettingsGroup title={copy.admin.accountsTitle}>
       {!isListed && message}
       <ul className="plain-list">
         {accounts.map((account) => (
@@ -262,6 +267,7 @@ function Accounts({ copy, language, accounts, change }: AccountsProps) {
                   <button
                     className="button button-secondary button-small"
                     type="button"
+                    disabled={busy}
                     onClick={() => setDeleting(null)}
                   >
                     {copy.workspace.cancel}

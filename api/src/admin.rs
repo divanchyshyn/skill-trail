@@ -108,7 +108,10 @@ async fn door(
     .await?;
     Ok(Json(json!({
         "hasAuthenticator": has_authenticator,
-        "openUntil": open_until(&session, &state),
+        "secondsLeft": open_until(&session, &state).map(|until| {
+            // Rounded up, so that an open door never has 0 seconds left.
+            ((until - state.clock.now()).num_milliseconds() + 999) / 1000
+        }),
     })))
 }
 
@@ -226,7 +229,7 @@ async fn open(
     if is_new {
         owner.tell(&state, Letter::AuthenticatorAdded).await;
     }
-    Ok(Json(json!({"hasAuthenticator": true, "openUntil": until})))
+    Ok(Json(json!({"hasAuthenticator": true, "secondsLeft": OPEN_MINUTES * 60})))
 }
 
 async fn close(
