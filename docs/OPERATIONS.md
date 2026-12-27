@@ -411,6 +411,7 @@ $env:CLOUDSDK_PYTHON = ($py | Select-Object -Last 1).Trim()
 
 | Date | Commit | Revision | Migrations | Workflow run |
 | --- | --- | --- | --- | --- |
+| 2026-12-27 | `b5d9274` | `skill-trail-00041-ceq` | 9 and 10 | [52152023739](https://github.com/divanchyshyn/skill-trail/actions/runs/52152023739) |
 | 2026-12-27 | `fb88f7f` | `skill-trail-00038-kid` | none | [52094521481](https://github.com/divanchyshyn/skill-trail/actions/runs/52094521481) |
 | 2026-12-27 | `a2783c9` | `skill-trail-00035-cov` | none | [52026912967](https://github.com/divanchyshyn/skill-trail/actions/runs/52026912967) |
 | 2026-12-27 | `f9b4751` | `skill-trail-00032-var` | none | [52025959420](https://github.com/divanchyshyn/skill-trail/actions/runs/52025959420) |
@@ -430,7 +431,7 @@ On 2026-12-25 a release of `3d4e7e7` ([51854543442](https://github.com/divanchys
 
 Migrations 7 and 8 only add tables, so `skill-trail-00020-mub` and `skill-trail-00023-mac` work with the changed database and can be used for rollback. This was tried locally. While one of them runs, backups contain no covers, and it cannot restore a backup made by a newer version.
 
-Migration 9 gives every record an owner. **After its release, run [`take-over`](#set-up-or-reset-the-administrators-account) at once:** until then nobody can sign in anew, because no account has an address. Devices that are signed in keep working. A sign-in page that was open during the release has to be loaded again.
+Migration 9 gives every record an owner. On the live site, [`take-over`](#set-up-or-reset-the-administrators-account) ran on 2026-12-27, right after the release. Do the same after restoring a Neon snapshot from before it: until then nobody can sign in anew, because no account has an address.
 
 The versions before it still work with the changed database, but **they know nothing about accounts and show all records to whoever has the old shared password**. Use them for rollback only while the administrator has the only account. The old password then works again, and devices that signed in with an email address have to sign in anew. They cannot restore the backups of the versions after them, so the backup job keeps the new version.
 
