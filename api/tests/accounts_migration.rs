@@ -104,6 +104,11 @@ async fn the_versions_from_before_accounts_are_shut_out(pool: PgPool) {
             "23502",
         ),
         ("INSERT INTO books (title) VALUES ('Månebok')", "23502"),
+        (
+            "INSERT INTO reading_records (book_id, activity_date, pages, active_seconds)
+             VALUES (1, '2026-12-20', 1, 60)",
+            "23502",
+        ),
     ] {
         let error = sqlx::query(statement).execute(&pool).await.unwrap_err();
         let found = error.as_database_error().and_then(|error| error.code());

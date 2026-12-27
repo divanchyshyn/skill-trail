@@ -179,7 +179,6 @@ impl ApiError {
         )
     }
 
-    /// The id marks a reading that this account does not have.
     pub fn book_exists() -> Self {
         Self::new(
             StatusCode::CONFLICT,

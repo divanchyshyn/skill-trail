@@ -9,7 +9,7 @@ pub struct Contact {
 }
 
 impl Contact {
-    /// Reads `Name <address>`.
+    /// Reads `Name <address>`. `runtime-config.mjs` checks the same before a release.
     pub fn parse(text: &str) -> Option<Self> {
         let (name, email) = text.trim().strip_suffix('>')?.split_once('<')?;
         let (name, email) = (name.trim(), email.trim());

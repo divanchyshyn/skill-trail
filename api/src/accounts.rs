@@ -57,7 +57,6 @@ pub fn routes() -> Router<AppState> {
 #[serde(rename_all = "camelCase")]
 struct SessionResponse {
     account_id: i64,
-    /// `null` only for the records from before there were accounts, until they get an owner.
     email: String,
     admin: bool,
     language: Language,

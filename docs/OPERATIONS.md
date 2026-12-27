@@ -30,7 +30,7 @@ Rules for production:
 - Use the production Google account, never the one from the early hosting experiment. Do not write account addresses or billing IDs here.
 - Agents never read the database address, the email token or any password. To change one of the first two, the user adds a new secret version. If it leaks, rotate it in Neon or Lettermint.
 - Keep the minimum at 0 and add no keep-warm traffic. Changing region or plan is the user's decision.
-- Keep the last five working images, and check before deleting any.
+- Keep the last five working images, and check before deleting any. Also keep the one of `skill-trail-00041-ceq` while there are Neon snapshots from before 2026-12-28; [Release history](#release-history) says why.
 
 ## Release
 
@@ -350,10 +350,16 @@ $execution = (& $gcloud run jobs executions list --job=$migrationJob `
   --set-secrets='DATABASE_URL=skill-trail-database-url:latest,MAIL_TOKEN=skill-trail-mail-token:latest' `
   --update-env-vars="PUBLIC_ORIGIN=https://$env:ST_DOMAIN,RUST_LOG=info" --quiet
 
+$revision = (& $gcloud run services describe $env:ST_SERVICE --region=$env:ST_GCP_REGION `
+  --project=$env:ST_GCP_PROJECT --format='value(status.latestCreatedRevisionName)' | Select-Object -Last 1).Trim()
+& $gcloud run services update-traffic $env:ST_SERVICE --region=$env:ST_GCP_REGION `
+  --project=$env:ST_GCP_PROJECT --to-revisions="${revision}=100"
 $serviceUrl = (& $gcloud run services describe $env:ST_SERVICE --region=$env:ST_GCP_REGION `
   --project=$env:ST_GCP_PROJECT --format='value(status.url)' | Select-Object -Last 1).Trim()
-Write-Output $serviceUrl
+Write-Output "$revision`n$serviceUrl"
 ```
+
+The traffic always belongs to one named revision, so a new one has no visitors before the second command.
 
 **4. Check** that the page loads, the database is up, the logs show no errors, and the limits match the table above:
 
@@ -381,13 +387,29 @@ The app sends its links and notices through [Lettermint](https://lettermint.co/)
 
 The project sends as `mail.divanchyshyn.com`. Cloudflare has the records for that, all **DNS only**: two CNAME records for DKIM, the CNAME record `lm-bounces.mail` and a TXT record for DMARC. Lettermint shows what belongs in them under **Domains**.
 
-**To change the token**, the user makes a new one in the project under **API tokens** and pastes it as a new version of the secret `skill-trail-mail-token` in [Secret Manager](https://console.cloud.google.com/security/secret-manager?project=skill-trail-prod). The site reads it when it starts, so wait 20 minutes without opening it. Ask for a new password there, and delete the old token at Lettermint when the email has come.
-
 If no emails arrive, look for `was not sent` in the logs. The reason is there, without the address. Without the token the app works, but sends nothing.
+
+**To set it up**, set the values from [Manual release](#manual-release) first. The agent makes an empty secret that the site can read:
+
+```powershell
+& $gcloud secrets create skill-trail-mail-token --project=$env:ST_GCP_PROJECT `
+  --replication-policy=user-managed --locations=$env:ST_GCP_REGION
+& $gcloud secrets add-iam-policy-binding skill-trail-mail-token --project=$env:ST_GCP_PROJECT `
+  --member="serviceAccount:$runtimeSa" --role=roles/secretmanager.secretAccessor
+```
+
+The user makes a token in the Lettermint project under **API tokens** and pastes it into the secret in [Secret Manager](https://console.cloud.google.com/security/secret-manager?project=skill-trail-prod) with **New version**. Then the site is told where it is:
+
+```powershell
+& $gcloud run services update $env:ST_SERVICE --region=$env:ST_GCP_REGION `
+  --project=$env:ST_GCP_PROJECT '--update-secrets=MAIL_TOKEN=skill-trail-mail-token:latest'
+```
+
+**To change the token**, the user makes a new one and adds it as the next version. The site reads it when it starts, so wait 20 minutes without opening it. Ask for a new password there, and delete the old token at Lettermint when the email has come.
 
 ## The contact on the privacy page
 
-It comes from the variable `CONTACT`. Set the values from [Manual release](#manual-release) first; the user types the name and the address.
+It comes from the variable `CONTACT`. The user types it, with a space before the `<`:
 
 ```powershell
 $contact = Read-Host 'Name <address>'
@@ -395,7 +417,7 @@ $contact = Read-Host 'Name <address>'
   --region=$env:ST_GCP_REGION --project=$env:ST_GCP_PROJECT "--update-env-vars=^|^CONTACT=$contact"
 ```
 
-This makes a new revision without visitors, so the next release brings the change live. To do it at once, move the traffic to that revision as under [Rollback](#rollback), but only if the last release went well: the new revision has the version that was deployed last.
+Both `update` commands make a revision without visitors, and the next release brings the change live. **A release needs both values and stops before it changes anything if one is missing.** To bring a new contact live at once, move the traffic to that revision as under [Rollback](#rollback), but only if the last release went well and nothing was rolled back since: the new revision has the version that was deployed last.
 
 ## Domain
 
@@ -453,4 +475,6 @@ On 2026-12-25 a release of `3d4e7e7` ([51854543442](https://github.com/divanchys
 
 Migration 9 gives every record an owner. On the live site, the command `take-over` of `skill-trail-00041-ceq` made the administrator that owner on 2026-12-27. The versions before that revision know nothing about accounts and show all records to whoever has the old shared password. **Do not use them for rollback.** Migration 13 shuts them out: once it has run, they do not work any more.
 
-After restoring a Neon snapshot from before that day, migration 13 stops because the records have no owner. Run `take-over` first, with the image of `skill-trail-00041-ceq` and the steps under [Set up or reset the administrator's account](#set-up-or-reset-the-administrators-account). Detailed records of the first releases and the domain setup are in the [earlier version of this document](https://github.com/divanchyshyn/skill-trail/blob/156e96d39abee5f4063c212285366449f5b35530/docs/OPERATIONS.md#dated-deployment-records).
+A Neon snapshot from before that day has no owner for the records yet. After restoring one, run the migration job: it stops at migration 13. Then make the administrator the owner with the steps under [Set up or reset the administrator's account](#set-up-or-reset-the-administrators-account), with `$mode = 'take-over'` and `$image` set to the image of `skill-trail-00041-ceq`. The log must say `The records that were here now belong to the administrator's account.` Then run the migration job again.
+
+Detailed records of the first releases and the domain setup are in the [earlier version of this document](https://github.com/divanchyshyn/skill-trail/blob/156e96d39abee5f4063c212285366449f5b35530/docs/OPERATIONS.md#dated-deployment-records).
