@@ -26,19 +26,17 @@ use tower_http::{
 };
 
 use crate::{
-    auth::{
-        CurrentSession, SESSION_TTL_DAYS, clear_session_cookies, hash_session_token,
-        new_session_token, session_cookie, session_token,
-    },
+    accounts,
+    auth::{CurrentSession, session_token},
     covers::validate_page_count,
     domain::{
-        Language, ReadingProgress, ReadingRow, build_progress, normalize_email, normalize_title,
-        oslo_today, validate_finish_date, validate_reading,
+        ReadingProgress, ReadingRow, build_progress, normalize_title, oslo_today,
+        validate_finish_date, validate_reading,
     },
     error::ApiError,
     export::{build_archive, load_export_snapshot},
     library::{Edition, LibraryError, PictureId},
-    limits::{Client, MOST_BOOKS, MOST_READINGS, MOST_SESSIONS},
+    limits::{Client, MOST_BOOKS, MOST_READINGS},
     state::AppState,
     workshop::{Submarine, SubmarineRow, is_part, normalize_name},
 };
@@ -64,10 +62,7 @@ where
 pub fn app(state: AppState, static_dir: Option<PathBuf>) -> Router {
     let router = Router::new()
         .route("/api/health", get(health))
-        .route("/api/auth/login", post(login))
-        .route("/api/auth/logout", post(logout))
-        .route("/api/auth/session", get(session))
-        .route("/api/settings/language", patch(update_language))
+        .merge(accounts::routes())
         .route("/api/books", get(list_books).post(create_book))
         .route("/api/books/{id}", patch(update_book))
         .route(
@@ -237,7 +232,7 @@ fn is_api_path(path: &str) -> bool {
     path == "/api" || path.starts_with("/api/")
 }
 
-fn is_unique_violation(error: &sqlx::Error) -> bool {
+pub(crate) fn is_unique_violation(error: &sqlx::Error) -> bool {
     matches!(
         error,
         sqlx::Error::Database(database) if database.code().as_deref() == Some("23505")
@@ -270,178 +265,6 @@ async fn health(State(state): State<AppState>) -> Response {
 
 async fn api_not_found() -> impl IntoResponse {
     ApiError::not_found()
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct LoginRequest {
-    email: String,
-    password: String,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct SessionResponse {
-    account_id: i64,
-    /// `null` only for the records from before there were accounts, until they get an owner.
-    email: Option<String>,
-    admin: bool,
-    language: Language,
-}
-
-impl From<CurrentSession> for SessionResponse {
-    fn from(session: CurrentSession) -> Self {
-        Self {
-            account_id: session.account_id,
-            email: session.email,
-            admin: session.is_admin,
-            language: session.language,
-        }
-    }
-}
-
-#[derive(FromRow)]
-struct LoginAccount {
-    id: i64,
-    password_hash: Option<String>,
-    is_admin: bool,
-    language: String,
-    blocked: bool,
-}
-
-/// An address nobody has gets the same answer as a wrong password, after the same work.
-async fn login(
-    State(state): State<AppState>,
-    client: Client,
-    ApiJson(body): ApiJson<LoginRequest>,
-) -> Result<Response, ApiError> {
-    let email = normalize_email(&body.email).map_err(|_| ApiError::invalid_credentials())?;
-    state
-        .sign_in_limits
-        .attempt(client, &email)
-        .map_err(ApiError::throttled)?;
-
-    let account = account_with_password(&state, &email, body.password).await;
-    if !matches!(account, Ok(None)) {
-        state.sign_in_limits.take_back(client, &email);
-    }
-    let account = account?.ok_or_else(ApiError::invalid_credentials)?;
-    if account.blocked {
-        return Err(ApiError::account_blocked());
-    }
-
-    let cookie = start_session(&state, &account).await?;
-    let language = Language::from_db(&account.language).ok_or_else(ApiError::internal)?;
-    let mut response = Json(SessionResponse {
-        account_id: account.id,
-        email: Some(email),
-        admin: account.is_admin,
-        language,
-    })
-    .into_response();
-    response.headers_mut().insert(SET_COOKIE, cookie);
-    Ok(response)
-}
-
-async fn account_with_password(
-    state: &AppState,
-    email: &str,
-    password: String,
-) -> Result<Option<LoginAccount>, ApiError> {
-    let account = sqlx::query_as::<_, LoginAccount>(
-        "SELECT id, password_hash, is_admin, language, blocked_at IS NOT NULL AS blocked
-         FROM accounts WHERE email = $1",
-    )
-    .bind(email)
-    .fetch_optional(&state.pool)
-    .await?;
-    let password_hash = account.as_ref().and_then(|a| a.password_hash.clone());
-    let verified = state.passwords.check(password_hash, password).await?;
-    Ok(account.filter(|_| verified))
-}
-
-/// Signs a browser in, and returns the cookie that proves it.
-async fn start_session(state: &AppState, account: &LoginAccount) -> Result<HeaderValue, ApiError> {
-    let now = state.clock.now();
-    let expires_at = now + chrono::Duration::days(SESSION_TTL_DAYS);
-    let (token, token_hash) = new_session_token();
-    let mut transaction = state.pool.begin().await?;
-    // Checking the password took a moment. If it was changed or the account was
-    // blocked meanwhile, everybody has just been signed out, and that has to last.
-    let still_valid = sqlx::query(
-        "UPDATE accounts SET last_seen_on = $3
-         WHERE id = $1 AND password_hash = $2 AND blocked_at IS NULL",
-    )
-    .bind(account.id)
-    .bind(&account.password_hash)
-    .bind(oslo_today(now))
-    .execute(&mut *transaction)
-    .await?;
-    if still_valid.rows_affected() == 0 {
-        return Err(ApiError::invalid_credentials());
-    }
-    sqlx::query("DELETE FROM sessions WHERE expires_at <= $1")
-        .bind(now)
-        .execute(&mut *transaction)
-        .await?;
-    sqlx::query(
-        "DELETE FROM sessions
-         WHERE token_hash IN (
-             SELECT token_hash FROM sessions WHERE account_id = $1
-             ORDER BY expires_at DESC
-             OFFSET $2
-         )",
-    )
-    .bind(account.id)
-    .bind(MOST_SESSIONS - 1)
-    .execute(&mut *transaction)
-    .await?;
-    sqlx::query("INSERT INTO sessions (account_id, token_hash, expires_at) VALUES ($1, $2, $3)")
-        .bind(account.id)
-        .bind(&token_hash)
-        .bind(expires_at)
-        .execute(&mut *transaction)
-        .await?;
-    transaction.commit().await?;
-    Ok(session_cookie(&token, state.cookie_secure))
-}
-
-async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Result<Response, ApiError> {
-    if let Some(token) = session_token(&headers) {
-        sqlx::query("DELETE FROM sessions WHERE token_hash = $1")
-            .bind(hash_session_token(&token))
-            .execute(&state.pool)
-            .await?;
-    }
-    let mut response = StatusCode::NO_CONTENT.into_response();
-    clear_session_cookies(response.headers_mut(), state.cookie_secure);
-    Ok(response)
-}
-
-async fn session(session: CurrentSession) -> Json<SessionResponse> {
-    Json(session.into())
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct LanguageRequest {
-    language: Language,
-}
-
-async fn update_language(
-    session: CurrentSession,
-    State(state): State<AppState>,
-    ApiJson(body): ApiJson<LanguageRequest>,
-) -> Result<Json<SessionResponse>, ApiError> {
-    sqlx::query("UPDATE accounts SET language = $2 WHERE id = $1")
-        .bind(session.account_id)
-        .bind(body.language.as_str())
-        .execute(&state.pool)
-        .await?;
-    Ok(Json(SessionResponse {
-        language: body.language,
-        ..session.into()
-    }))
 }
 
 #[derive(FromRow)]

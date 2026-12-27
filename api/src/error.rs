@@ -5,6 +5,8 @@ use axum::{
 };
 use serde_json::json;
 
+use crate::passwords::BadPassword;
+
 #[derive(Debug)]
 pub struct ApiError {
     status: StatusCode,
@@ -45,6 +47,71 @@ impl ApiError {
             StatusCode::FORBIDDEN,
             "account_blocked",
             "This account is blocked.",
+        )
+    }
+
+    /// For somebody who is signed in, so it must not look like the end of the session.
+    pub fn wrong_password() -> Self {
+        Self::new(
+            StatusCode::FORBIDDEN,
+            "wrong_password",
+            "That is not your password.",
+        )
+    }
+
+    pub fn link_not_valid() -> Self {
+        Self::new(
+            StatusCode::GONE,
+            "link_not_valid",
+            "That link has been used or is too old.",
+        )
+    }
+
+    pub fn account_not_found() -> Self {
+        Self::new(
+            StatusCode::NOT_FOUND,
+            "account_not_found",
+            "That account was not found.",
+        )
+    }
+
+    pub fn account_exists() -> Self {
+        Self::new(
+            StatusCode::CONFLICT,
+            "account_exists",
+            "There is an account with that email address already.",
+        )
+    }
+
+    pub fn accounts_full() -> Self {
+        Self::new(
+            StatusCode::CONFLICT,
+            "accounts_full",
+            "There is no room for more accounts.",
+        )
+    }
+
+    pub fn admin_stays() -> Self {
+        Self::new(
+            StatusCode::CONFLICT,
+            "admin_stays",
+            "The administrator's account cannot be deleted or blocked.",
+        )
+    }
+
+    pub fn too_many_emails() -> Self {
+        Self::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "too_many_emails",
+            "Too many emails have been sent. Please try again tomorrow.",
+        )
+    }
+
+    pub fn email_not_sent() -> Self {
+        Self::new(
+            StatusCode::BAD_GATEWAY,
+            "email_not_sent",
+            "The email could not be sent. Please try again later.",
         )
     }
 
@@ -172,6 +239,16 @@ impl ApiError {
             "internal_error",
             "Something went wrong. Please try again.",
         )
+    }
+}
+
+impl From<BadPassword> for ApiError {
+    fn from(problem: BadPassword) -> Self {
+        let code = match problem {
+            BadPassword::Length => "password_length",
+            BadPassword::WellKnown => "password_well_known",
+        };
+        Self::new(StatusCode::UNPROCESSABLE_ENTITY, code, problem.to_string())
     }
 }
 

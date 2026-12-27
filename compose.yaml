@@ -30,6 +30,8 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       # Empty means the National Library itself.
       LIBRARY_ORIGIN: ${LIBRARY_ORIGIN:-}
+      # Empty means that no email is sent.
+      MAIL_ORIGIN: ${MAIL_ORIGIN:-}
       RUST_LOG: ${RUST_LOG:-skill_trail=info}
     depends_on:
       db:

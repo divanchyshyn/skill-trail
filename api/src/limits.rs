@@ -205,6 +205,17 @@ pub const MOST_READINGS: i64 = 100_000;
 /// The devices that can be signed in. One more signs out the one unused for longest.
 pub const MOST_SESSIONS: i64 = 50;
 
+/// Accounts and open invitations together.
+pub const MOST_ACCOUNTS: i64 = 25;
+
+/// The email service is free up to 300 a month.
+pub const MOST_EMAILS_A_MONTH: i64 = 250;
+/// Strangers can ask for a new password for an address they know. That stops
+/// before nothing is left for invitations and for what the administrator sends.
+pub const MOST_PASSWORD_EMAILS_A_MONTH: i64 = 150;
+/// Of each kind, to one account.
+pub const MOST_EMAILS_A_DAY: i64 = 3;
+
 /// What an account may do that is expensive for the server or for others.
 pub struct AccountLimits {
     /// Questions to the National Library, which is kind enough to answer for free.

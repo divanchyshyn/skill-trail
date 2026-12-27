@@ -254,6 +254,11 @@ async fn every_route_with_records_needs_a_session(pool: PgPool) {
         (Method::POST, "/api/submarine/parts"),
         (Method::PUT, "/api/submarine/name"),
         (Method::GET, "/api/export"),
+        (Method::PUT, "/api/account/password"),
+        (Method::POST, "/api/account/email"),
+        (Method::POST, "/api/account/sign-out-others"),
+        (Method::POST, "/api/account/delete"),
+        (Method::POST, "/api/links/email"),
     ] {
         for cookie in [None, Some("skill_trail_session=made-up")] {
             let body = (method != Method::GET).then(|| json!({}));

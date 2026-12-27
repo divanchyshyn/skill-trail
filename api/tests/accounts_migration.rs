@@ -7,7 +7,7 @@ use common::{
     ADMIN_EMAIL, ADMIN_PASSWORD, TestClock, admin_cookie, api, json_body, seed_admin, test_app,
 };
 use serde_json::json;
-use skill_trail::{auth::hash_session_token, db};
+use skill_trail::{auth::hash_token, db};
 use sqlx::PgPool;
 
 const BEFORE: [&str; 8] = [
@@ -41,7 +41,7 @@ async fn the_family_keeps_its_records_and_stays_signed_in(pool: PgPool) {
     )
     .await;
     sqlx::query("INSERT INTO sessions (token_hash, expires_at) VALUES ($1, '2027-01-15')")
-        .bind(hash_session_token("tablet"))
+        .bind(hash_token("tablet"))
         .execute(&pool)
         .await
         .unwrap();

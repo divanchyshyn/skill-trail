@@ -9,7 +9,7 @@ How the current code works. [PRODUCT.md](PRODUCT.md) says what is still planned.
 - Locally, `compose.yaml` runs Postgres, the API and the Vite dev server, which forwards `/api`. In production the Rust service serves the built frontend too. Unknown page addresses return `index.html`; unknown API paths return a JSON 404.
 - Files in `/assets/` have names that change with their contents, so browsers keep them for good, and the image holds a compressed copy of each. `index.html` is never kept, so a release or a rollback takes effect at the next opening.
 - `web/public/manifest.webmanifest` and the icons let Android put the app on the home screen and open it without the browser's bars. There is no service worker: the app needs a connection to open, but not to keep a finished page.
-- Settings come from the environment: `DATABASE_URL` and `PUBLIC_ORIGIN` (required), `COOKIE_SECURE` (default true), `BIND_ADDR`, `STATIC_DIR` and `RUST_LOG`.
+- Settings come from the environment: `DATABASE_URL` and `PUBLIC_ORIGIN` (required), `COOKIE_SECURE` (default true), `BIND_ADDR`, `STATIC_DIR`, `RUST_LOG` and `MAIL_TOKEN`, the secret for sending email. Without that one the app works, but sends no links.
 
 ## Data
 
@@ -22,6 +22,8 @@ How the current code works. [PRODUCT.md](PRODUCT.md) says what is still planned.
 | `reading_records` | The account, book, date, whole pages, active seconds, `updated_at`, `deleted_at`, and an optional `request_id` |
 | `submarine` | One row for each account, with the same number: the submarine's name, if it has one, and the parts chosen in the Workshop, in order |
 | `traffic` | How many bytes the server has sent on each day, and nothing about who asked |
+| `email_links` | The links sent by email that are still good: the SHA-256 hash of the secret in each, what it is for, where it went, the account (none for an invitation), the language and when it ends |
+| `sent_emails` | When an email was sent, of which kind and for which account, for a month. Never to which address |
 | `app_access` | The shared password from before there were accounts. Only versions from that time read it; a later migration removes it |
 
 The database repeats the important rules: valid language, non-empty titles, positive pages and seconds, a book of the same account, and a short name for the submarine. Deleting an account's row removes everything that belongs to it.
@@ -35,6 +37,7 @@ For now `account_id` is 1 when a statement does not name it, because the version
 - A blocked account cannot sign in, and its sessions stop working at once.
 - A password has 15 to 256 characters, with no rules about which, but well-known ones, and those with the address in them, are refused. At most two are checked at the same time, because each check needs 19 MB of memory (`api/src/passwords.rs`).
 - A wrong password and an unknown address get the same answer after the same work.
+- Changing the password or the address and deleting the account ask for the password again, because somebody may have picked up a device that is signed in. A new password signs out the other devices. The administrator's account cannot be deleted.
 - The session token lives only in an `HttpOnly`, `SameSite=Lax` cookie. Over HTTPS it is called `__Host-skill_trail_session`, which no other site under the same domain can set. The old name, `skill_trail_session`, is accepted as well, so that devices from before stay signed in. Remove that after 2027-01-26, 30 days after the release that brought accounts: by then every session in use has the new name. `skill-trail admin reset` signs the administrator out everywhere.
 - Using the app renews the login: `GET /api/progress` moves the expiry and the cookie to 30 days ahead, at most once a day. A device that is not used for 30 days has to sign in again. Otherwise only signing out, a new password, a block or too many other devices ends the login on a device in use. `web/src/api.ts` notices when the server no longer accepts a session and tells the app once, which then asks to sign in.
 - Wrong passwords slow down whoever guesses (`api/src/limits.rs`). For one account from one network address, five are allowed and then one a minute. One address may miss 30 times over all accounts, and then once every 30 seconds. One account may be missed 100 times from everywhere together, and then once every 6 seconds. So a stranger at one address cannot keep an owner from signing in, but somebody with many addresses can; devices that are signed in do not notice. The counters are held in memory, which is enough with a single instance.
@@ -44,6 +47,20 @@ For now `account_id` is 1 when a statement does not name it, because the version
 - These limits bound the data, not the number of requests: Google counts a refused request too.
 - An account has room for 1,000 books, 100,000 readings (deleted ones count) and 50 signed-in devices; one more signs out the one unused for longest. It can put 60 questions to the library at once and then one every 20 seconds, and make 5 exports at once and then one every 10 minutes. The numbers are in `api/src/limits.rs`.
 - Every change must come from the configured origin. The content security policy allows scripts, images and connections from the app's own origin only, and camera and microphone are turned off.
+
+## Links by email
+
+There is no public sign-up. Somebody gets an account by an invitation, chooses a new password by a link when the old one is forgotten, and confirms a new address by a link to it. `api/src/links.rs` makes and redeems these links, `api/src/letters.rs` has the texts, and `api/src/mail.rs` hands them to Lettermint, a service in the Netherlands.
+
+- A link has a random secret of 256 bits behind the `#`, where browsers do not send it to the server and no log sees it. Only its hash is stored. The address in front of it is `PUBLIC_ORIGIN`, never what a request claims.
+- An invitation is good for seven days, the others for one hour, each for one use. A newer one replaces it. A new password or address ends all links of the account.
+- Opening a link shows what it is for. Only the button uses it up, because some email programs open every link to check it.
+- A link to a new address works only for somebody who is signed in to that account. Otherwise a typing error would give the account to a stranger.
+- Asking for a new password gives the same answer after two seconds, whether there is an account or not, and also when the email could not be sent. So does asking for an address that somebody else has. What went wrong is in the log, without the address.
+- After a new password, a new address or a deletion, an email tells the owner; about a new address, at the old one.
+- At most 250 emails go out in 31 days, because 300 a month are free. Links for forgotten passwords stop at 150, so strangers cannot use up the rest. One account gets three of each kind a day, and one visitor can ask ten times at once and then every two minutes.
+- There is room for 25 accounts, open invitations included.
+- `MAIL_ORIGIN` sends the letters to a stand-in instead. Tests always use one. Do not set it in production.
 
 ## Covers
 
@@ -59,7 +76,7 @@ A grown-up can look a title up in the open catalogue of the National Library of 
 
 ## API
 
-JSON fields are camelCase and dates are `YYYY-MM-DD`. Everything except health, login and logout needs a session. Unknown fields are rejected.
+JSON fields are camelCase and dates are `YYYY-MM-DD`. Everything needs a session except health, `login`, `logout`, `forgot-password` and the links other than `email`. Unknown fields are rejected.
 
 | Method and path | Purpose |
 | --- | --- |
@@ -67,6 +84,15 @@ JSON fields are camelCase and dates are `YYYY-MM-DD`. Everything except health, 
 | `POST /api/auth/login` | `{email, password}`, returns the session and sets the cookie |
 | `POST /api/auth/logout` | Ends the session |
 | `GET /api/auth/session` | `{accountId, email, admin, language}`, or 401 |
+| `POST /api/auth/forgot-password` | `{email}`. The answer never says whether there is an account |
+| `POST /api/links/open` | `{token}`, returns `{purpose, email, language}`; `purpose` is `invite`, `password` or `email` |
+| `POST /api/links/join` | `{token, password, language}`, makes the account, returns the session and sets the cookie |
+| `POST /api/links/password` | `{token, password}`, sets a new password and signs out everywhere |
+| `POST /api/links/email` | `{token}`, gives the account its new address and returns the session |
+| `PUT /api/account/password` | `{password, newPassword}` |
+| `POST /api/account/email` | `{email, password}`, sends a link to the new address |
+| `POST /api/account/sign-out-others` | Signs out the other devices, returns `{signedOut}` |
+| `POST /api/account/delete` | `{password}`, removes the account and everything in it |
 | `PATCH /api/settings/language` | `{language: "nb" or "en"}`, returns the session |
 | `GET`, `POST /api/books` | List, or add `{title}`. A book is `{id, title, finishedOn, cover, pages}`; `cover` is the address of its picture or `null` |
 | `PATCH /api/books/{id}` | Correct the title |
@@ -83,7 +109,7 @@ JSON fields are camelCase and dates are `YYYY-MM-DD`. Everything except health, 
 
 A client that may have to send a reading again puts the same `requestId` on every attempt. The first one stores it (201); later ones return the stored reading (200), so a page is never stored twice. The answer shows the reading as it is now, also when it was corrected or deleted in the meantime; a repeat changes nothing. Different data needs a new id. The id is a technical key: it is not in any response or in the export.
 
-Errors look like `{error: {code, message}}`: 401 not signed in, 403 wrong origin or a blocked account, 404 not found, 409 duplicate title, a part that is not offered, a `requestId` that is taken or an account that is full, 422 invalid input, 429 too many requests or login attempts, 502 the library did not answer, 503 no more files today.
+Errors look like `{error: {code, message}}`: 401 not signed in, 403 wrong origin, a blocked account or a wrong password from somebody who is signed in, 404 not found, 409 duplicate title, a part that is not offered, a `requestId` or an address that is taken, or no room for more, 410 a link that is used or too old, 422 invalid input, 429 too many requests, login attempts or emails, 502 the library or the email service did not answer, 503 no more files today.
 
 ## Calculations
 
@@ -119,7 +145,7 @@ It holds the records of one account, and never the email address, the password h
 - `accounts.json`: `formatVersion: 1`, and for each account its number, email address, whether it is the administrator's, when it was made or blocked and the day it was last used;
 - `accounts/<number>/skill-trail.json`: the records of that account, in the same format as an export.
 
-It has no password hashes. The command never replaces a file, reads the result back and checks that a restore would accept it. If anything is wrong it ends with an error.
+It has no password hashes and no links. The command never replaces a file, reads the result back and checks that a restore would accept it. If anything is wrong it ends with an error.
 
 `skill-trail restore <file>` reads back a backup, an export or the `skill-trail.json` inside one. It is an operator command, not an API route.
 

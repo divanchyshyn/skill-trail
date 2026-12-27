@@ -20,15 +20,16 @@ pub const SESSION_TTL_DAYS: i64 = 30;
 /// A session in use is renewed at most this often, so most requests only read.
 const SESSION_RENEWAL_DAYS: i64 = 1;
 
-pub fn new_session_token() -> (String, Vec<u8>) {
+/// A secret nobody can guess, and the hash of it to store.
+pub fn new_token() -> (String, Vec<u8>) {
     let mut bytes = [0_u8; 32];
     rand::rngs::OsRng.fill_bytes(&mut bytes);
     let token = URL_SAFE_NO_PAD.encode(bytes);
-    let token_hash = hash_session_token(&token);
+    let token_hash = hash_token(&token);
     (token, token_hash)
 }
 
-pub fn hash_session_token(token: &str) -> Vec<u8> {
+pub fn hash_token(token: &str) -> Vec<u8> {
     Sha256::digest(token.as_bytes()).to_vec()
 }
 
@@ -85,24 +86,26 @@ struct SessionRow {
 }
 
 /// Who is asking. Every query about records has to be limited to `account_id`.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct CurrentSession {
     pub account_id: i64,
     pub email: Option<String>,
     pub is_admin: bool,
     pub language: Language,
+    pub token_hash: Vec<u8>,
     expires_at: DateTime<Utc>,
 }
 
 impl CurrentSession {
     pub async fn find(state: &AppState, token: &str) -> Result<Self, ApiError> {
+        let token_hash = hash_token(token);
         let row = sqlx::query_as::<_, SessionRow>(
             "SELECT a.id AS account_id, a.email, a.is_admin, a.language, s.expires_at
              FROM sessions s
              JOIN accounts a ON a.id = s.account_id
              WHERE s.token_hash = $1 AND s.expires_at > $2 AND a.blocked_at IS NULL",
         )
-        .bind(hash_session_token(token))
+        .bind(&token_hash)
         .bind(state.clock.now())
         .fetch_optional(&state.pool)
         .await?
@@ -114,6 +117,7 @@ impl CurrentSession {
             email: row.email,
             is_admin: row.is_admin,
             language,
+            token_hash,
             expires_at: row.expires_at,
         })
     }
@@ -147,7 +151,7 @@ impl CurrentSession {
              WHERE a.id = renewed.account_id",
         )
         .bind(expires_at)
-        .bind(hash_session_token(&token))
+        .bind(hash_token(&token))
         .bind(now)
         .bind(oslo_today(now))
         .execute(&state.pool)
