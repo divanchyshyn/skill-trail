@@ -225,6 +225,15 @@ async fn an_export_restored_into_an_empty_database_exports_the_same_again(pool: 
         (3, 3, "nb".to_string(), password_hash, sessions)
     );
     assert_eq!(entries(&export(&app, &cookie).await), entries(&before));
+    let on_their_day: bool =
+        sqlx::query_scalar("SELECT bool_and(created_at = activity_date) FROM reading_records")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(
+        on_their_day,
+        "they do not use up the room for new ones today"
+    );
     assert_eq!(
         submarine(&pool).await,
         (

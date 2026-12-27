@@ -130,7 +130,11 @@ export async function preflight({
     token,
     `${repoPath}/actions/runs/${run.id}/artifacts?per_page=100`,
   );
-  const artifact = selectArtifact(artifactsResponse.artifacts ?? [], sha);
+  const artifacts = artifactsResponse.artifacts ?? [];
+  if (artifactsResponse.total_count !== artifacts.length) {
+    fail("The verified CI run has stored more files than can be checked.");
+  }
+  const artifact = selectArtifact(artifacts, sha);
 
   return {
     ci_run_id: String(run.id),

@@ -120,7 +120,7 @@ pub async fn wrong_codes(
     .await
 }
 
-/// Says whether it was the first time in a day.
+/// Says whether it was the first time in a day, or since a reset by the operator.
 pub async fn record_once_a_day(
     connection: &mut PgConnection,
     event: Event,
@@ -130,12 +130,16 @@ pub async fn record_once_a_day(
     let is_first: bool = sqlx::query_scalar(
         "SELECT NOT EXISTS (
              SELECT 1 FROM security_events
-             WHERE kind = $1 AND account_id = $2 AND happened_at > $3
+             WHERE kind = $1 AND account_id = $2 AND happened_at > $3 AND id > (
+                 SELECT COALESCE(max(id), 0) FROM security_events
+                 WHERE kind = $4 AND account_id = $2
+             )
          )",
     )
     .bind(event.as_str())
     .bind(account_id)
     .bind(now - Duration::days(1))
+    .bind(Event::AdminReset.as_str())
     .fetch_one(&mut *connection)
     .await?;
     if is_first {

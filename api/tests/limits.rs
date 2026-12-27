@@ -287,7 +287,7 @@ async fn an_account_has_room_for_a_thousand_books(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn an_account_has_room_for_a_hundred_thousand_readings(pool: PgPool) {
+async fn an_account_has_room_for_fifty_thousand_readings(pool: PgPool) {
     let app = test_app(pool.clone(), TestClock::default_test());
     seed_admin(&pool).await;
     let cookie = admin_cookie(&app).await;
@@ -298,7 +298,7 @@ async fn an_account_has_room_for_a_hundred_thousand_readings(pool: PgPool) {
         "INSERT INTO reading_records
              (account_id, book_id, activity_date, pages, active_seconds, created_at, deleted_at)
          SELECT 1, $1, DATE '2026-12-01', 1, 60, DATE '2026-12-01', now()
-         FROM generate_series(1, 99999)",
+         FROM generate_series(1, 49999)",
     )
     .bind(book)
     .execute(&pool)

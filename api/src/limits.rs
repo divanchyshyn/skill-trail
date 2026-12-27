@@ -8,7 +8,7 @@ use std::{
     convert::Infallible,
     hash::Hash,
     net::{IpAddr, Ipv6Addr},
-    sync::{Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
 
@@ -199,9 +199,10 @@ impl SignInLimits {
 
 /// What one account may have.
 pub const MOST_BOOKS: i64 = 1_000;
-/// Every page read with the clock is one: thirty a day for nine years. Deleted
-/// ones count, because they stay stored.
-pub const MOST_READINGS: i64 = 100_000;
+/// Every page read with the clock is one: thirty a day for more than four years.
+/// Deleted ones count, because they stay stored. An export of this many takes up
+/// to half of the server's memory, so measure that before you allow more.
+pub const MOST_READINGS: i64 = 50_000;
 /// Nobody reads that much. It takes months to fill an account on purpose.
 pub const MOST_READINGS_A_DAY: i64 = 1_000;
 /// The devices that can be signed in. One more signs out the one unused for longest.
@@ -219,7 +220,7 @@ pub const MOST_PASSWORD_LINKS_A_MONTH: i64 = 150;
 pub const MOST_LINKS_A_DAY: i64 = 3;
 /// More than links, so that nobody can use them up quickly and then do something unnoticed.
 pub const MOST_NOTICES_A_DAY: i64 = 10;
-/// Of each kind, to one account. So nobody can use up what there is for everybody.
+/// Of each other kind, to one account. So nobody can use up what there is for everybody.
 pub const MOST_OF_A_KIND_A_MONTH: i64 = 30;
 /// Only for what the administrator sends, and for notices to the administrator.
 pub const EMAILS_FOR_ADMINISTRATOR: i64 = 30;
@@ -234,8 +235,8 @@ pub struct AccountLimits {
     /// Questions to the National Library, which is kind enough to answer for free.
     pub library: Allowance<i64>,
     pub exports: Allowance<i64>,
-    /// Making an export with many covers takes a lot of memory, so only one is made at a time.
-    pub export_place: Semaphore,
+    /// An export with many covers takes a lot of memory, so there is only one at a time.
+    pub export_place: Arc<Semaphore>,
 }
 
 impl Default for AccountLimits {
@@ -243,7 +244,7 @@ impl Default for AccountLimits {
         Self {
             library: Allowance::new(60, Duration::from_secs(20)),
             exports: Allowance::new(5, Duration::from_secs(3600)),
-            export_place: Semaphore::new(1),
+            export_place: Arc::new(Semaphore::new(1)),
         }
     }
 }

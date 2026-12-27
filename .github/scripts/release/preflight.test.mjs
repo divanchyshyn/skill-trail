@@ -113,7 +113,7 @@ test("preflight rechecks main and requires the exact run's jobs and artifact", a
     [`${repo}/actions/runs/17/jobs?per_page=100`, { jobs: successfulJobs() }],
     [
       `${repo}/actions/runs/17/artifacts?per_page=100`,
-      { artifacts: [artifact(`skill-trail-image-${SHA}-1`)] },
+      { total_count: 1, artifacts: [artifact(`skill-trail-image-${SHA}-1`)] },
     ],
   ]);
   const calls = [];

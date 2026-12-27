@@ -13,7 +13,12 @@ use common::{
     state_with_mail, try_login,
 };
 use serde_json::{Value, json};
-use skill_trail::{db, state::Clock, totp};
+use skill_trail::{
+    db,
+    events::{self, Event},
+    state::Clock,
+    totp,
+};
 use sqlx::PgPool;
 
 const GUEST: &str = "guest@example.test";
@@ -336,7 +341,11 @@ async fn twenty_wrong_codes_are_enough_for_a_day(pool: PgPool) {
     db::admin_reset(&setup.pool, ADMIN_EMAIL, ADMIN_PASSWORD)
         .await
         .unwrap();
-    inside(&setup).await;
+    let cookie = inside(&setup).await;
+    guessed(4).await;
+    let guess = open(&setup, &cookie, &wrong_code(&setup).await).await;
+    expect_error(guess, StatusCode::FORBIDDEN, "wrong_code").await;
+    assert_eq!(setup.postbox.empty().len(), 1, "now they know the new one");
 }
 
 #[sqlx::test]
@@ -374,6 +383,18 @@ async fn nobody_can_fill_the_log_to_hide_something(pool: PgPool) {
     setup.later(TimeDelta::days(1));
     sign_out(2, &cookie).await;
     assert_eq!(of(2).await, 6);
+
+    // Other changes need an email or the administrator, so they are always noted.
+    let mut connection = setup.pool.acquire().await.unwrap();
+    for (event, noted) in [(Event::PasswordChanged, 5), (Event::AddressChanged, 7)] {
+        let before = setup.count("security_events").await;
+        for _ in 0..7 {
+            events::record(&mut connection, event, Some(2), setup.clock.now())
+                .await
+                .unwrap();
+        }
+        assert_eq!(setup.count("security_events").await - before, noted);
+    }
 }
 
 #[sqlx::test]

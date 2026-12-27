@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
 
 use axum::{
     Json, Router,
@@ -861,9 +861,8 @@ async fn export_data(
         .exports
         .take(session.account_id)
         .map_err(ApiError::too_many_requests)?;
-    let _place = limits
-        .export_place
-        .acquire()
+    let place = Arc::clone(&limits.export_place)
+        .acquire_owned()
         .await
         .map_err(|_| ApiError::internal())?;
     let snapshot = load_export_snapshot(&state.pool, session.account_id)
@@ -876,7 +875,16 @@ async fn export_data(
         tracing::error!(%error, "build export archive");
         ApiError::internal()
     })?;
-    let mut response = archive.into_response();
+    let size = archive.len();
+    // The file is in memory until it has left, and the place is taken as long.
+    let body = Body::from(archive).map_frame(move |piece| {
+        let _still_taken = &place;
+        piece
+    });
+    let mut response = Body::new(body).into_response();
+    response
+        .headers_mut()
+        .insert(CONTENT_LENGTH, HeaderValue::from(size));
     response
         .headers_mut()
         .insert(CONTENT_TYPE, HeaderValue::from_static("application/zip"));

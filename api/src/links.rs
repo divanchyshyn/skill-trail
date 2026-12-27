@@ -346,7 +346,8 @@ async fn password_link(
         AskedBy::Anybody => Quota {
             kind: "password",
             a_day: MOST_LINKS_A_DAY,
-            a_month: MOST_OF_A_KIND_A_MONTH,
+            // Otherwise a stranger could keep somebody from getting one for weeks.
+            a_month: MOST_PASSWORD_LINKS_A_MONTH,
             in_all: MOST_PASSWORD_LINKS_A_MONTH,
             is_for_administrator: false,
         },
