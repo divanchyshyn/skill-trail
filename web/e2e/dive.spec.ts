@@ -9,7 +9,7 @@ test('the 3D dive loads after signing in, plays a page from another device and t
     if (/three|\/dive\/index|\/assets\/dive-/.test(request.url())) threeDFiles.push(request.url())
   })
   await page.goto('/')
-  await expect(page.getByLabel('Passord')).toBeVisible()
+  await expect(page.getByLabel('Passord', { exact: true })).toBeVisible()
   expect(threeDFiles, 'the sign-in page must not download the 3D code').toEqual([])
 
   const { bookId, today, mounted } = await startWith(page, 'Dykkebok', (date, parts) => [

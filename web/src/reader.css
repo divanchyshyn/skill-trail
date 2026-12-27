@@ -746,8 +746,8 @@
 
 .password-field button {
   position: absolute;
-  inset: 0.3rem 0.3rem 0.3rem auto;
-  min-width: 4.4rem;
+  inset: 0 0 0 auto;
+  min-width: 4.7rem;
   border: 0;
   border-radius: 0.75rem;
   color: var(--light-soft);
