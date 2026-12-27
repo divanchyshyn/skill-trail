@@ -54,6 +54,12 @@ impl<K: Eq + Hash> Allowance<K> {
         Ok(())
     }
 
+    /// Whether `take` would refuse now.
+    pub fn is_used_up(&self, key: &K) -> bool {
+        let now = Instant::now();
+        when_full(&self.entries(), key, now) + self.refill - now > self.burst
+    }
+
     /// Uses up what has been spent already, however much that is.
     pub fn charge(&self, key: K, amount: u32) {
         self.charge_at(key, amount, Instant::now());

@@ -33,7 +33,7 @@ export interface AdminAccount {
 
 export interface Invitation {
   email: string
-  sentAt: string
+  madeAt: string
   expiresAt: string
 }
 

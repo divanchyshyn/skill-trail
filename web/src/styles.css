@@ -183,6 +183,8 @@ a {
   padding: 0.75rem 0.9rem;
   border-radius: 0.8rem;
   line-height: 1.4;
+  /* An email address can be in it. */
+  overflow-wrap: anywhere;
 }
 
 .form-error {
@@ -733,6 +735,15 @@ a {
   list-style: none;
 }
 
+.admin-section {
+  display: grid;
+  gap: 1.1rem;
+}
+
+.admin-section:empty {
+  display: none;
+}
+
 .admin-row {
   display: grid;
   gap: 0.45rem;
@@ -744,8 +755,11 @@ a {
   border-top: 0;
 }
 
-.admin-row > strong {
+.admin-row > :is(strong, span, p) {
   overflow-wrap: anywhere;
+}
+
+.admin-row > strong {
   font-weight: 600;
 }
 

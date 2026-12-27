@@ -614,17 +614,26 @@ async fn delete_account(
     let mut owner = Owner::of(&session)?;
     let account = confirm(&state, client, &owner, body.password).await?;
     to_the_end(async move {
+        let mut transaction = state.pool.begin().await?;
         let deleted = sqlx::query(
             "DELETE FROM accounts WHERE id = $1 AND password_hash = $2 AND NOT is_admin",
         )
         .bind(session.account_id)
         .bind(&account.password_hash)
-        .execute(&state.pool)
+        .execute(&mut *transaction)
         .await?;
         if deleted.rows_affected() == 0 {
             return Err(ApiError::unauthorized());
         }
-        events::note(&state, Event::DeletedByOwner, owner.account_id).await;
+        let now = state.clock.now();
+        events::record(
+            &mut transaction,
+            Event::DeletedByOwner,
+            owner.account_id,
+            now,
+        )
+        .await?;
+        transaction.commit().await?;
         owner.account_id = None;
         owner.tell(&state, Letter::AccountDeleted).await;
         Ok(signed_out(&state))

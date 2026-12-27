@@ -18,6 +18,8 @@ pub enum Letter<'a> {
     AccountDeleted,
     /// Only the administrator has one.
     AuthenticatorAdded,
+    /// To the admin area, after the right password.
+    WrongCodes,
 }
 
 struct Text {
@@ -37,7 +39,8 @@ impl Letter<'_> {
             Self::PasswordChanged
             | Self::AddressChanged
             | Self::AccountDeleted
-            | Self::AuthenticatorAdded => None,
+            | Self::AuthenticatorAdded
+            | Self::WrongCodes => None,
         };
         Email {
             to: email.to_owned(),
@@ -132,6 +135,18 @@ impl Letter<'_> {
                 before: "An authenticator app has just been added to the admin area of Skill Trail. From now on it opens with your password and a code from the app.",
                 button: "",
                 after: "Was it not you? Then somebody knows your password. Run “skill-trail admin reset” right away.",
+            },
+            (Self::WrongCodes, Language::Nb) => Text {
+                subject: "Noen prøver seg fram med koder i Skill Trail",
+                before: "Noen har skrevet feil kode flere ganger for å åpne administrasjonen av Skill Trail. Passordet ditt var riktig hver gang.",
+                button: "",
+                after: "Var det ikke du? Da kan noen passordet ditt. Velg et nytt med en gang. Da blir alle andre enheter logget ut.",
+            },
+            (Self::WrongCodes, Language::En) => Text {
+                subject: "Somebody is trying codes in Skill Trail",
+                before: "Somebody has typed several wrong codes to open the admin area of Skill Trail. Your password was right each time.",
+                button: "",
+                after: "Was it not you? Then somebody knows your password. Choose a new one right away. That signs out every other device.",
             },
         }
     }
