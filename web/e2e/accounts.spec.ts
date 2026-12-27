@@ -74,6 +74,10 @@ test('somebody is invited, has an account of their own, and can be blocked', asy
 
     await guest.goto(await linkSentTo(GUEST))
     await expect(guest.getByRole('heading', { name: 'Welcome aboard' })).toBeVisible()
+    await guest.getByRole('link', { name: 'Privacy' }).click()
+    await expect(guest.getByRole('heading', { name: 'What is stored' })).toBeVisible()
+    await fitsEverywhere(guest)
+    await button(guest, 'Back').click()
     await guest.getByLabel('Password', { exact: true }).fill(PASSWORD)
     await fitsEverywhere(guest)
     await button(guest, 'Join').click()
