@@ -416,6 +416,8 @@ The user makes a token in the Lettermint project under **API tokens** and pastes
 
 ## The contact on the privacy page
 
+The public address is on the main domain. Cloudflare Email Routing forwards it to the user's own inbox, which is not public.
+
 It comes from the variable `CONTACT`. The user types it, with a space before the `<`:
 
 ```powershell
@@ -462,6 +464,7 @@ $env:CLOUDSDK_PYTHON = ($py | Select-Object -Last 1).Trim()
 
 | Date | Commit | Revision | Migrations | Workflow run |
 | --- | --- | --- | --- | --- |
+| 2026-12-28 | `d8d9cd2` | `skill-trail-00046-lis` | 11, 12 and 13 | [52380446528](https://github.com/divanchyshyn/skill-trail/actions/runs/52380446528) |
 | 2026-12-27 | `b5d9274` | `skill-trail-00041-ceq` | 9 and 10 | [52152023739](https://github.com/divanchyshyn/skill-trail/actions/runs/52152023739) |
 | 2026-12-27 | `fb88f7f` | `skill-trail-00038-kid` | none | [52094521481](https://github.com/divanchyshyn/skill-trail/actions/runs/52094521481) |
 | 2026-12-27 | `a2783c9` | `skill-trail-00035-cov` | none | [52026912967](https://github.com/divanchyshyn/skill-trail/actions/runs/52026912967) |
@@ -480,7 +483,7 @@ $env:CLOUDSDK_PYTHON = ($py | Select-Object -Last 1).Trim()
 
 On 2026-12-25 a release of `3d4e7e7` ([51854543442](https://github.com/divanchyshyn/skill-trail/actions/runs/51854543442)) applied **migration 6** and then stopped, because `main` had changed meanwhile. The next release went live without a new migration.
 
-Migration 9 gives every record an owner. On the live site, the command `take-over` of `skill-trail-00041-ceq` made the administrator that owner on 2026-12-27. The versions before that revision know nothing about accounts and show all records to whoever has the old shared password. **Do not use them for rollback.** Migration 13 shuts them out: once it has run, they do not work any more.
+Migration 9 gives every record an owner. On the live site, the command `take-over` of `skill-trail-00041-ceq` made the administrator that owner on 2026-12-27. The versions before that revision know nothing about accounts and show all records to whoever has the old shared password. **Do not use them for rollback.** Migration 13 has shut them out since 2026-12-28: they do not work any more.
 
 A Neon snapshot from before that day has no owner for the records yet. After restoring one, run the migration job: it stops at migration 13. Then make the administrator the owner with the steps under [Set up or reset the administrator's account](#set-up-or-reset-the-administrators-account), with `$mode = 'take-over'` and `$image` set to the image of `skill-trail-00041-ceq`. The log must say `The records that were here now belong to the administrator's account.` Then run the migration job again.
 
